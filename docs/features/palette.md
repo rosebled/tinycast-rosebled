@@ -177,6 +177,12 @@ On the launcher the slot holds `LauncherSearchIcon`: the mode's symbol, or the e
 Settings → General → Appearance → *Search bar icon* (`SearchBarIcon`, kept in the plain
 `rosebledSearchBarIcon` / `rosebledSearchBarEmoji` defaults, outside `settings.json` and backups).
 
+The search field's query and prompt are drawn at *Search text size* (Settings → General →
+Appearance, `SearchTextSize` in the plain `rosebledSearchTextSize` default): *Large* is
+`Theme.Typography.searchFieldSize` (20pt), the default, and *Small* is 17pt. Both scale with
+Interface Size; the header height does not change, so the text only sits smaller in the same bar.
+`searchFieldWidth(for:)` measures with the same font, so a header accessory still follows the prompt.
+
 The launcher advertises the first hop in the header: `Quick AI` beside a ⇥ key cap.
 It is drawn only when Tab really would open Quick AI, a condition read
 back out of `PaletteTabAction` rather than restated, so a hint can never promise a destination the
