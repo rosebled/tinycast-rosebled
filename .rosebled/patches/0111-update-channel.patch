@@ -1,0 +1,674 @@
+diff --git a/Tests/TinycastTests/Updates/UpdateCheckTests.swift b/Tests/TinycastTests/Updates/UpdateCheckTests.swift
+index 4d82a41427ed7b76e86a83f054d6cf2978eeb0a2..dfb6fe99398d4b0e7b9c4cd270417c377284d270 100644
+--- a/Tests/TinycastTests/Updates/UpdateCheckTests.swift
++++ b/Tests/TinycastTests/Updates/UpdateCheckTests.swift
+@@ -228,7 +228,7 @@ struct UpdateCheckTests {
+ 
+         func store(running: AppVersion? = AppVersion("1.0.0")) -> UpdateCheckStore {
+             UpdateCheckStore(
+-                channel: .stable, runningVersion: running, fileURL: file,
++                channel: .stable, track: .stable, runningVersion: running, fileURL: file,
+                 fetch: { [fetches] in try await fetches.fetch() },
+                 wait: { [waits] delay, tolerance in
+                     try Task.checkCancellation()
+diff --git a/Tests/TinycastTests/Updates/UpdateTrackTests.swift b/Tests/TinycastTests/Updates/UpdateTrackTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..9c4e6f3614131f73dbbf59738e03dd66952e80a9
+--- /dev/null
++++ b/Tests/TinycastTests/Updates/UpdateTrackTests.swift
+@@ -0,0 +1,73 @@
++import Foundation
++import Testing
++
++@testable import Tinycast
++
++/// tinycast-rosebled: About's Stable / Beta picker (`UpdateTrack`).
++@MainActor
++struct UpdateTrackTests {
++    @Test(arguments: [(String?.none, UpdateTrack.stable), ("nightly", .stable), ("beta", .beta)])
++    func aSavedTrackReadsBackAndAnythingElseIsStable(_ saved: String?, _ expected: UpdateTrack) {
++        #expect(UpdateTrack(saved: saved) == expected)
++    }
++
++    @Test func betaWidensOnlyTheStableChannel() {
++        #expect(ReleaseChannel.stable.following(.stable) == .stable)
++        #expect(ReleaseChannel.stable.following(.beta) == .stableAndBeta)
++        #expect(ReleaseChannel.beta.following(.beta) == .beta)
++        #expect(ReleaseChannel.development.following(.beta) == .development)
++        #expect(ReleaseChannel.stableAndBeta.accepts(prerelease: true))
++        #expect(ReleaseChannel.stableAndBeta.accepts(prerelease: false))
++        #expect(ReleaseChannel.stableAndBeta.updatesItself)
++    }
++
++    @Test func betaTakesABetaNewerThanTheLastRelease() {
++        let body = Self.feed(("v0.3.0", false), ("v0.4.0-beta.2", true))
++        let newest = ReleaseFeed.newest(from: body, channel: .stableAndBeta, architecture: .appleSilicon)
++        #expect(newest?.version == AppVersion("0.4.0-beta.2"))
++    }
++
++    @Test func aReleaseSupersedesItsBetasOnBeta() throws {
++        let body = Self.feed(("v0.4.0-beta.2", true), ("v0.4.0", false))
++        let newest = ReleaseFeed.newest(from: body, channel: .stableAndBeta, architecture: .appleSilicon)
++        #expect(newest?.version == AppVersion("0.4.0"))
++        #expect(ReleaseFeed.offer(newest, running: try #require(AppVersion("0.4.0-beta.2"))) != nil)
++    }
++
++    @Test func leavingBetaNeverOffersAnOlderRelease() throws {
++        let body = Self.feed(("v0.3.0", false), ("v0.4.0-beta.2", true))
++        let newest = ReleaseFeed.newest(from: body, channel: .stable, architecture: .appleSilicon)
++        #expect(ReleaseFeed.offer(newest, running: try #require(AppVersion("0.4.0-beta.2"))) == nil)
++    }
++
++    @Test func stableDropsACachedBetaBeforeTheNextCheck() throws {
++        let scratch = try ScratchDirectory("update-track")
++        let file = scratch.url.appending(path: "update-check.json")
++        let beta = try #require(
++            ReleaseFeed.newest(
++                from: Self.feed(("v1.1.0-beta.3", true)), channel: .stableAndBeta, architecture: .current))
++        let cache: [String: Any] = [
++            "lastCheckedAt": Date.distantPast.timeIntervalSinceReferenceDate,
++            "latest": try JSONSerialization.jsonObject(with: JSONEncoder().encode(beta))
++        ]
++        try JSONSerialization.data(withJSONObject: cache).write(to: file)
++        let store = UpdateCheckStore(
++            channel: .stable, track: .beta, runningVersion: AppVersion("1.0.0"), fileURL: file,
++            fetch: { Data() })
++        #expect(store.update?.version == beta.version)
++        store.track = .stable
++        #expect(store.update == nil)
++    }
++
++    private static func feed(_ releases: (tag: String, prerelease: Bool)...) -> Data {
++        let entries = releases.map { tag, prerelease in
++            let version = tag.dropFirst()
++            return """
++                {"tag_name":"\(tag)","prerelease":\(prerelease),"draft":false,"assets":[
++                    {"name":"Tinycast-Universal-\(version).zip","size":100,
++                     "browser_download_url":"https://example.com/update.zip"}]}
++                """
++        }
++        return Data("[\(entries.joined(separator: ","))]".utf8)
++    }
++}
+diff --git a/Tinycast/Features/Settings/Service/MainAppStatus.swift b/Tinycast/Features/Settings/Service/MainAppStatus.swift
+index a718fc8e81f0e78780291665062a0cd80338192b..1f0621e51f0768e1b28959f05dc11e873b0e9089 100644
+--- a/Tinycast/Features/Settings/Service/MainAppStatus.swift
++++ b/Tinycast/Features/Settings/Service/MainAppStatus.swift
+@@ -50,6 +50,7 @@ struct MainAppStatus: Codable, Equatable, Sendable {
+         var isChecking = false
+         var lastCheckedAt: Date?
+         var availableVersion: String?
++        var track: UpdateTrack = .stable  // tinycast-rosebled
+     }
+ 
+     var hiddenCommands: Set<CommandID> = []
+diff --git a/Tinycast/Features/Settings/Service/SettingsAction.swift b/Tinycast/Features/Settings/Service/SettingsAction.swift
+index 4c4226224b9c7b8854a417532d94e4ce8bf333a9..a7a67a1ac89f50584d753bf130af333057ade219 100644
+--- a/Tinycast/Features/Settings/Service/SettingsAction.swift
++++ b/Tinycast/Features/Settings/Service/SettingsAction.swift
+@@ -43,6 +43,7 @@ enum SettingsAction: Codable, Sendable {
+     case setExtensionPreference(String, key: String, ExtensionPreferenceValue?)
+     case discardBackup(UUID)
+     case checkForUpdates
++    case setUpdateTrack(UpdateTrack)  // tinycast-rosebled
+     case showSupport
+     case showOnboarding
+ 
+diff --git a/Tinycast/Features/Settings/Service/SettingsProcessController.swift b/Tinycast/Features/Settings/Service/SettingsProcessController.swift
+index dc487bcd9fc73452d1894b9915d49c703f71fbe0..07f84bd644998eb484125e373b5eced51e7ba523 100644
+--- a/Tinycast/Features/Settings/Service/SettingsProcessController.swift
++++ b/Tinycast/Features/Settings/Service/SettingsProcessController.swift
+@@ -236,6 +236,8 @@ final class SettingsProcessController {
+             if stagedBackup?.preview.id == id { discardStagedBackup() }
+         case .checkForUpdates:
+             core.updateCoordinator.checkForUpdates()
++        case .setUpdateTrack(let track):
++            core.setUpdateTrack(track)
+         case .showSupport:
+             core.supportCoordinator.showSupport()
+         case .showOnboarding:
+@@ -429,7 +431,8 @@ final class SettingsProcessController {
+             mcpAuthentication: core.mcpOAuth.statuses,
+             updates: MainAppStatus.Updates(
+                 updatesItself: updates.updatesItself, isChecking: updates.isChecking,
+-                lastCheckedAt: updates.lastCheckedAt, availableVersion: updates.availableVersion?.description),
++                lastCheckedAt: updates.lastCheckedAt, availableVersion: updates.availableVersion?.description,
++                track: core.updateChecker.track),
+             extensions: extensionsStatus())
+     }
+ 
+diff --git a/Tinycast/Features/Settings/SettingsSearchCatalog.swift b/Tinycast/Features/Settings/SettingsSearchCatalog.swift
+index 5f5328ae0b437de66a66640f3960e8f7fb5d4e12..1a3c1675b99ddedd6956d564a897e3334ce858f9 100644
+--- a/Tinycast/Features/Settings/SettingsSearchCatalog.swift
++++ b/Tinycast/Features/Settings/SettingsSearchCatalog.swift
+@@ -743,6 +743,8 @@ enum SettingsSearchCatalog {
+         .init(
+             .aboutAbout, "Check for Updates",
+             keywords: ["version", "upgrade", "release"]),
++        .init(  // tinycast-rosebled
++            .aboutAbout, "Update Channel", keywords: ["beta", "stable", "prerelease"]),
+         .init(
+             group: .aboutLinks, "Links",
+             keywords: ["github", "source", "issues", "website"]),
+diff --git a/Tinycast/Features/Updates/Model/ReleaseChannel.swift b/Tinycast/Features/Updates/Model/ReleaseChannel.swift
+index 4dcc7fe401d157663cef50d3affb46928821a831..50bebe0fe37c1700fe247c842d93e1c3dd35db94 100644
+--- a/Tinycast/Features/Updates/Model/ReleaseChannel.swift
++++ b/Tinycast/Features/Updates/Model/ReleaseChannel.swift
+@@ -4,6 +4,8 @@ import Foundation
+ enum ReleaseChannel: Sendable {
+     case stable
+     case beta
++    /// tinycast-rosebled: a stable build following betas (`UpdateTrack`); takes releases and prereleases.
++    case stableAndBeta
+     /// A local build. It has no release stream, and never updates itself.
+     case development
+ 
+@@ -22,6 +24,7 @@ enum ReleaseChannel: Sendable {
+         switch self {
+         case .stable: return !prerelease
+         case .beta: return prerelease
++        case .stableAndBeta: return true
+         case .development: return false
+         }
+     }
+diff --git a/Tinycast/Features/Updates/Model/UpdateTrack.swift b/Tinycast/Features/Updates/Model/UpdateTrack.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..426245e56d637cadc6d5ede2958a22740fb3cfb1
+--- /dev/null
++++ b/Tinycast/Features/Updates/Model/UpdateTrack.swift
+@@ -0,0 +1,27 @@
++import Foundation
++
++/// tinycast-rosebled: which releases a stable build takes, picked under About → Check for Updates.
++/// Beta takes prereleases as well as releases, so a release that supersedes the last beta still
++/// arrives as the newest version; Stable takes releases only. Saved by the main app in the plain
++/// `rosebledUpdateChannel` default. See docs/features/updates.md.
++enum UpdateTrack: String, CaseIterable, Identifiable, Codable, Sendable {
++    case stable
++    case beta
++
++    static let defaultsKey = "rosebledUpdateChannel"
++
++    /// Unset or unreadable is Stable, so nobody follows betas without choosing to.
++    init(saved value: String?) {
++        self = value.flatMap(Self.init(rawValue:)) ?? .stable
++    }
++
++    var id: String { rawValue }
++}
++
++extension ReleaseChannel {
++    /// The channel a check filters by: a stable build following betas takes both streams.
++    /// Upstream's beta app and local builds keep their own rules whatever the track says.
++    func following(_ track: UpdateTrack) -> ReleaseChannel {
++        self == .stable && track == .beta ? .stableAndBeta : self
++    }
++}
+diff --git a/Tinycast/Features/Updates/Service/UpdateCheckStore.swift b/Tinycast/Features/Updates/Service/UpdateCheckStore.swift
+index 1bff6b949d383154500425c63a05ddff15534dd8..b319d39700096d9f481749588a4b5587d0f4150f 100644
+--- a/Tinycast/Features/Updates/Service/UpdateCheckStore.swift
++++ b/Tinycast/Features/Updates/Service/UpdateCheckStore.swift
+@@ -5,7 +5,7 @@ import Foundation
+ @Observable
+ final class UpdateCheckStore {
+     private nonisolated static let endpoint = URL(
+-        string: "https://api.github.com/repos/\(ReleaseFeed.repository)/releases?per_page=20")!
++        string: "https://api.github.com/repos/\(ReleaseFeed.repository)/releases?per_page=100")!
+     /// Measured from `lastCheckedAt`, so relaunching never re-asks GitHub.
+     private static let refreshInterval: TimeInterval = 12 * 3600
+     /// Shorter retry, so a machine offline at launch sees a release soon after it reconnects.
+@@ -16,6 +16,8 @@ final class UpdateCheckStore {
+     private static let wakeTolerance = Duration.seconds(15)
+ 
+     let channel: ReleaseChannel
++    /// tinycast-rosebled: set by the main app when About's channel picker changes.
++    var track: UpdateTrack
+     let runningVersion: AppVersion?
+ 
+     /// The newest release on this channel, whether or not it is newer than what is running.
+@@ -36,6 +38,8 @@ final class UpdateCheckStore {
+ 
+     init(
+         channel: ReleaseChannel = ReleaseChannel(bundleID: Bundle.main.bundleIdentifier),
++        track: UpdateTrack = UpdateTrack(
++            saved: UserDefaults.standard.string(forKey: UpdateTrack.defaultsKey)),
+         runningVersion: AppVersion? = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)
+             .flatMap(AppVersion.init),
+         fileURL: URL = AppPaths.caches().appendingPathComponent("update-check.json"),
+@@ -45,6 +49,7 @@ final class UpdateCheckStore {
+         }
+     ) {
+         self.channel = channel
++        self.track = track
+         self.runningVersion = runningVersion
+         self.fileURL = fileURL
+         self.fetch = fetch
+@@ -62,6 +67,9 @@ final class UpdateCheckStore {
+     /// Newer than what is running.
+     var update: AvailableRelease? {
+         guard let runningVersion else { return nil }
++        // tinycast-rosebled: a cached beta is no offer once the track goes back to Stable.
++        guard latest.map({ channel.following(track).accepts(prerelease: $0.version.isPrerelease) }) != false
++        else { return nil }
+         return ReleaseFeed.offer(latest, running: runningVersion)
+     }
+ 
+@@ -91,7 +99,7 @@ final class UpdateCheckStore {
+         defer { checksInFlight -= 1 }
+         let data = try await fetch()
+         try Task.checkCancellation()
+-        latest = ReleaseFeed.newest(from: data, channel: channel, architecture: .current)
++        latest = ReleaseFeed.newest(from: data, channel: channel.following(track), architecture: .current)
+         lastCheckedAt = Date()
+         persist()
+     }
+diff --git a/Tinycast/Features/Updates/UI/UpdateTrackSwitch.swift b/Tinycast/Features/Updates/UI/UpdateTrackSwitch.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..5d5124a8dc2571fa11074b15b5c43fde99ef96aa
+--- /dev/null
++++ b/Tinycast/Features/Updates/UI/UpdateTrackSwitch.swift
+@@ -0,0 +1,13 @@
++import Foundation
++
++extension AppCore {
++    /// tinycast-rosebled: About's channel picker, applied in the main app, which owns the updater.
++    /// Saves the choice, lets the checker drop a cached offer the new track refuses, then checks at
++    /// once, so the answer (an update, or "up to date") shows right after the switch.
++    func setUpdateTrack(_ track: UpdateTrack) {
++        UserDefaults.standard.set(track.rawValue, forKey: UpdateTrack.defaultsKey)
++        guard updateChecker.track != track else { return }
++        updateChecker.track = track
++        updateCoordinator.checkForUpdates()
++    }
++}
+diff --git a/Tinycast/Resources/Localizable.xcstrings b/Tinycast/Resources/Localizable.xcstrings
+index 451d8e013c5ab88fce234ccb1abb1092aad671b0..146dc4b19cffd86f79f665c26ec95c1feffa2036 100644
+--- a/Tinycast/Resources/Localizable.xcstrings
++++ b/Tinycast/Resources/Localizable.xcstrings
+@@ -29461,6 +29461,110 @@
+         }
+       }
+     },
++    "Beta" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Beta"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Beta"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Bêta"
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "ベータ"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "베타"
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Beta"
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Бета"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "测试版"
++          }
++        }
++      }
++    },
++    "Betas built on upstream Tinycast's, and any newer release. Betas share your data and settings." : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Betas auf Basis der Betas des ursprünglichen Tinycast und jedes neuere Release. Betas nutzen deine Daten und Einstellungen mit."
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Betas basadas en las del Tinycast original y cualquier versión más reciente. Las betas comparten tus datos y ajustes."
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Bêtas construites sur celles du Tinycast d’origine, et toute version plus récente. Les bêtas partagent vos données et réglages."
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "本家 Tinycast のベータを元にしたベータと、より新しいリリース。ベータはデータと設定を共有します。"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "원본 Tinycast 베타를 기반으로 한 베타와 더 새로운 릴리스를 받습니다. 베타는 데이터와 설정을 공유합니다."
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Betas baseadas nas do Tinycast original e qualquer versão mais nova. As betas compartilham seus dados e ajustes."
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Беты на основе бет оригинального Tinycast и любой более новый релиз. Беты используют ваши данные и настройки."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "基于原版 Tinycast 测试版构建的测试版，以及任何更新的正式版。测试版与你共用数据和设置。"
++          }
++        }
++      }
++    },
+     "Between tiled windows and screen edges." : {
+       "localizations" : {
+         "de" : {
+@@ -104919,6 +105023,58 @@
+         }
+       }
+     },
++    "Releases only. Leaving Beta keeps the installed beta until a newer release ships." : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Nur Releases. Beim Verlassen von Beta bleibt die installierte Beta, bis ein neueres Release erscheint."
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Solo versiones estables. Al dejar Beta, se mantiene la beta instalada hasta que salga una versión más reciente."
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Versions stables uniquement. En quittant Bêta, la bêta installée reste jusqu’à la sortie d’une version plus récente."
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "正式リリースのみ。ベータをやめても、より新しいリリースが出るまでインストール済みのベータを使い続けます。"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "정식 릴리스만 받습니다. 베타를 해제해도 더 새로운 릴리스가 나올 때까지 설치된 베타가 유지됩니다."
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Somente versões estáveis. Ao sair do Beta, a beta instalada continua até sair uma versão mais nova."
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Только релизы. После выхода из бета-канала установленная бета остаётся, пока не выйдет более новый релиз."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "仅正式版。离开测试版后，已安装的测试版会保留，直到有更新的正式版发布。"
++          }
++        }
++      }
++    },
+     "Releasing it when idle frees memory. The next dictation takes a moment longer." : {
+       "localizations" : {
+         "de" : {
+@@ -121407,6 +121563,58 @@
+         }
+       }
+     },
++    "Stable" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Stabil"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Estable"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Stable"
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "安定版"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "안정"
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Estável"
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Стабильный"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "稳定版"
++          }
++        }
++      }
++    },
+     "Stack" : {
+       "comment" : "Room layout name",
+       "localizations" : {
+@@ -143114,6 +143322,58 @@
+         }
+       }
+     },
++    "Update Channel" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Update-Kanal"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Canal de actualizaciones"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Canal de mise à jour"
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "アップデートチャンネル"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "업데이트 채널"
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Canal de atualizações"
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Канал обновлений"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "更新渠道"
++          }
++        }
++      }
++    },
+     "Update failed" : {
+       "localizations" : {
+         "de" : {
+diff --git a/Tinycast/Windows/About/AboutView.swift b/Tinycast/Windows/About/AboutView.swift
+index eec8af67fe5e7c0f7731a77d9010aab513310aa9..38ed7fd8808fd3ab5c139f9bdecaa8d7f1d73c18 100644
+--- a/Tinycast/Windows/About/AboutView.swift
++++ b/Tinycast/Windows/About/AboutView.swift
+@@ -23,6 +23,7 @@ struct AboutView: View {
+                 }
+                 .settingsAnchor(.aboutAbout)
+                 updates
++                UpdateTrackSection()  // tinycast-rosebled
+                 links
+                 support
+             }
+diff --git a/Tinycast/Windows/About/UpdateTrackSection.swift b/Tinycast/Windows/About/UpdateTrackSection.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..218f75da08dac4597c3673aeab051576e7666a21
+--- /dev/null
++++ b/Tinycast/Windows/About/UpdateTrackSection.swift
+@@ -0,0 +1,45 @@
++import SwiftUI
++
++/// tinycast-rosebled: About's Stable / Beta picker, below Check for Updates. The main app owns the
++/// choice: the pane sends it as a `SettingsAction` and reads it back from `MainAppStatus`.
++struct UpdateTrackSection: View {
++    @Environment(MainAppLink.self) private var mainApp
++    /// Shown until the main app's status catches up, so the picker never flicks back.
++    @State private var pending: UpdateTrack?
++
++    var body: some View {
++        let updates = mainApp.status.updates
++        if updates.updatesItself {
++            Section {
++                Picker(selection: selection(updates.track)) {
++                    Text("Stable").tag(UpdateTrack.stable)
++                    Text("Beta").tag(UpdateTrack.beta)
++                } label: {
++                    SettingsRowTitle(.aboutAbout, "Update Channel")
++                    Text(Self.detail(pending ?? updates.track))
++                }
++            }
++            .onChange(of: updates.track) { _, track in
++                if pending == track { pending = nil }
++            }
++        }
++    }
++
++    private func selection(_ current: UpdateTrack) -> Binding<UpdateTrack> {
++        Binding(
++            get: { pending ?? current },
++            set: { track in
++                pending = track
++                mainApp.send(.setUpdateTrack(track))
++            })
++    }
++
++    private static func detail(_ track: UpdateTrack) -> LocalizedStringKey {
++        switch track {
++        case .stable:
++            "Releases only. Leaving Beta keeps the installed beta until a newer release ships."
++        case .beta:
++            "Betas built on upstream Tinycast's, and any newer release. Betas share your data and settings."
++        }
++    }
++}
+diff --git a/docs/features/updates.md b/docs/features/updates.md
+index f1e406ce8ba9be2a09f2f29cdecf2711489c1681..d7733436c60fc2dac98fb2f96c805d10c726cfbe 100644
+--- a/docs/features/updates.md
++++ b/docs/features/updates.md
+@@ -31,7 +31,9 @@ uninstall` and `brew list` keep working unchanged.
+   refuse a bundle the signature already proves is ours.
+ - **A build only ever updates within its own channel.** The channels are separate bundle ids installed
+   side by side; crossing would mean installing a different app. `com.abueammar.tinycast.dev` never updates
+-  at all, and does not advertise the command.
++  at all, and does not advertise the command. Rosebled's one exception is its own track: a
++  `com.tinycast.app` build on the Beta track takes prereleases too, since this fork ships both
++  streams under one bundle id (see below).
+ - **Nothing is installed unless every check passes.** Bundle id, version and signature are all checked
+   on the expanded copy, and the running app survives any failure untouched.
+ - **The swap waits for quit.** A verified update stays staged until Tinycast quits, by Relaunch or
+@@ -89,6 +91,20 @@ the header row. It cannot reuse `ExtensionToastPill`, because extension views st
+ Rosebled releases retain `com.tinycast.app` and use the regular release zip, with the same bundle-id
+ and signature checks as every other stable build. Development and unknown bundle ids never update.
+ 
++**Rosebled's update channel.** This fork ships its betas (`vX.Y.Z-beta.N` prereleases, built on
++upstream Tinycast's betas by `rosebled-beta.yml`) under the same `com.tinycast.app` bundle id and
++name as its releases, so one installed app can follow either. Settings → About → *Update Channel*
++(`UpdateTrackSection`, below Check for Updates) picks Stable or Beta, saved as `UpdateTrack` in the
++plain `rosebledUpdateChannel` default (unset is Stable). The pane only asks: it sends
++`SettingsAction.setUpdateTrack`, and the main app saves the choice, sets `UpdateCheckStore.track`
++and runs Check for Updates at once; the pane reads the choice back from `MainAppStatus.Updates.track`.
++A check filters by `ReleaseChannel.following(track)`: Stable stays `.stable`, Beta widens it to
++`.stableAndBeta`, which takes releases and prereleases alike, so the newest version wins and a
++release that supersedes the installed beta (`0.13.0` over `0.13.0-beta.145`) is offered as usual.
++Leaving Beta never downgrades: the installed beta stays until a release newer than it ships, and a
++cached beta stops being offered at once. The feed is read 100 releases deep, so a run of betas never
++pushes the newest release off the page. Upstream's own bundle ids ignore the track.
++
+ `AppVersion` parses `MAJOR.MINOR.PATCH` and `MAJOR.MINOR.PATCH-beta.N` with semver precedence: a
+ prerelease sorts below the release it leads to, and `beta.10` above `beta.9`. Everything else parses
+ to nil, so an off-shape tag can never be offered as an update. A release whose tag disagrees with
