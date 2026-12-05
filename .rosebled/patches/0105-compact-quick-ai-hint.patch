@@ -1,0 +1,81 @@
+diff --git a/Tinycast/Features/Launcher/UI/CompactBarRevealFade.swift b/Tinycast/Features/Launcher/UI/CompactBarRevealFade.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..5c28198e880bf660166b4d79fb91a975617ea503
+--- /dev/null
++++ b/Tinycast/Features/Launcher/UI/CompactBarRevealFade.swift
+@@ -0,0 +1,36 @@
++import SwiftUI
++
++private typealias BarMotion = Theme.CompactBarMotion
++
++/// tinycast-rosebled: fades in with the compact bar's first glyph, once the capsule has settled.
++struct CompactBarRevealFade: ViewModifier {
++    let isActive: Bool
++    @Environment(PaletteState.self) private var palette
++    @Environment(\.accessibilityReduceMotion) private var reduceMotion
++    @State private var isRevealed = false
++
++    func body(content: Content) -> some View {
++        let shown = !isActive || isRevealed
++        content
++            // Only the way in fades; collapsing back from a query must hide it at once.
++            .animation(reduceMotion || !isRevealed ? nil : fade) {
++                $0.opacity(shown ? 1 : 0).blur(radius: shown ? 0 : BarMotion.glyphBlur)
++            }
++            .task(id: palette.isVisible && isActive) { await followBar() }
++    }
++
++    private var fade: Animation {
++        .easeOut(duration: BarMotion.glyphFade).delay(BarMotion.revealDelay + BarMotion.glyphDelay)
++    }
++
++    /// Mirrors `CompactBar`, which remounts and replays its reveal whenever the window collapses.
++    private func followBar() async {
++        if palette.isVisible {
++            withTransaction(\.disablesAnimations, !isActive) { isRevealed = isActive }
++            return
++        }
++        try? await Task.sleep(for: .seconds(Motion.duration(BarMotion.parkAfterHide)))
++        guard !Task.isCancelled else { return }
++        withTransaction(\.disablesAnimations, true) { isRevealed = false }
++    }
++}
+diff --git a/Tinycast/Palette/RootPaletteView.swift b/Tinycast/Palette/RootPaletteView.swift
+index a2a6c4b16b0e831837abcdaa64ed20ada348b131..ba918e152b7952b4c5b932d3a5e3307f060b396b 100644
+--- a/Tinycast/Palette/RootPaletteView.swift
++++ b/Tinycast/Palette/RootPaletteView.swift
+@@ -826,7 +826,8 @@ struct RootPaletteView: View {
+             }
+             if tabOpensChat {
+                 headerGutter(width: metrics.spacing.md)
+-                quickAITabHint
++                quickAITabHint  // tinycast-rosebled
++                    .modifier(CompactBarRevealFade(isActive: isCollapsed && !compactCommands.isEmpty))
+             }
+             if !isCollapsed, vm.mode == .clipboard {
+                 headerGutter(width: metrics.spacing.md)
+@@ -922,7 +923,8 @@ struct RootPaletteView: View {
+ 
+     /// Resolved through `PaletteTabAction`, so the hint cannot promise the wrong destination.
+     private var tabOpensChat: Bool {
+-        guard !isCollapsed, headerAccessory?.fieldNames.isEmpty ?? true else { return false }
++        // tinycast-rosebled: the compact bar shows it too, since Tab asks Quick AI there as well.
++        guard headerAccessory?.fieldNames.isEmpty ?? true else { return false }
+         return PaletteTabAction.resolve(
+             mode: vm.mode, aiEnabled: settings.aiEnabled,
+             clipboardEnabled: settings.clipboardEnabled) == .ask
+diff --git a/docs/features/palette.md b/docs/features/palette.md
+index 7985af9b283c082180b160823d757bf1ba079d30..39b745b57ed6580f9852318b083a6de628f58c74 100644
+--- a/docs/features/palette.md
++++ b/docs/features/palette.md
+@@ -183,7 +183,9 @@ Appearance, `SearchTextSize` in the plain `rosebledSearchTextSize` default): *La
+ Interface Size; the header height does not change, so the text only sits smaller in the same bar.
+ `searchFieldWidth(for:)` measures with the same font, so a header accessory still follows the prompt.
+ 
+-The launcher advertises the first hop in the header: `Quick AI` beside a ⇥ key cap.
++The launcher advertises the first hop in the header: `Quick AI` beside a ⇥ key cap, in the
++compact bar as well as the full window. Beside compact shortcuts, `CompactBarRevealFade` holds it back
++until the capsule has settled, then fades it in with the first button's glyph.
+ It is drawn only when Tab really would open Quick AI, a condition read
+ back out of `PaletteTabAction` rather than restated, so a hint can never promise a destination the
+ key does not go to: an argument field to walk takes Tab first, and the hint steps aside for it.
