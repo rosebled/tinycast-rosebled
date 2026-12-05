@@ -315,7 +315,7 @@ struct HotKeyTests {
 
     // MARK: Built-in commands
 
-    nonisolated private static let unbindable: Set<CommandID> = [.openInBrowser, .runShellCommand, .quit]
+    nonisolated private static let unbindable: Set<CommandID> = [.openInBrowser, .runShellCommand, .runInTerminal, .quit]
 
     @Test func launcherSearchKeepsTheExplicitEnglishName() {
         #expect(CommandID.createCustomCommand.englishName == "Create Custom Command")
