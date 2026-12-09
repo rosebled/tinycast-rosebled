@@ -228,7 +228,7 @@ struct UpdateCheckTests {
 
         func store(running: AppVersion? = AppVersion("1.0.0")) -> UpdateCheckStore {
             UpdateCheckStore(
-                channel: .stable, runningVersion: running, fileURL: file,
+                channel: .stable, track: .stable, runningVersion: running, fileURL: file,
                 fetch: { [fetches] in try await fetches.fetch() },
                 wait: { [waits] delay, tolerance in
                     try Task.checkCancellation()
