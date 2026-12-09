@@ -1,0 +1,467 @@
+diff --git a/Tests/TinycastTests/Launcher/SearchBarIconTests.swift b/Tests/TinycastTests/Launcher/SearchBarIconTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..d3d3b495d3bf6375a7db401ff4d0494ba7778110
+--- /dev/null
++++ b/Tests/TinycastTests/Launcher/SearchBarIconTests.swift
+@@ -0,0 +1,23 @@
++import Foundation
++import Testing
++
++@testable import Tinycast
++
++struct SearchBarIconTests {
++    @Test(arguments: [
++        ("🚀", "🚀"), ("😀🚀", "🚀"), ("🚀a", "🚀"), ("❤️", "❤️"), ("👍🏽", "👍🏽"), ("👩‍💻", "👩‍💻"),
++        ("🇫🇷", "🇫🇷"), ("1️⃣", "1️⃣")
++    ])
++    func theLastEmojiTypedIsKept(_ typed: String, _ expected: String) {
++        #expect(SearchBarIcon.emoji(in: typed) == expected)
++    }
++
++    @Test(arguments: ["abc", "", "1", "©"])
++    func textWithoutAnEmojiHasNone(_ typed: String) {
++        #expect(SearchBarIcon.emoji(in: typed) == nil)
++    }
++
++    @Test func theDefaultIsOneEmoji() {
++        #expect(SearchBarIcon.emoji(in: SearchBarIcon.defaultEmoji) == SearchBarIcon.defaultEmoji)
++    }
++}
+diff --git a/Tinycast/Features/Launcher/Model/SearchBarIcon.swift b/Tinycast/Features/Launcher/Model/SearchBarIcon.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..e8e8c2cda25d4b05c6fd14903e5220d7c23e67c1
+--- /dev/null
++++ b/Tinycast/Features/Launcher/Model/SearchBarIcon.swift
+@@ -0,0 +1,23 @@
++import Foundation
++
++/// tinycast-rosebled: what the launcher's search bar shows at its left, before the query.
++enum SearchBarIcon: String, CaseIterable, Sendable {
++    case magnifier
++    case emoji
++
++    static let styleKey = "rosebledSearchBarIcon"
++    static let emojiKey = "rosebledSearchBarEmoji"
++    static let defaultEmoji = "😀"
++
++    /// The last emoji in `text`, so a new pick typed after the old one replaces it.
++    static func emoji(in text: String) -> String? {
++        text.last(where: isEmoji).map(String.init)
++    }
++
++    /// A lone scalar like `©` or `1` is only an emoji with presentation; a sequence is one outright.
++    private static func isEmoji(_ character: Character) -> Bool {
++        let scalars = character.unicodeScalars
++        guard let first = scalars.first, first.properties.isEmoji else { return false }
++        return first.properties.isEmojiPresentation || scalars.count > 1
++    }
++}
+diff --git a/Tinycast/Features/Launcher/UI/LauncherSearchIcon.swift b/Tinycast/Features/Launcher/UI/LauncherSearchIcon.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..8ea2930ca33a4863c6f504a91c2a140d8f9be8ff
+--- /dev/null
++++ b/Tinycast/Features/Launcher/UI/LauncherSearchIcon.swift
+@@ -0,0 +1,24 @@
++import SwiftUI
++
++/// tinycast-rosebled: the launcher's leading icon, its mode symbol or the emoji chosen in Settings.
++struct LauncherSearchIcon: View {
++    let systemImage: String
++    @AppStorage(SearchBarIcon.styleKey) private var style = SearchBarIcon.magnifier
++    @AppStorage(SearchBarIcon.emojiKey) private var emoji = SearchBarIcon.defaultEmoji
++    @Environment(\.metrics) private var metrics
++
++    var body: some View {
++        switch style {
++        case .magnifier:
++            Image(systemName: systemImage)
++                .font(metrics.typography.headerIcon)
++                .symbolRenderingMode(.hierarchical)
++                .foregroundStyle(.secondary)
++        case .emoji:
++            // A hand-edited default could hold anything, and the bar must never show text.
++            Text(verbatim: SearchBarIcon.emoji(in: emoji) ?? SearchBarIcon.defaultEmoji)
++                .font(metrics.typography.headerIcon)
++                .accessibilityHidden(true)
++        }
++    }
++}
+diff --git a/Tinycast/Features/Settings/Panes/GeneralSettingsView.swift b/Tinycast/Features/Settings/Panes/GeneralSettingsView.swift
+index b2b81e8f03a17bd9748514827415e1914c22b919..90edeaafb527a856f31d20c1fe26d5e0c2de46fc 100644
+--- a/Tinycast/Features/Settings/Panes/GeneralSettingsView.swift
++++ b/Tinycast/Features/Settings/Panes/GeneralSettingsView.swift
+@@ -95,6 +95,7 @@ struct GeneralSettingsView: View {
+                     SettingsRowTitle(.generalAppearance, "Show animations")
+                 }
+                 InterfaceSizeRow()
++                SearchBarIconRow()  // tinycast-rosebled
+                 WindowModeRow()
+                     .background {
+                         if !settings.compactMode {
+diff --git a/Tinycast/Features/Settings/Panes/SearchBarEmojiPicker.swift b/Tinycast/Features/Settings/Panes/SearchBarEmojiPicker.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..f8517bc9ba8bec80be7dfc2b08256d246561487c
+--- /dev/null
++++ b/Tinycast/Features/Settings/Panes/SearchBarEmojiPicker.swift
+@@ -0,0 +1,68 @@
++import SwiftUI
++
++/// tinycast-rosebled: the search bar icon's emoji popover, searched like the Emoji screen.
++struct SearchBarEmojiPicker: View {
++    let onPick: (String) -> Void
++    @Environment(AppCore.self) private var core
++    @Environment(AppSettings.self) private var settings
++    @State private var query = ""
++    @FocusState private var searchFocused: Bool
++
++    private static let columnCount = 8
++    private static let cell: CGFloat = 32
++    private static let height: CGFloat = 300
++
++    private var columns: [GridItem] {
++        Array(repeating: GridItem(.fixed(Self.cell), spacing: Theme.Spacing.sm), count: Self.columnCount)
++    }
++
++    var body: some View {
++        let results = results
++        return VStack(spacing: Theme.Spacing.md) {
++            // The popover inherits the Settings form's style, which right-aligns its fields.
++            TextField("", text: $query, prompt: Text("Search…"))
++                .labelsHidden()
++                .multilineTextAlignment(.leading)
++                .textFieldStyle(.roundedBorder)
++                .focused($searchFocused)
++                .onSubmit { results.first.map(pick) }
++            ScrollView {
++                LazyVGrid(columns: columns, spacing: Theme.Spacing.sm) {
++                    ForEach(results) { entry in
++                        Button { pick(entry) } label: {
++                            Text(verbatim: glyph(entry))
++                                .font(.system(size: 22))
++                                .frame(width: Self.cell, height: Self.cell)
++                                .contentShape(Rectangle())
++                        }
++                        .buttonStyle(.plain)
++                        .help(entry.displayName)
++                    }
++                }
++            }
++            .overlay {
++                if results.isEmpty { Text("No Results").foregroundStyle(.secondary) }
++            }
++        }
++        .padding(Theme.Spacing.md)
++        .frame(width: width, height: Self.height)
++        .onAppear { searchFocused = true }
++    }
++
++    private var width: CGFloat {
++        CGFloat(Self.columnCount) * (Self.cell + Theme.Spacing.sm) + Theme.Spacing.md * 2
++    }
++
++    /// Symbols and text-style characters share the catalog, but only an emoji may stand in the bar.
++    private var results: [EmojiEntry] {
++        let index = core.emojiIndex
++        let entries =
++            query.isEmpty
++            ? index.categorySections.flatMap(\.entries) : index.search(query, frequent: core.frequentEmoji)
++        return entries.filter { SearchBarIcon.emoji(in: $0.glyph) == $0.glyph }
++    }
++
++    private func glyph(_ entry: EmojiEntry) -> String { entry.display(tone: settings.emojiSkinTone) }
++
++    private func pick(_ entry: EmojiEntry) { onPick(glyph(entry)) }
++}
+diff --git a/Tinycast/Features/Settings/Panes/SearchBarIconRow.swift b/Tinycast/Features/Settings/Panes/SearchBarIconRow.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..3f7a613f35b53f8bfebb4f5c476c0d01790668ba
+--- /dev/null
++++ b/Tinycast/Features/Settings/Panes/SearchBarIconRow.swift
+@@ -0,0 +1,62 @@
++import SwiftUI
++
++/// tinycast-rosebled: Settings → General → Appearance, the launcher's search bar icon.
++struct SearchBarIconRow: View {
++    @AppStorage(SearchBarIcon.styleKey) private var style = SearchBarIcon.magnifier
++    @AppStorage(SearchBarIcon.emojiKey) private var emoji = SearchBarIcon.defaultEmoji
++    @State private var picking = false
++
++    var body: some View {
++        LabeledContent {
++            HStack(spacing: Theme.Spacing.sm) {
++                SearchBarIconTile(isSelected: style == .magnifier, help: "Search icon") {
++                    style = .magnifier
++                } label: {
++                    Image(systemName: PaletteMode.launcher.systemImage)
++                        .font(Theme.Typography.headerIcon)
++                        .symbolRenderingMode(.hierarchical)
++                        .foregroundStyle(.secondary)
++                }
++                SearchBarIconTile(isSelected: style == .emoji, help: "Choose an emoji") {
++                    style = .emoji
++                    picking = true
++                } label: {
++                    Text(verbatim: shownEmoji).font(Theme.Typography.headerIcon)
++                }
++                .popover(isPresented: $picking, arrowEdge: .bottom) {
++                    SearchBarEmojiPicker { picked in
++                        emoji = picked
++                        picking = false
++                    }
++                }
++            }
++        } label: {
++            SettingsRowTitle(.generalAppearance, "Search bar icon")
++        }
++    }
++
++    private var shownEmoji: String { SearchBarIcon.emoji(in: emoji) ?? SearchBarIcon.defaultEmoji }
++}
++
++/// One choice, drawn at the search bar's own icon size; the chosen one sits on a filled tile.
++private struct SearchBarIconTile<Label: View>: View {
++    let isSelected: Bool
++    let help: LocalizedStringKey
++    let action: () -> Void
++    @ViewBuilder let label: Label
++
++    private static var side: CGFloat { 36 }
++
++    var body: some View {
++        Button(action: action) {
++            label
++                .frame(width: Self.side, height: Self.side)
++                .background(
++                    RoundedRectangle(cornerRadius: Theme.Radius.barControl, style: .continuous)
++                        .fill(isSelected ? Theme.Colors.selection : Color.clear))
++                .contentShape(Rectangle())
++        }
++        .buttonStyle(.plain)
++        .help(help)
++    }
++}
+diff --git a/Tinycast/Features/Settings/SettingsSearchCatalog.swift b/Tinycast/Features/Settings/SettingsSearchCatalog.swift
+index b5dfd0c581baad40264ad55272536555c5a29517..0f0c1da17879e0c1a16d11e9eaf61cdd890e0021 100644
+--- a/Tinycast/Features/Settings/SettingsSearchCatalog.swift
++++ b/Tinycast/Features/Settings/SettingsSearchCatalog.swift
+@@ -172,6 +172,8 @@ enum SettingsSearchCatalog {
+         .init(
+             .generalAppearance, "Interface size",
+             keywords: ["text size", "font size", "scale", "zoom", "bigger", "larger", "legible"]),
++        .init(  // tinycast-rosebled
++            .generalAppearance, "Search bar icon", keywords: ["emoji", "magnifier", "glyph"]),
+         .init(
+             .generalAppearance, "Window mode",
+             keywords: ["compact", "expanded", "slim", "search bar", "small"]),
+diff --git a/Tinycast/Palette/RootPaletteView.swift b/Tinycast/Palette/RootPaletteView.swift
+index 364b2d9110a18090962d42f99ef88ad5321b0b97..d59b643a9733488a7f3f34daec83efd2dae36920 100644
+--- a/Tinycast/Palette/RootPaletteView.swift
++++ b/Tinycast/Palette/RootPaletteView.swift
+@@ -807,10 +807,7 @@ struct RootPaletteView: View {
+             if vm.mode != .launcher {
+                 HeaderBackButton(help: backHelp, action: goBack)
+             } else {
+-                Image(systemName: vm.mode.systemImage)
+-                    .font(metrics.typography.headerIcon)
+-                    .symbolRenderingMode(.hierarchical)
+-                    .foregroundStyle(.secondary)
++                LauncherSearchIcon(systemImage: vm.mode.systemImage)  // tinycast-rosebled
+                     .frame(width: metrics.size.headerIconSlot)
+                     .windowDraggable(settings.paletteDraggable, onBegan: beginDrag, onEnded: endDrag)
+             }
+diff --git a/Tinycast/Resources/Localizable.xcstrings b/Tinycast/Resources/Localizable.xcstrings
+index 32389f9c3ea01f6eee274ec0b8d0b0819bb7c166..12a714f26ca7be973062940a6f659e5f7202f236 100644
+--- a/Tinycast/Resources/Localizable.xcstrings
++++ b/Tinycast/Resources/Localizable.xcstrings
+@@ -35589,6 +35589,58 @@
+         }
+       }
+     },
++    "Choose an emoji" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Emoji auswählen"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Elegir un emoji"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Choisir un emoji"
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "絵文字を選択"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "이모지 선택"
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Escolher um emoji"
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Выбрать эмодзи"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "选择表情符号"
++          }
++        }
++      }
++    },
+     "Choose an icon" : {
+       "localizations" : {
+         "de" : {
+@@ -112239,6 +112291,58 @@
+         }
+       }
+     },
++    "Search bar icon" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Suchleisten-Symbol"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Icono de la barra de búsqueda"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Icône de la barre de recherche"
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "検索バーのアイコン"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "검색 막대 아이콘"
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Ícone da barra de busca"
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Значок строки поиска"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "搜索栏图标"
++          }
++        }
++      }
++    },
+     "Search by model or company" : {
+       "localizations" : {
+         "de" : {
+@@ -112915,6 +113019,58 @@
+         }
+       }
+     },
++    "Search icon" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Lupensymbol"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Icono de búsqueda"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Icône de recherche"
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "検索アイコン"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "검색 아이콘"
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Ícone de busca"
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Значок поиска"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "搜索图标"
++          }
++        }
++      }
++    },
+     "Search layouts…" : {
+       "localizations" : {
+         "de" : {
+diff --git a/docs/features/palette.md b/docs/features/palette.md
+index a9acd4ede20b71a885fdbfcb68fde17b34ca9bca..07c199cc6aa6d0df85c6e4fc3039ec544fc41717 100644
+--- a/docs/features/palette.md
++++ b/docs/features/palette.md
+@@ -173,6 +173,10 @@ pops, a root one closes), so `backHelp` says which, rather than promising a step
+ a close. It lights to `textPrimary` under the pointer over `Theme.Duration.hover`, and
+ `HeaderBackButton` keeps that hover state to itself so the header around it never re-renders.
+ 
++On the launcher the slot holds `LauncherSearchIcon`: the mode's symbol, or the emoji picked under
++Settings → General → Appearance → *Search bar icon* (`SearchBarIcon`, kept in the plain
++`rosebledSearchBarIcon` / `rosebledSearchBarEmoji` defaults, outside `settings.json` and backups).
++
+ The launcher advertises the first hop in the header: `Quick AI` beside a ⇥ key cap.
+ It is drawn only when Tab really would open Quick AI, a condition read
+ back out of `PaletteTabAction` rather than restated, so a hint can never promise a destination the

@@ -1,0 +1,361 @@
+diff --git a/Tinycast/Features/Launcher/UI/SearchTextSize.swift b/Tinycast/Features/Launcher/UI/SearchTextSize.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..d1558ab6a946d0923c49a7f5552e42b8eb83503e
+--- /dev/null
++++ b/Tinycast/Features/Launcher/UI/SearchTextSize.swift
+@@ -0,0 +1,44 @@
++import AppKit
++import SwiftUI
++
++/// tinycast-rosebled: how large the launcher's query and prompt are drawn; an unset key reads as `.large`.
++enum SearchTextSize: String, CaseIterable, Identifiable, Sendable {
++    case small
++    case large
++
++    static let key = "rosebledSearchTextSize"
++
++    static var stored: SearchTextSize {
++        UserDefaults.standard.string(forKey: key).flatMap(SearchTextSize.init) ?? .large
++    }
++
++    var id: String { rawValue }
++
++    var title: String {
++        switch self {
++        case .small: String(localized: "Small")
++        case .large: String(localized: "Large")
++        }
++    }
++
++    /// `.large` is upstream's own size, so the default changes nothing.
++    private var basePoints: CGFloat {
++        switch self {
++        case .small: 17
++        case .large: Theme.Typography.searchFieldSize
++        }
++    }
++
++    /// Follows Interface size the way `InterfaceMetrics.Typography.searchFieldSize` does.
++    func points(_ metrics: InterfaceMetrics) -> CGFloat { metrics.scaled(basePoints) }
++
++    func font(_ metrics: InterfaceMetrics) -> Font {
++        self == .large ? metrics.typography.searchField : .system(size: points(metrics), weight: .regular)
++    }
++
++    @MainActor func nsFont(_ metrics: InterfaceMetrics) -> NSFont {
++        self == .large
++            ? metrics.typography.searchFieldNSFont
++            : NSFont.systemFont(ofSize: points(metrics), weight: .regular)
++    }
++}
+diff --git a/Tinycast/Features/Settings/Panes/GeneralSettingsView.swift b/Tinycast/Features/Settings/Panes/GeneralSettingsView.swift
+index 90edeaafb527a856f31d20c1fe26d5e0c2de46fc..6b5046b2c386c461b5757d5bdbd6a338d6012269 100644
+--- a/Tinycast/Features/Settings/Panes/GeneralSettingsView.swift
++++ b/Tinycast/Features/Settings/Panes/GeneralSettingsView.swift
+@@ -95,6 +95,7 @@ struct GeneralSettingsView: View {
+                     SettingsRowTitle(.generalAppearance, "Show animations")
+                 }
+                 InterfaceSizeRow()
++                SearchTextSizeRow()  // tinycast-rosebled
+                 SearchBarIconRow()  // tinycast-rosebled
+                 WindowModeRow()
+                     .background {
+diff --git a/Tinycast/Features/Settings/Panes/SearchTextSizeRow.swift b/Tinycast/Features/Settings/Panes/SearchTextSizeRow.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..c362100d410a5af40b0383521fe50e2cc34449c9
+--- /dev/null
++++ b/Tinycast/Features/Settings/Panes/SearchTextSizeRow.swift
+@@ -0,0 +1,42 @@
++import SwiftUI
++
++/// tinycast-rosebled: Settings → General → Appearance, the launcher's search text size.
++/// Two glyph steps, drawn like `InterfaceSizeRow`'s so the rows read as a pair.
++struct SearchTextSizeRow: View {
++    /// Its own state, written through to the default: an `@AppStorage` write here changed the
++    /// launcher but never redrew this row's highlight.
++    @State private var size = SearchTextSize.stored
++
++    private static let glyph: [SearchTextSize: CGFloat] = [.small: 11, .large: 14]
++
++    var body: some View {
++        SettingsRow(
++            title: "Search text size",
++            subtitle: String(localized: "The text you type in the search bar, and its prompt."),
++            anchor: .generalAppearance
++        ) {
++            HStack(spacing: Theme.Spacing.xs) {
++                ForEach(SearchTextSize.allCases) { option in
++                    segment(option)
++                }
++            }
++        }
++    }
++
++    private func segment(_ option: SearchTextSize) -> some View {
++        let selected = size == option
++        return Button {
++            size = option
++            UserDefaults.standard.set(option.rawValue, forKey: SearchTextSize.key)
++        } label: {
++            Text(verbatim: "Aa")
++                .font(.system(size: Self.glyph[option] ?? 13, weight: .medium))
++                .foregroundStyle(selected ? Color.primary : Color.secondary)
++                .settingsOptionSegment(isSelected: selected)
++        }
++        .buttonStyle(.plain)
++        .accessibilityLabel(option.title)
++        .accessibilityAddTraits(selected ? [.isSelected] : [])
++        .help(option.title)
++    }
++}
+diff --git a/Tinycast/Features/Settings/SettingsSearchCatalog.swift b/Tinycast/Features/Settings/SettingsSearchCatalog.swift
+index 0f0c1da17879e0c1a16d11e9eaf61cdd890e0021..6ef721da3134ee3d3478b1c964605efbafd9df95 100644
+--- a/Tinycast/Features/Settings/SettingsSearchCatalog.swift
++++ b/Tinycast/Features/Settings/SettingsSearchCatalog.swift
+@@ -172,6 +172,9 @@ enum SettingsSearchCatalog {
+         .init(
+             .generalAppearance, "Interface size",
+             keywords: ["text size", "font size", "scale", "zoom", "bigger", "larger", "legible"]),
++        .init(  // tinycast-rosebled
++            .generalAppearance, "Search text size",
++            keywords: ["font size", "query", "prompt", "smaller", "compact"]),
+         .init(  // tinycast-rosebled
+             .generalAppearance, "Search bar icon", keywords: ["emoji", "magnifier", "glyph"]),
+         .init(
+diff --git a/Tinycast/Palette/RootPaletteView.swift b/Tinycast/Palette/RootPaletteView.swift
+index f52ff1513e46ab1690801f6de1479721c10ff689..a2a6c4b16b0e831837abcdaa64ed20ada348b131 100644
+--- a/Tinycast/Palette/RootPaletteView.swift
++++ b/Tinycast/Palette/RootPaletteView.swift
+@@ -26,6 +26,7 @@ struct RootPaletteView: View {
+     @Environment(AppSettings.self) private var settings
+     @Environment(\.metrics) private var metrics
+     @Environment(\.openURL) private var openURL
++    @AppStorage(SearchTextSize.key) private var searchTextSize = SearchTextSize.large  // tinycast-rosebled
+     @FocusState private var searchFocused: Bool
+     /// Kept apart from the search field's own focus. See docs/features/palette.md.
+     @FocusState private var argumentFocused: String?
+@@ -955,7 +956,7 @@ struct RootPaletteView: View {
+ 
+     /// Capped to keep the strip on screen; empty, it measures the prompt so the strip follows it.
+     private func searchFieldWidth(for accessory: PaletteHeaderAccessory) -> CGFloat {
+-        let font = metrics.typography.searchFieldNSFont
++        let font = searchTextSize.nsFont(metrics)  // tinycast-rosebled
+         let text = vm.query.isEmpty ? searchPrompt : vm.query
+         let typed = (text as NSString).size(withAttributes: [.font: font]).width
+         let chrome = metrics.size.headerIconSlot + metrics.spacing.md * 3 + metrics.spacing.xl
+@@ -980,7 +981,7 @@ struct RootPaletteView: View {
+         @Bindable var vm = vm
+         return TextField("", text: $vm.query)
+             .textFieldStyle(.plain)
+-            .font(metrics.typography.searchField)
++            .font(searchTextSize.font(metrics))  // tinycast-rosebled
+             .tint(Theme.Colors.textPrimary)
+             .focused($searchFocused)
+             // Fills the row's height, so there's no gap above it for topDragStrip to meet.
+@@ -989,7 +990,7 @@ struct RootPaletteView: View {
+                 // An IME's marked text leaves `query` empty, so the placeholder would overlap it.
+                 if vm.query.isEmpty, !vm.isComposing {
+                     Text(searchPrompt)
+-                        .font(metrics.typography.searchField)
++                        .font(searchTextSize.font(metrics))  // tinycast-rosebled
+                         .foregroundStyle(Theme.Colors.textTertiary)
+                         .lineLimit(1)
+                         // Never a click target: tapping the placeholder must still land the caret.
+diff --git a/Tinycast/Resources/Localizable.xcstrings b/Tinycast/Resources/Localizable.xcstrings
+index 12a714f26ca7be973062940a6f659e5f7202f236..203ef6595bd15d3dd8640ad4ebaf2087600dfd4d 100644
+--- a/Tinycast/Resources/Localizable.xcstrings
++++ b/Tinycast/Resources/Localizable.xcstrings
+@@ -113695,6 +113695,58 @@
+         }
+       }
+     },
++    "Search text size" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Textgröße der Suche"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Tamaño del texto de búsqueda"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Taille du texte de recherche"
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "検索テキストのサイズ"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "검색 텍스트 크기"
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Tamanho do texto da busca"
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Размер текста поиска"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "搜索文本大小"
++          }
++        }
++      }
++    },
+     "Search the models available to this key and add one or more. Exact model IDs remain available when discovery is unsupported." : {
+       "localizations" : {
+         "de" : {
+@@ -119680,6 +119732,58 @@
+         }
+       }
+     },
++    "Small" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Klein"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Pequeño"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Petit"
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "小"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "작게"
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Pequeno"
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Маленький"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "小"
++          }
++        }
++      }
++    },
+     "Smaller and faster." : {
+       "localizations" : {
+         "de" : {
+@@ -131355,6 +131459,58 @@
+         }
+       }
+     },
++    "The text you type in the search bar, and its prompt." : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Der Text, den du in die Suchleiste tippst, und ihr Platzhalter."
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "El texto que escribes en la barra de búsqueda y su indicación."
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Le texte saisi dans la barre de recherche, et son invite."
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "検索バーに入力するテキストとプレースホルダ。"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "검색 막대에 입력하는 텍스트와 안내 문구."
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "O texto que você digita na barra de busca e o seu aviso."
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Текст, который вы вводите в строке поиска, и её подсказка."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "你在搜索栏中输入的文字及其提示。"
++          }
++        }
++      }
++    },
+     "The ticked items, as one .tinycast file." : {
+       "localizations" : {
+         "de" : {
+diff --git a/docs/features/palette.md b/docs/features/palette.md
+index 0955e7714c2996e56baefe4ce4f27dc45115b84a..7985af9b283c082180b160823d757bf1ba079d30 100644
+--- a/docs/features/palette.md
++++ b/docs/features/palette.md
+@@ -177,6 +177,12 @@ On the launcher the slot holds `LauncherSearchIcon`: the mode's symbol, or the e
+ Settings → General → Appearance → *Search bar icon* (`SearchBarIcon`, kept in the plain
+ `rosebledSearchBarIcon` / `rosebledSearchBarEmoji` defaults, outside `settings.json` and backups).
+ 
++The search field's query and prompt are drawn at *Search text size* (Settings → General →
++Appearance, `SearchTextSize` in the plain `rosebledSearchTextSize` default): *Large* is
++`Theme.Typography.searchFieldSize` (20pt), the default, and *Small* is 17pt. Both scale with
++Interface Size; the header height does not change, so the text only sits smaller in the same bar.
++`searchFieldWidth(for:)` measures with the same font, so a header accessory still follows the prompt.
++
+ The launcher advertises the first hop in the header: `Quick AI` beside a ⇥ key cap.
+ It is drawn only when Tab really would open Quick AI, a condition read
+ back out of `PaletteTabAction` rather than restated, so a hint can never promise a destination the

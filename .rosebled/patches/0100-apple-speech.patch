@@ -1,0 +1,1564 @@
+diff --git a/Tests/TinycastTests/Dictation/DictationTranscriptTests.swift b/Tests/TinycastTests/Dictation/DictationTranscriptTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..b06e157dcf490095b57290785e7601fefb85de0d
+--- /dev/null
++++ b/Tests/TinycastTests/Dictation/DictationTranscriptTests.swift
+@@ -0,0 +1,47 @@
++import Foundation
++import Testing
++
++@testable import Tinycast
++
++struct DictationTranscriptTests {
++    @Test func aGuessIsShownButNeverDelivered() {
++        var transcript = DictationTranscript()
++        #expect(transcript.isEmpty)
++        transcript.apply(" Hello", isFinal: false)
++        #expect(transcript.volatile == "Hello")
++        #expect(transcript.undelivered == "")
++        transcript.apply("Hello there", isFinal: false)
++        #expect(transcript.volatile == "Hello there")
++    }
++
++    @Test func aFinalResultSettlesAndDropsTheGuess() {
++        var transcript = DictationTranscript()
++        transcript.apply("Hello there", isFinal: false)
++        transcript.apply("Hello there.", isFinal: true)
++        #expect(transcript.finalized == "Hello there.")
++        #expect(transcript.volatile == "")
++        transcript.apply("How", isFinal: false)
++        #expect(transcript.tail(limit: 100).text == "Hello there. How")
++        #expect(transcript.tail(limit: 100).settled == 12)
++    }
++
++    @Test func settledTextIsTakenOnceAndPunctuationGlues() {
++        var transcript = DictationTranscript()
++        transcript.apply("Hello there.", isFinal: true)
++        #expect(transcript.takeUndelivered() == "Hello there.")
++        #expect(transcript.takeUndelivered() == "")
++        transcript.apply("How are you", isFinal: true)
++        transcript.apply(", friend?", isFinal: true)
++        #expect(transcript.finalized == "Hello there. How are you, friend?")
++        #expect(transcript.takeUndelivered() == "How are you, friend?")
++    }
++
++    @Test func aTailStartsAtAWholeWord() {
++        var transcript = DictationTranscript()
++        transcript.apply("one two three four five six", isFinal: true)
++        transcript.apply("seven", isFinal: false)
++        let tail = transcript.tail(limit: 12)
++        #expect(tail.text == "six seven")
++        #expect(tail.settled == 3)
++    }
++}
+diff --git a/Tinycast/Features/Dictation/Model/DictationTranscript.swift b/Tinycast/Features/Dictation/Model/DictationTranscript.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..a68e78c911348b76fc2b76027dc6765173252d41
+--- /dev/null
++++ b/Tinycast/Features/Dictation/Model/DictationTranscript.swift
+@@ -0,0 +1,53 @@
++import Foundation
++
++/// The text of one dictation as it streams in: settled text, the recognizer's current guess, and how
++/// much of the settled text has already been delivered.
++struct DictationTranscript: Equatable, Sendable {
++    private(set) var finalized = ""
++    private(set) var volatile = ""
++    private var delivered = 0
++
++    var isEmpty: Bool { finalized.isEmpty && volatile.isEmpty }
++
++    /// Settled text not yet taken, without surrounding whitespace.
++    var undelivered: String {
++        String(finalized.dropFirst(delivered)).trimmingCharacters(in: .whitespacesAndNewlines)
++    }
++
++    /// A final result settles its span and drops the guess it replaces; a volatile one replaces the guess.
++    mutating func apply(_ text: String, isFinal: Bool) {
++        let piece = text.trimmingCharacters(in: .whitespacesAndNewlines)
++        guard isFinal else {
++            volatile = piece
++            return
++        }
++        volatile = ""
++        finalized = Self.joined(finalized, piece)
++    }
++
++    mutating func takeUndelivered() -> String {
++        let text = undelivered
++        delivered = finalized.count
++        return text
++    }
++
++    /// The last `limit` characters of settled and guessed text, cut at a word so the bubble never
++    /// opens mid-word. `settled` counts how many of them are settled.
++    func tail(limit: Int) -> (text: String, settled: Int) {
++        let whole = Self.joined(finalized, volatile)
++        let settled = min(finalized.count, whole.count)
++        guard whole.count > limit else { return (whole, settled) }
++        var start = whole.index(whole.endIndex, offsetBy: -limit)
++        if let space = whole[start...].firstIndex(where: \.isWhitespace) {
++            start = whole.index(after: space)
++        }
++        let dropped = whole.distance(from: whole.startIndex, to: start)
++        return (String(whole[start...]), max(0, settled - dropped))
++    }
++
++    private static func joined(_ head: String, _ next: String) -> String {
++        guard !head.isEmpty, !next.isEmpty else { return head + next }
++        let glued = head.last?.isWhitespace == true || next.first.map { ".,!?;:)]}".contains($0) } == true
++        return glued ? head + next : head + " " + next
++    }
++}
+diff --git a/Tinycast/Features/Dictation/Service/DictationAppleSpeech.swift b/Tinycast/Features/Dictation/Service/DictationAppleSpeech.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..697eaad014d16ac316306c08fd61064fcf26d78f
+--- /dev/null
++++ b/Tinycast/Features/Dictation/Service/DictationAppleSpeech.swift
+@@ -0,0 +1,187 @@
++import AVFoundation
++import Speech
++
++/// Apple's on-device recognizer for one dictation: captured samples in, volatile and final text out.
++/// It runs in the app, not the helper: the analyzer is a system service with no model of ours to isolate.
++@MainActor
++final class DictationAppleSpeech {
++    enum Failure: LocalizedError {
++        case unsupportedLocale
++        case notInstalled
++        case audioFormat
++
++        var errorDescription: String? {
++            switch self {
++            case .unsupportedLocale:
++                String(localized: "Apple's speech recognition doesn't support your system language.")
++            case .notInstalled: String(localized: "Install Apple's speech model in Dictation settings first.")
++            case .audioFormat: String(localized: "Couldn't start Apple's speech recognition.")
++            }
++        }
++    }
++
++    static let engineKey = "rosebledDictationEngine"
++    static let liveTranscriptKey = "rosebledDictationLiveTranscript"
++    static var isSelected: Bool { UserDefaults.standard.string(forKey: engineKey) == "apple" }
++    static var showsLiveTranscript: Bool {
++        UserDefaults.standard.object(forKey: liveTranscriptKey) as? Bool ?? true
++    }
++
++    /// Called on the capture queue; the stream holds samples until the analyzer knows its format.
++    nonisolated let sampleTap: @Sendable (UnsafeBufferPointer<Float>) -> Void
++    private let samples: AsyncStream<[Float]>
++    private let sampleSink: AsyncStream<[Float]>.Continuation
++    private var task: Task<Void, Never>?
++    private var analyzer: SpeechAnalyzer?
++
++    init() {
++        let (samples, sink) = AsyncStream.makeStream(of: [Float].self)
++        self.samples = samples
++        sampleSink = sink
++        sampleTap = { sink.yield(Array($0)) }
++    }
++
++    static func locale() async -> Locale? {
++        await SpeechTranscriber.supportedLocale(equivalentTo: .current)
++    }
++
++    static func isInstalled() async -> Bool {
++        guard let locale = await locale() else { return false }
++        let wanted = locale.identifier(.bcp47)
++        return await SpeechTranscriber.installedLocales.contains { $0.identifier(.bcp47) == wanted }
++    }
++
++    static func install() async throws {
++        guard let locale = await locale() else { throw Failure.unsupportedLocale }
++        let module = SpeechTranscriber(locale: locale, preset: .transcription)
++        try await AssetInventory.assetInstallationRequest(supporting: [module])?.downloadAndInstall()
++    }
++
++    /// `onResult` receives each result in order; a final one settles its span of audio.
++    func start(
++        onResult: @escaping (_ text: String, _ isFinal: Bool) -> Void,
++        onFailure: @escaping (any Error) -> Void
++    ) {
++        let samples = samples
++        task = Task { [weak self] in
++            do {
++                guard let locale = await Self.locale() else { throw Failure.unsupportedLocale }
++                guard await Self.isInstalled() else { throw Failure.notInstalled }
++                let transcriber = SpeechTranscriber(
++                    locale: locale, transcriptionOptions: [],
++                    reportingOptions: [.volatileResults, .fastResults], attributeOptions: [])
++                guard
++                    let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber])
++                else { throw Failure.audioFormat }
++                let analyzer = SpeechAnalyzer(modules: [transcriber])
++                guard let self, !Task.isCancelled else { return }
++                self.analyzer = analyzer
++                try await analyzer.prepareToAnalyze(in: format)
++                let (inputs, inputSink) = AsyncStream.makeStream(of: AnalyzerInput.self)
++                try await analyzer.start(inputSequence: inputs)
++                async let fed: Void = Self.feed(samples, into: inputSink, format: format, analyzer: analyzer)
++                for try await result in transcriber.results {
++                    onResult(String(result.text.characters), result.isFinal)
++                }
++                try await fed
++            } catch {
++                guard !Task.isCancelled, !(error is CancellationError) else { return }
++                onFailure(error)
++            }
++        }
++    }
++
++    /// Ends the input and waits for the analyzer to settle every result still pending.
++    func finish() async {
++        sampleSink.finish()
++        await task?.value
++    }
++
++    func cancel() {
++        sampleSink.finish()
++        task?.cancel()
++        task = nil
++        guard let analyzer else { return }
++        self.analyzer = nil
++        Task { await analyzer.cancelAndFinishNow() }
++    }
++
++    @concurrent
++    private static func feed(
++        _ samples: AsyncStream<[Float]>, into sink: AsyncStream<AnalyzerInput>.Continuation,
++        format: AVAudioFormat, analyzer: SpeechAnalyzer
++    ) async throws {
++        guard
++            let source = AVAudioFormat(
++                commonFormat: .pcmFormatFloat32, sampleRate: Double(DictationWire.sampleRate),
++                channels: 1, interleaved: false)
++        else { throw Failure.audioFormat }
++        do {
++            // nil only when no conversion is needed; a converter that can't be made is a failure.
++            var converter: AVAudioConverter?
++            if source != format {
++                guard let made = AVAudioConverter(from: source, to: format) else { throw Failure.audioFormat }
++                converter = made
++            }
++            for await chunk in samples {
++                guard let buffer = pcmBuffer(chunk, format: source) else { continue }
++                guard let converter else {
++                    sink.yield(AnalyzerInput(buffer: buffer))
++                    continue
++                }
++                if let converted = try convert(buffer, with: converter) {
++                    sink.yield(AnalyzerInput(buffer: converted))
++                }
++            }
++        } catch {
++            // Ends the results too, so the caller's loop returns and reports this error.
++            sink.finish()
++            await analyzer.cancelAndFinishNow()
++            throw error
++        }
++        sink.finish()
++        try await analyzer.finalizeAndFinishThroughEndOfInput()
++    }
++
++    private nonisolated static func pcmBuffer(_ samples: [Float], format: AVAudioFormat) -> AVAudioPCMBuffer? {
++        guard !samples.isEmpty,
++            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)),
++            let channel = buffer.floatChannelData?[0]
++        else { return nil }
++        samples.withUnsafeBufferPointer { channel.update(from: $0.baseAddress!, count: samples.count) }
++        buffer.frameLength = AVAudioFrameCount(samples.count)
++        return buffer
++    }
++
++    private nonisolated static func convert(
++        _ buffer: AVAudioPCMBuffer, with converter: AVAudioConverter
++    ) throws -> AVAudioPCMBuffer? {
++        let ratio = converter.outputFormat.sampleRate / converter.inputFormat.sampleRate
++        let capacity = AVAudioFrameCount((Double(buffer.frameLength) * ratio).rounded(.up)) + 1
++        guard let output = AVAudioPCMBuffer(pcmFormat: converter.outputFormat, frameCapacity: capacity)
++        else { throw Failure.audioFormat }
++        let input = OneShotInput(buffer)
++        var error: NSError?
++        let status = converter.convert(to: output, error: &error) { _, outStatus in input.next(outStatus) }
++        if status == .error { throw error ?? Failure.audioFormat }
++        // No frames yet is ordinary: the converter holds a few samples back until the next buffer.
++        return output.frameLength > 0 ? output : nil
++    }
++}
++
++/// Hands the converter one buffer, then reports no data until the next call, so it keeps its state.
++private final class OneShotInput: @unchecked Sendable {
++    private var buffer: AVAudioPCMBuffer?
++
++    init(_ buffer: AVAudioPCMBuffer) { self.buffer = buffer }
++
++    func next(_ status: UnsafeMutablePointer<AVAudioConverterInputStatus>) -> AVAudioBuffer? {
++        guard let buffer else {
++            status.pointee = .noDataNow
++            return nil
++        }
++        self.buffer = nil
++        status.pointee = .haveData
++        return buffer
++    }
++}
+diff --git a/Tinycast/Features/Dictation/Service/DictationCapture.swift b/Tinycast/Features/Dictation/Service/DictationCapture.swift
+index bb4fce8729903ce92f9d9e4809c3ec04e1a3b6ad..02c2c26a9259f2100afe2329a08e8c7bc20c9603 100644
+--- a/Tinycast/Features/Dictation/Service/DictationCapture.swift
++++ b/Tinycast/Features/Dictation/Service/DictationCapture.swift
+@@ -38,6 +38,8 @@ final class DictationCapture: DictationCapturing {
+ 
+     var onLevels: (([Float]) -> Void)?
+     var onLimit: (() -> Void)?
++    /// tinycast-rosebled: every accepted sample, on the capture queue, for a streaming recognizer.
++    var onSamples: (@Sendable (UnsafeBufferPointer<Float>) -> Void)?
+ 
+     private(set) var isBluetooth = false
+     private var session: AVCaptureSession?
+@@ -84,7 +86,7 @@ final class DictationCapture: DictationCapturing {
+             },
+             onLimit: { [weak self] in
+                 Task { @MainActor [weak self] in self?.onLimit?() }
+-            })
++            }, onSamples: onSamples)
+         output.setSampleBufferDelegate(collector, queue: collector.queue)
+         self.session = capture
+         self.output = output
+@@ -134,12 +136,17 @@ private final class AudioCollector: NSObject, AVCaptureAudioDataOutputSampleBuff
+     private var reachedLimit = false
+     private let onLevels: @Sendable ([Float]) -> Void
+     private let onLimit: @Sendable () -> Void
++    private let onSamples: (@Sendable (UnsafeBufferPointer<Float>) -> Void)?
+ 
+-    init(onLevels: @escaping @Sendable ([Float]) -> Void, onLimit: @escaping @Sendable () -> Void) throws {
++    init(
++        onLevels: @escaping @Sendable ([Float]) -> Void, onLimit: @escaping @Sendable () -> Void,
++        onSamples: (@Sendable (UnsafeBufferPointer<Float>) -> Void)? = nil
++    ) throws {
+         spectrum = try DictationSpectrum()
+         displayedLevels = [Float](repeating: 0, count: DictationSpectrum.barCount)
+         self.onLevels = onLevels
+         self.onLimit = onLimit
++        self.onSamples = onSamples
+     }
+ 
+     func captureOutput(
+@@ -162,6 +169,7 @@ private final class AudioCollector: NSObject, AVCaptureAudioDataOutputSampleBuff
+         let floats = data.assumingMemoryBound(to: Float.self)
+         let accepted = min(count, DictationWire.maximumSamples - samples.count)
+         samples.append(contentsOf: UnsafeBufferPointer(start: floats, count: accepted))
++        onSamples?(UnsafeBufferPointer(start: floats, count: accepted))
+         if samples.count == DictationWire.maximumSamples, !reachedLimit {
+             reachedLimit = true
+             onLimit()
+diff --git a/Tinycast/Features/Dictation/Service/DictationCoordinator.swift b/Tinycast/Features/Dictation/Service/DictationCoordinator.swift
+index 4f0c75c841610bf4b381f7e4d15f964ea48a9977..6adc644035ccd40e23466a595dae09735b846878 100644
+--- a/Tinycast/Features/Dictation/Service/DictationCoordinator.swift
++++ b/Tinycast/Features/Dictation/Service/DictationCoordinator.swift
+@@ -36,6 +36,7 @@ final class DictationCoordinator {
+     @ObservationIgnored private var pendingStartCue: UUID?
+     @ObservationIgnored private var finishWhenStarted = false
+     @ObservationIgnored private var target: InjectionTarget?
++    @ObservationIgnored private let streaming = DictationStreaming()
+     /// The field a mic button is dictating into; nil for a shortcut's session.
+     private(set) var field: DictationField?
+ 
+@@ -142,7 +143,7 @@ final class DictationCoordinator {
+     }
+ 
+     var isEnabled: Bool { settings.dictationEnabled }
+-    var hasModel: Bool { models.isInstalled(settings.dictationModel) }
++    var hasModel: Bool { usesAppleSpeech || models.isInstalled(settings.dictationModel) }
+ 
+     /// A field's own mic: click to start and click to finish, whatever the shortcut's mode or focus.
+     func toggle(into editor: any InjectableTextView) {
+@@ -164,7 +165,7 @@ final class DictationCoordinator {
+     }
+ 
+     private func begin(target: InjectionTarget?) {
+-        guard models.isInstalled(settings.dictationModel) else {
++        guard usesAppleSpeech || models.isInstalled(settings.dictationModel) else {
+             field = nil
+             showMessage(String(localized: "Download the dictation model in Settings first"), .danger)
+             return
+@@ -176,6 +177,7 @@ final class DictationCoordinator {
+         liveOffset = 0
+         liveText = ""
+         self.target = target
++        beginStreaming(token: current)
+         pendingStartCue = settings.dictationPlaysSounds ? current : nil
+         if pendingStartCue == nil { audioDucker.begin() }
+         startTask = Task { [weak self] in
+@@ -230,6 +232,7 @@ final class DictationCoordinator {
+         } else {
+             audioDucker.end()
+         }
++        if streaming.isApple { return acceptStreamed() }
+         // A cancelled chunk keeps its audio: the final pass starts at liveOffset, losing nothing.
+         let pendingLive = liveTask
+         liveTask = nil
+@@ -324,7 +327,7 @@ final class DictationCoordinator {
+     }
+ 
+     private func startLiveInsertion(token current: UUID) {
+-        guard insertionPastes, settings.dictationLiveInsertion else { return }
++        guard !streaming.isApple, insertionPastes, settings.dictationLiveInsertion else { return }
+         liveTask = Task { [weak self] in
+             guard let self else { return }
+             while !Task.isCancelled {
+@@ -422,6 +425,7 @@ final class DictationCoordinator {
+         target = nil
+         field = nil
+         panel.close()
++        streaming.end()
+         audioDucker.end()
+     }
+ }
+@@ -431,3 +435,100 @@ struct DictationField: Equatable {
+     let editor: ObjectIdentifier
+     var isTranscribing = false
+ }
++
++// tinycast-rosebled: Apple's streaming recognizer and the live transcript bubble.
++extension DictationCoordinator {
++    /// Read when a session begins, so changing the engine mid-dictation never splits one.
++    var usesAppleSpeech: Bool { DictationStreaming.usesAppleSpeech }
++
++    fileprivate func beginStreaming(token current: UUID) {
++        streaming.begin(
++            apple: usesAppleSpeech, capture: capture,
++            onResult: { [weak self] text, isFinal in
++                self?.appleSpeechResult(text, isFinal: isFinal, token: current)
++            },
++            onFailure: { [weak self] error in
++                guard let self, token == current else { return }
++                cancel()
++                showMessage(error.localizedDescription, .danger)
++            })
++    }
++
++    private func appleSpeechResult(_ text: String, isFinal: Bool, token current: UUID) {
++        guard token == current, phase != .idle, phase != .stopping else { return }
++        streaming.apply(text, isFinal: isFinal)
++        // Only settled text is pasted: a pasted guess could never be taken back out of another app.
++        guard isFinal, phase == .listening, insertionPastes, settings.dictationLiveInsertion else { return }
++        let settled = streaming.takeSettled()
++        let text = DictationTextFormatter.format(
++            settled, context: insertionContext(), adaptCapitalization: settings.dictationAdaptsCapitalization)
++        guard !text.isEmpty else { return }
++        liveText += text
++        injector.deliver(
++            InjectedText(text), target: target, expectedKeyword: nil,
++            keywordLength: 0, automaticGeneration: nil,
++            isValid: { [weak self] in self?.token == current },
++            onDelivered: {},
++            onFailed: { [weak self] in
++                guard let self, token == current else { return }
++                liveDeliveryFailed = true
++            })
++    }
++
++    fileprivate func acceptStreamed() {
++        let current = token
++        transcriptionTask = Task { [weak self] in
++            guard let self else { return }
++            _ = await capture.stop()
++            await streaming.finish()
++            if !liveText.isEmpty { await injector.drain() }
++            guard token == current else { return }
++            let destination = field == nil ? settings.dictationDestination : .paste
++            let remainder = streaming.takeSettled()
++            guard !remainder.isEmpty else {
++                if liveText.isEmpty {
++                    reset(cancelTranscription: false)
++                    showMessage(String(localized: "No speech was recorded"), .danger)
++                } else {
++                    finishWithoutRemainder(destination)
++                }
++                return
++            }
++            let context = destination.pastes ? insertionContext() : nil
++            let text = DictationTextFormatter.format(
++                remainder, context: context, adaptCapitalization: settings.dictationAdaptsCapitalization)
++            deliverFinal(text, destination: destination, token: current)
++        }
++    }
++
++    /// The same delivery as `accept()`'s, for text that needs no final transcription pass.
++    private func deliverFinal(_ text: String, destination: DictationDestination, token current: UUID) {
++        let assembled = liveText + text
++        panel.close()
++        streaming.closeBubble()
++        guard destination.pastes else {
++            Paster.copyPlainText(text)
++            reset(cancelTranscription: false)
++            return
++        }
++        injector.deliver(
++            InjectedText(text), target: target, expectedKeyword: nil,
++            keywordLength: 0, automaticGeneration: nil,
++            isValid: { [weak self] in self?.token == current },
++            onDelivered: { [weak self] in
++                guard let self, token == current else { return }
++                let lost = liveDeliveryFailed
++                if destination.copies { Paster.copyPlainText(assembled) }
++                reset(cancelTranscription: false)
++                if lost {
++                    showMessage(String(localized: "Couldn't paste some dictation into this app"), .danger)
++                }
++            },
++            onFailed: { [weak self] in
++                guard let self, token == current else { return }
++                reset(cancelTranscription: false)
++                if destination.copies { Paster.copyPlainText(assembled) }
++                showMessage(String(localized: "Couldn't paste dictation into this app"), .danger)
++            })
++    }
++}
+diff --git a/Tinycast/Features/Dictation/Service/DictationStreaming.swift b/Tinycast/Features/Dictation/Service/DictationStreaming.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..5c2bafbff9dfb85be282eb2fefedebf1e4a9abf0
+--- /dev/null
++++ b/Tinycast/Features/Dictation/Service/DictationStreaming.swift
+@@ -0,0 +1,55 @@
++import Foundation
++
++/// One dictation's streamed text, Apple's recognizer when it is the engine, and the bubble showing both.
++@MainActor
++final class DictationStreaming {
++    static var usesAppleSpeech: Bool { DictationAppleSpeech.isSelected }
++
++    private let bubble = DictationTranscriptBubble()
++    private var transcript = DictationTranscript()
++    private var apple: DictationAppleSpeech?
++
++    var isApple: Bool { apple != nil }
++
++    /// Without Apple's recognizer the capture keeps no tap, so a chunked session pays nothing for it.
++    /// Only the real microphone capture has a sample tap; any other (a suite's fake) stays chunked.
++    func begin(
++        apple useApple: Bool, capture: any DictationCapturing,
++        onResult: @escaping (_ text: String, _ isFinal: Bool) -> Void,
++        onFailure: @escaping (any Error) -> Void
++    ) {
++        end()
++        guard let capture = capture as? DictationCapture else { return }
++        guard useApple else {
++            capture.onSamples = nil
++            return
++        }
++        let apple = DictationAppleSpeech()
++        self.apple = apple
++        capture.onSamples = apple.sampleTap
++        apple.start(onResult: onResult, onFailure: onFailure)
++    }
++
++    func apply(_ text: String, isFinal: Bool) {
++        transcript.apply(text, isFinal: isFinal)
++        show()
++    }
++
++    func takeSettled() -> String { transcript.takeUndelivered() }
++
++    func finish() async { await apple?.finish() }
++
++    func closeBubble() { bubble.close() }
++
++    func end() {
++        apple?.cancel()
++        apple = nil
++        transcript = DictationTranscript()
++        bubble.close()
++    }
++
++    private func show() {
++        guard DictationAppleSpeech.showsLiveTranscript else { return }
++        bubble.show(transcript)
++    }
++}
+diff --git a/Tinycast/Features/Dictation/Settings/DictationAppleSpeechSection.swift b/Tinycast/Features/Dictation/Settings/DictationAppleSpeechSection.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..14fd6e01ef04a6266955ee6f23417c331ce5352b
+--- /dev/null
++++ b/Tinycast/Features/Dictation/Settings/DictationAppleSpeechSection.swift
+@@ -0,0 +1,83 @@
++import SwiftUI
++
++/// Chooses Apple's on-device recognizer over the downloaded models, and the live transcript bubble.
++struct DictationAppleSpeechSection: View {
++    private enum AssetState { case checking, unsupported, missing, installing, installed }
++
++    @AppStorage(DictationAppleSpeech.engineKey) private var engine = ""
++    @AppStorage(DictationAppleSpeech.liveTranscriptKey) private var showsLiveTranscript = true
++    @State private var assets = AssetState.checking
++    @State private var locale: Locale?
++    @State private var installError: String?
++
++    var body: some View {
++        Section {
++            Picker(selection: $engine) {
++                Text("Downloaded model").tag("")
++                Text(verbatim: "Apple SpeechAnalyzer").tag("apple")
++            } label: {
++                SettingsRowTitle(.dictationModel, "Recognizer")
++                Text(
++                    engine == "apple"
++                        ? "Built into macOS: nothing to download, words appear as you speak."
++                        : "Parakeet or Qwen, chosen below.")
++            }
++            if engine == "apple" {
++                LabeledContent {
++                    switch assets {
++                    case .checking, .installing: ProgressView().controlSize(.small)
++                    case .missing: Button("Install") { install() }
++                    case .unsupported, .installed: EmptyView()
++                    }
++                } label: {
++                    Text(assetTitle)
++                    if let detail = installError ?? locale.map(localeDescription) { Text(detail) }
++                }
++                Toggle(isOn: $showsLiveTranscript) {
++                    SettingsRowTitle(.dictationModel, "Show live transcript")
++                    Text("Words appear above the microphone as you speak.")
++                }
++            }
++        } header: {
++            Text("Recognizer")
++        }
++        .task(id: engine) { await refresh() }
++    }
++
++    private var assetTitle: String {
++        switch assets {
++        case .checking: String(localized: "Checking Apple's speech model…")
++        case .unsupported: String(localized: "Your system language isn't supported")
++        case .missing: String(localized: "Not installed")
++        case .installing: String(localized: "Installing…")
++        case .installed: String(localized: "Installed")
++        }
++    }
++
++    private func localeDescription(_ locale: Locale) -> String {
++        Locale.current.localizedString(forIdentifier: locale.identifier) ?? locale.identifier
++    }
++
++    private func refresh() async {
++        guard engine == "apple" else { return }
++        locale = await DictationAppleSpeech.locale()
++        guard locale != nil else {
++            assets = .unsupported
++            return
++        }
++        assets = await DictationAppleSpeech.isInstalled() ? .installed : .missing
++    }
++
++    private func install() {
++        assets = .installing
++        installError = nil
++        Task {
++            do {
++                try await DictationAppleSpeech.install()
++            } catch {
++                installError = error.localizedDescription
++            }
++            await refresh()
++        }
++    }
++}
+diff --git a/Tinycast/Features/Dictation/Settings/DictationSettingsView.swift b/Tinycast/Features/Dictation/Settings/DictationSettingsView.swift
+index f850c329bce648a4bbc8b50766528cb258a289f3..3129b62b14f0562fcd67143a6a66e014f903fddc 100644
+--- a/Tinycast/Features/Dictation/Settings/DictationSettingsView.swift
++++ b/Tinycast/Features/Dictation/Settings/DictationSettingsView.swift
+@@ -9,6 +9,7 @@ struct DictationSettingsView: View {
+     @State private var microphones: [AVCaptureDevice] = []
+     @State private var modelSize: Int64?
+     @State private var microphoneAccess = Permissions.microphoneAccess()
++    @AppStorage(DictationAppleSpeech.engineKey) private var recognizer = ""
+     var body: some View {
+         @Bindable var settings = settings
+         return Form {
+@@ -84,6 +85,8 @@ struct DictationSettingsView: View {
+                     SettingsSectionHeader(.dictationCommands)
+                 }
+ 
++                DictationAppleSpeechSection()
++
+                 Section {
+                     Picker(selection: familyBinding) {
+                         ForEach(DictationModel.Family.allCases) { family in
+@@ -145,6 +148,7 @@ struct DictationSettingsView: View {
+                 } header: {
+                     SettingsSectionHeader(.dictationModel)
+                 }
++                .disabled(recognizer == "apple")
+ 
+                 Section {
+                     Picker(selection: $settings.dictationIdleRelease) {
+diff --git a/Tinycast/Features/Dictation/UI/DictationTranscriptBubble.swift b/Tinycast/Features/Dictation/UI/DictationTranscriptBubble.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..d08f66e35355f7484f2370b1d25f70791021064a
+--- /dev/null
++++ b/Tinycast/Features/Dictation/UI/DictationTranscriptBubble.swift
+@@ -0,0 +1,114 @@
++import AppKit
++import SwiftUI
++
++@MainActor
++@Observable
++private final class DictationBubbleState {
++    var text = ""
++    var settled = 0
++}
++
++private struct DictationBubbleView: View {
++    let state: DictationBubbleState
++
++    var body: some View {
++        Text(attributed)
++            .font(Theme.Typography.rowTitle)
++            .lineLimit(DictationTranscriptBubble.maximumLines)
++            .truncationMode(.head)
++            .frame(width: DictationTranscriptBubble.textWidth, alignment: .leading)
++            .padding(.horizontal, Theme.Spacing.xl)
++            .padding(.vertical, Theme.Spacing.md)
++            .glassEffect(.regular, in: .rect(cornerRadius: Theme.Radius.dialog))
++            .accessibilityLabel("Dictation transcript")
++            .accessibilityValue(state.text)
++    }
++
++    /// Settled words read as text; the recognizer's current guess stays dimmed until it settles.
++    private var attributed: AttributedString {
++        let split = state.text.index(state.text.startIndex, offsetBy: min(state.settled, state.text.count))
++        var settled = AttributedString(state.text[..<split])
++        settled.foregroundColor = Theme.Colors.textPrimary
++        var guess = AttributedString(state.text[split...])
++        guess.foregroundColor = Theme.Colors.textSecondary
++        return settled + guess
++    }
++}
++
++private final class DictationBubblePanel: NSPanel, AnimatedPanel {
++    init(content: NSView) {
++        super.init(
++            contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
++            defer: false)
++        contentView = content
++        isOpaque = false
++        backgroundColor = .clear
++        hasShadow = true
++        level = .floating
++        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
++        hidesOnDeactivate = false
++        isReleasedWhenClosed = false
++        ignoresMouseEvents = true
++        followMotion()
++    }
++
++    // The capsule keeps key focus: Return and Escape belong to it.
++    override var canBecomeKey: Bool { false }
++    override var canBecomeMain: Bool { false }
++}
++
++/// The live transcript above the dictation capsule: the last few lines, growing upward from it.
++@MainActor
++final class DictationTranscriptBubble {
++    static let textWidth: CGFloat = 340
++    static let maximumLines = 3
++    static let tailCharacters = 180
++
++    private let state = DictationBubbleState()
++    private var panel: DictationBubblePanel?
++    private var hosting: NSView?
++
++    func show(_ transcript: DictationTranscript) {
++        let tail = transcript.tail(limit: Self.tailCharacters)
++        guard !tail.text.isEmpty else { return close() }
++        state.text = tail.text
++        state.settled = tail.settled
++        let panel = panel ?? makePanel()
++        guard let hosting, let capsule = capsuleFrame() else { return }
++        hosting.layoutSubtreeIfNeeded()
++        let size = hosting.fittingSize
++        panel.setFrame(
++            NSRect(
++                x: capsule.midX - size.width / 2, y: capsule.maxY + Theme.Spacing.md,
++                width: size.width, height: size.height),
++            display: true)
++        if !panel.isVisible { panel.orderFrontRegardless() }
++    }
++
++    /// The capsule's own frame, so the bubble stays on its display even if focus moves to another;
++    /// failing that, where the capsule is placed: centred at a tenth of the main screen's height.
++    private func capsuleFrame() -> NSRect? {
++        let size = Theme.Size.dictationPanel
++        if let window = NSApp.windows.first(where: { $0 !== panel && $0.isVisible && $0.frame.size == size }) {
++            return window.frame
++        }
++        guard let frame = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame else { return nil }
++        return NSRect(
++            x: frame.midX - size.width / 2, y: frame.minY + frame.height * 0.1 - size.height / 2,
++            width: size.width, height: size.height)
++    }
++
++    func close() {
++        panel?.orderOut(nil)
++        panel = nil
++        hosting = nil
++    }
++
++    private func makePanel() -> DictationBubblePanel {
++        let hosting = NSHostingView(rootView: DictationBubbleView(state: state).motionScope())
++        let panel = DictationBubblePanel(content: hosting)
++        self.hosting = hosting
++        self.panel = panel
++        return panel
++    }
++}
+diff --git a/Tinycast/Resources/Localizable.xcstrings b/Tinycast/Resources/Localizable.xcstrings
+index bf0c9be9823ea54e750dfc17738a9939004acc84..32389f9c3ea01f6eee274ec0b8d0b0819bb7c166 100644
+--- a/Tinycast/Resources/Localizable.xcstrings
++++ b/Tinycast/Resources/Localizable.xcstrings
+@@ -25530,6 +25530,58 @@
+         }
+       }
+     },
++    "Apple's speech recognition doesn't support your system language." : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Apples Spracherkennung unterstützt deine Systemsprache nicht."
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "El reconocimiento de voz de Apple no admite el idioma del sistema."
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "La reconnaissance vocale d’Apple ne prend pas en charge la langue de votre système."
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Appleの音声認識はシステムの言語に対応していません。"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Apple 음성 인식은 시스템 언어를 지원하지 않습니다."
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "O reconhecimento de fala da Apple não suporta o idioma do sistema."
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Распознавание речи Apple не поддерживает язык системы."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Apple 语音识别不支持你的系统语言。"
++          }
++        }
++      }
++    },
+     "Apple's translator does not support this language pair." : {
+       "localizations" : {
+         "de" : {
+@@ -30609,6 +30661,58 @@
+         }
+       }
+     },
++    "Built into macOS: nothing to download, words appear as you speak." : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "In macOS integriert: kein Download nötig, Wörter erscheinen beim Sprechen."
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Integrado en macOS: no hay nada que descargar y las palabras aparecen mientras hablas."
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Intégré à macOS : rien à télécharger, les mots s’affichent pendant que vous parlez."
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "macOSに内蔵：ダウンロード不要で、話すそばから文字が表示されます。"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "macOS에 내장: 다운로드할 필요 없이 말하는 대로 단어가 표시됩니다."
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Integrado no macOS: nada para baixar, as palavras aparecem enquanto você fala."
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Встроено в macOS: ничего не нужно загружать, слова появляются по мере речи."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "内置于 macOS：无需下载，边说边显示文字。"
++          }
++        }
++      }
++    },
+     "Built once, then kept current as files change. Indexing uses extra memory only while it runs." : {
+       "localizations" : {
+         "de" : {
+@@ -34548,6 +34652,58 @@
+         }
+       }
+     },
++    "Checking Apple's speech model…" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Apples Sprachmodell wird geprüft …"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Comprobando el modelo de voz de Apple…"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Vérification du modèle vocal d’Apple…"
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Appleの音声モデルを確認中…"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Apple 음성 모델 확인 중…"
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Verificando o modelo de fala da Apple…"
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Проверка речевой модели Apple…"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "正在检查 Apple 语音模型…"
++          }
++        }
++      }
++    },
+     "Checking for updates…" : {
+       "localizations" : {
+         "de" : {
+@@ -45294,6 +45450,58 @@
+         }
+       }
+     },
++    "Couldn't start Apple's speech recognition." : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Apples Spracherkennung konnte nicht gestartet werden."
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "No se ha podido iniciar el reconocimiento de voz de Apple."
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Impossible de démarrer la reconnaissance vocale d’Apple."
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Appleの音声認識を開始できませんでした。"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Apple 음성 인식을 시작할 수 없습니다."
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Não foi possível iniciar o reconhecimento de fala da Apple."
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Не удалось запустить распознавание речи Apple."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "无法启动 Apple 语音识别。"
++          }
++        }
++      }
++    },
+     "Couldn't start recording from this microphone." : {
+       "localizations" : {
+         "de" : {
+@@ -50564,6 +50772,58 @@
+         }
+       }
+     },
++    "Dictation transcript" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Diktat-Transkript"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Transcripción del dictado"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Transcription de la dictée"
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "音声入力の書き起こし"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "받아쓰기 텍스트"
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Transcrição do ditado"
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Расшифровка диктовки"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "听写文本"
++          }
++        }
++      }
++    },
+     "Dictionary" : {
+       "localizations" : {
+         "de" : {
+@@ -51928,6 +52188,58 @@
+         }
+       }
+     },
++    "Downloaded model" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Geladenes Modell"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Modelo descargado"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Modèle téléchargé"
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "ダウンロード済みモデル"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "다운로드한 모델"
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Modelo baixado"
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Загруженная модель"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "已下载的模型"
++          }
++        }
++      }
++    },
+     "Downloading model…" : {
+       "localizations" : {
+         "de" : {
+@@ -70148,6 +70460,58 @@
+         }
+       }
+     },
++    "Install Apple's speech model in Dictation settings first." : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Installiere zuerst Apples Sprachmodell in den Diktat-Einstellungen."
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Primero instala el modelo de voz de Apple en los ajustes de Dictado."
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Installez d’abord le modèle vocal d’Apple dans les réglages de Dictée."
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "先に音声入力の設定でAppleの音声モデルをインストールしてください。"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "먼저 받아쓰기 설정에서 Apple 음성 모델을 설치하세요."
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Instale primeiro o modelo de fala da Apple nos ajustes de Ditado."
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Сначала установите речевую модель Apple в настройках диктовки."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "请先在听写设置中安装 Apple 语音模型。"
++          }
++        }
++      }
++    },
+     "Install Codex CLI…" : {
+       "localizations" : {
+         "de" : {
+@@ -96069,6 +96433,58 @@
+         }
+       }
+     },
++    "Parakeet or Qwen, chosen below." : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Parakeet oder Qwen, unten ausgewählt."
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Parakeet o Qwen, elegido abajo."
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Parakeet ou Qwen, choisi ci-dessous."
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "ParakeetまたはQwen（下で選択）。"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Parakeet 또는 Qwen(아래에서 선택)."
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Parakeet ou Qwen, escolhido abaixo."
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Parakeet или Qwen, выбранная ниже."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Parakeet 或 Qwen，在下方选择。"
++          }
++        }
++      }
++    },
+     "Part of macOS and protected by the system." : {
+       "localizations" : {
+         "de" : {
+@@ -103565,6 +103981,58 @@
+         }
+       }
+     },
++    "Recognizer" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Erkennung"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Reconocedor"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Moteur de reconnaissance"
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "認識エンジン"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "인식 엔진"
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Reconhecedor"
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Распознаватель"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "识别引擎"
++          }
++        }
++      }
++    },
+     "Record Hotkey" : {
+       "localizations" : {
+         "de" : {
+@@ -117130,6 +117598,58 @@
+         }
+       }
+     },
++    "Show live transcript" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Live-Transkript anzeigen"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Mostrar transcripción en directo"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Afficher la transcription en direct"
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "ライブ書き起こしを表示"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "실시간 텍스트 표시"
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Mostrar transcrição ao vivo"
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Показывать текст в реальном времени"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "显示实时文本"
++          }
++        }
++      }
++    },
+     "Show or Hide Sidebar  ⌘B" : {
+       "localizations" : {
+         "de" : {
+@@ -145909,6 +146429,58 @@
+         }
+       }
+     },
++    "Words appear above the microphone as you speak." : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Wörter erscheinen beim Sprechen über dem Mikrofon."
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Las palabras aparecen sobre el micrófono mientras hablas."
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Les mots s’affichent au-dessus du micro pendant que vous parlez."
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "話すそばから、マイクの上に文字が表示されます。"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "말하는 대로 마이크 위에 단어가 표시됩니다."
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "As palavras aparecem acima do microfone enquanto você fala."
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Слова появляются над микрофоном по мере речи."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "说话时，文字会显示在麦克风上方。"
++          }
++        }
++      }
++    },
+     "Working…" : {
+       "localizations" : {
+         "de" : {
+@@ -146586,6 +147158,58 @@
+         }
+       }
+     },
++    "Your system language isn't supported" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Deine Systemsprache wird nicht unterstützt"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "El idioma del sistema no es compatible"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "La langue de votre système n’est pas prise en charge"
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "システムの言語は対応していません"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "시스템 언어가 지원되지 않음"
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "O idioma do sistema não é suportado"
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Язык системы не поддерживается"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "不支持你的系统语言"
++          }
++        }
++      }
++    },
+     "Zoom In" : {
+       "localizations" : {
+         "de" : {
+diff --git a/docs/features/dictation.md b/docs/features/dictation.md
+index b19842528ff4cdd071af07af4ceec367347606cc..2e0c612c78966d106fe871f2bc15e7316ac93098 100644
+--- a/docs/features/dictation.md
++++ b/docs/features/dictation.md
+@@ -138,3 +138,30 @@ capitalization adaptation on and off,
+ model switching and idle release/reload. Check both processes in Activity Monitor, and validate
+ Debug and Release helper names, signatures and architecture slices. Model conversions and their
+ source licences must be reviewed before distribution; swapping one requires real-audio validation.
++
++## Apple recognizer and live transcript (tinycast-rosebled)
++
++Settings → Dictation → Recognizer picks *Apple SpeechAnalyzer* (`SpeechTranscriber` through
++`SpeechAnalyzer`) instead of the downloaded models; the Model section is then disabled.
++
++- It runs in the app, not the helper: the analyzer is a system service, and the helper's pipe is one
++  request, one result. Nothing is downloaded by Tinycast; *Install* asks `AssetInventory` for the
++  system language's assets, which macOS manages. The locale follows the system language.
++- `DictationCapture.onSamples` hands every accepted sample to the recognizer on the capture queue.
++  An `AsyncStream` holds samples until the analyzer reports its format; conversion runs off-main.
++  Without Apple selected, the tap is nil.
++- The engine is read when a session begins. The token, cues, ducking, the five-minute limit,
++  Return/Escape and delivery are the chunked path's; finishing ends the input, waits for every pending
++  result to settle, then delivers what live insertion has not.
++- Live insertion pastes only finalized results. Volatile text is shown, never pasted.
++- *Show live transcript* (on by default) draws the last three lines above the capsule in a separate
++  nonactivating panel that never becomes key, so Return and Escape still reach the capsule. Settled
++  text is primary, volatile text secondary. The bubble and its toggle exist only with Apple
++  SpeechAnalyzer; Parakeet and Qwen show no live text, though Insert while recording still pastes
++  their chunks.
++- Both preferences are plain `UserDefaults` keys (`rosebledDictationEngine`, `rosebledDictationLiveTranscript`),
++  as the fork's patches keep them, so they are outside `settings.json` and backups.
++
++`DictationTranscriptTests` checks settled and volatile assembly, delivery bookkeeping and the
++bubble's word-boundary tail. `DictationFieldTests` leaves the recognizer unset, so its sessions take
++the chunked path.
