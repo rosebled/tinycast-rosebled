@@ -31,3 +31,4 @@ When the check fails, delete everything the row lists, then the row.
 
 | Migration | Repairs | Delete with it |
 | --------- | ------- | -------------- |
+| `RosebledDefaultsMigration` | The fork's `roseblud*` `UserDefaults` keys, renamed `rosebled*` | `Tinycast/Migrations/RosebledDefaultsMigration.swift`, its `main()` call in `TinycastApp.swift`, and `RosebledDefaultsMigrationTests` |
