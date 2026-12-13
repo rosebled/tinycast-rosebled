@@ -61,7 +61,7 @@ enum SettingsSearchCatalog {
     /// Launcher `?` scope: a bare `?` browses every pane, `?text` searches rows and panes.
     static func scopeResults(for scoped: String, limit: Int = 50) -> [SettingsSearchEntry] {
         guard !scoped.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return entries.filter { $0.target == nil }
+            return availableEntries.filter { $0.target == nil }
         }
         return results(for: scoped, limit: limit)
     }
@@ -71,7 +71,7 @@ enum SettingsSearchCatalog {
         guard !query.isEmpty else { return [] }
         // Catalog order is the tie-break, so results don't reshuffle between equal-scoring rows.
         return
-            entries
+            availableEntries
             .enumerated()
             .compactMap { item -> (entry: SettingsSearchEntry, score: Int, rank: Int)? in
                 guard let score = score(query, item.element) else { return nil }
