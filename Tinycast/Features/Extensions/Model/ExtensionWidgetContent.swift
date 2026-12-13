@@ -140,6 +140,9 @@ struct ExtensionWidgetContent: Codable, Sendable, Equatable {
     var timer: Timer?
     var status: Status?
     var emptyState: EmptyState?
+    /// What a click can run, so a display-only card or item never dispatches into nothing.
+    var hasCardAction: Bool?
+    var actionableItemIDs: [String]?
 
     init?(node: RenderNode) {
         switch node.type {
@@ -153,6 +156,9 @@ struct ExtensionWidgetContent: Codable, Sendable, Equatable {
         default: return nil
         }
         emptyState = Self.emptyState(in: node)
+        let actions = try? ExtensionWidgetActions(node: node)
+        hasCardAction = actions?.card != nil
+        actionableItemIDs = actions.map { $0.items.keys.sorted() }
         switch template {
         case .list:
             list = List(

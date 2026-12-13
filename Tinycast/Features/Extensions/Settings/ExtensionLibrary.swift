@@ -146,6 +146,13 @@ final class ExtensionLibrary {
         mainApp.send(.setExtensionMenuBar(reference, enabled))
     }
 
+    /// The launcher's widget row as the main app holds it; every change is asked of it.
+    var widgetRow: [WidgetSource] { mirrored.widgets }
+
+    func setInWidgetRow(_ source: WidgetSource, isInRow: Bool) {
+        mainApp.send(.setWidgetInRow(source, isInRow: isInRow))
+    }
+
     func preference(extension name: String, key: String) -> ExtensionPreferenceValue? {
         if let edited = editedPreferences[name + "/" + key] { return edited }
         return storage.preference(extension: name, key: key)

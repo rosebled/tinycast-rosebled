@@ -527,43 +527,50 @@ struct LauncherScreen: PaletteScreen {
 
     @ViewBuilder
     private func content(selection: Int, scroll: ScrollIntent) -> some View {
-        LauncherList(
-            results: results,
-            selectedRowID: row(at: selection)?.id,
-            favorites: pinnedFavorites,
-            meetingCount: meetingCount,
-            suggestionCount: suggestionCount,
-            matchCount: matchCount,
-            numbersResults: !pinsFavorites,
-            scroll: scroll,
-            card: leadCard,
-            cardSelected: isCardSelected(selection),
-            onActivateCard: {
-                vm.selection = 0
-                activate(at: 0)
-            },
-            onCardActions: {
-                guard hasPrimaryAction(at: 0) else { return }
-                vm.selection = 0
-                openActions()
-            },
-            onActivate: {
-                core.launcherCoordinator.launch(
-                    $0, searchQuery: vm.query, arguments: core.launcherCoordinator.argumentValues(for: $0))
-            },
-            onActions: { app in
-                if let index = rows.firstIndex(of: .entry(app)) { vm.selection = index }
-                openActions()
-            },
-            onActivateFavorite: { _ = launchFavorite(at: $0) },
-            onFavoriteActions: {
-                vm.selection = $0 + (leadCard == nil ? 0 : 1)
-                openActions()
-            },
-            onDropped: { core.paletteCoordinator.dragLanded() },
-            files: fileSection,
-            fallbacks: fallbackSection
-        )
+        VStack(spacing: 0) {
+            // Pinned above the list and outside it, so the strip takes no selection index.
+            if WidgetStrip.shows(core) {
+                WidgetStrip(chrome: .panel)
+            }
+            LauncherList(
+                results: results,
+                selectedRowID: row(at: selection)?.id,
+                favorites: pinnedFavorites,
+                meetingCount: meetingCount,
+                suggestionCount: suggestionCount,
+                matchCount: matchCount,
+                numbersResults: !pinsFavorites,
+                scroll: scroll,
+                card: leadCard,
+                cardSelected: isCardSelected(selection),
+                onActivateCard: {
+                    vm.selection = 0
+                    activate(at: 0)
+                },
+                onCardActions: {
+                    guard hasPrimaryAction(at: 0) else { return }
+                    vm.selection = 0
+                    openActions()
+                },
+                onActivate: {
+                    core.launcherCoordinator.launch(
+                        $0, searchQuery: vm.query,
+                        arguments: core.launcherCoordinator.argumentValues(for: $0))
+                },
+                onActions: { app in
+                    if let index = rows.firstIndex(of: .entry(app)) { vm.selection = index }
+                    openActions()
+                },
+                onActivateFavorite: { _ = launchFavorite(at: $0) },
+                onFavoriteActions: {
+                    vm.selection = $0 + (leadCard == nil ? 0 : 1)
+                    openActions()
+                },
+                onDropped: { core.paletteCoordinator.dragLanded() },
+                files: fileSection,
+                fallbacks: fallbackSection
+            )
+        }
     }
 
     private var fileSection: LauncherList.FileSection? {

@@ -152,6 +152,11 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
 
     // MARK: - Installed set
 
+    /// A frame's debounced write must land before the process goes.
+    func flushWidgetFrames() {
+        widgetStore.flush()
+    }
+
     func refresh() async {
         guard isEnabled else { return }
         let found = await Task.detached(priority: .utility) { ExtensionCatalog.scan() }.value

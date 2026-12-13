@@ -231,7 +231,18 @@ final class SettingsProcessController {
             core.extensionCoordinator.setMenuBarEnabled(enabled, reference: reference)
             send(makeStatus())
         case .setExtensionPreference(let name, let key, let value):
-            core.extensions.storage.setPreference(extension: name, key: key, value: value)
+            let storage = core.extensions.storage
+            // A settings row re-saves its value on appear, which must not rerun every widget.
+            guard storage.preference(extension: name, key: key) != value else { break }
+            storage.setPreference(extension: name, key: key, value: value)
+            core.extensions.widgets?.refresh(extensionName: name)
+        case .setWidgetInRow(let source, let isInRow):
+            if isInRow {
+                core.widgetRow.add(source)
+            } else if let placement = core.widgetRow.placements.first(where: { $0.source == source }) {
+                core.widgetRow.remove(placement.id)
+            }
+            send(makeStatus())
         case .discardBackup(let id):
             if stagedBackup?.preview.id == id { discardStagedBackup() }
         case .checkForUpdates:
@@ -441,6 +452,7 @@ final class SettingsProcessController {
         var status = MainAppStatus.Extensions(
             catalogRevision: extensions.installed.hashValue,
             updates: extensions.updates.mapValues(\.title), updating: extensions.updating)
+        status.widgets = core.widgetRow.placements.map(\.source)
         for owner in extensions.installed {
             let name = owner.manifest.name
             status.appearances[name] = extensions.appearances.appearance(for: name)

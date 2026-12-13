@@ -141,12 +141,13 @@ than shared-memory coordination. If native shared buffers are available, both gl
 | `Service/ExtensionMenuBarManager.swift`       | serialized refreshes, short-lived menu sessions and their deadlines                                        |
 | `Service/ExtensionMenuBarHost.swift`          | immutable per-session namespace and menu-specific host behavior                                            |
 | `Service/ExtensionWidgetManager.swift`        | widget card sessions: serialized runs, their deadlines, snapshots and schedules                            |
-| `Service/ExtensionWidgetStore.swift`          | the card row and every card's last frame, in `extension-widgets.json`                                      |
+| `Service/ExtensionWidgetStore.swift`          | every card's last frame, keyed by its row placement, in `extension-widgets.json`                           |
 | `Service/ExtensionWidgetHost.swift`           | a widget session's namespace: storage and preferences with no surface to drive                              |
 | `Model/ExtensionWidget.swift`                 | a manifest `widgets` entry: name, title, icon, interval and its own preferences                            |
 | `Model/ExtensionWidgetContent.swift`          | one settled render flattened by template, shared by a live card and its snapshot                           |
 | `Model/ExtensionWidgetActions.swift`          | the click handlers a render offered; session-scoped, never persisted                                       |
-| `Model/ExtensionWidgetLayout.swift`           | Raycast's twelve-column span rules and every allowed arrangement                                           |
+| `UI/Widgets/ExtensionWidgetCard.swift`        | one card at a row width: template dispatch, paging and the states that name their extension                |
+| `UI/Widgets/ExtensionWidgetTemplateViews.swift` | one view per template, drawing only the flattened content                                               |
 | `UI/ExtensionMenuBarController.swift`         | native `NSStatusItem` and `NSMenu` rendering and dispatch                                                  |
 | `UI/ExtensionMenuBarImage.swift`              | small native icons with light/dark variants                                                                |
 | `Model/ExtensionManifest.swift`               | `package.json` → commands, preferences, arguments                                                          |
@@ -869,9 +870,10 @@ extensions / 114 of 147 view commands** boot and render. `Scripts/raycast-runtim
 ## Widgets
 
 A widget is a card an extension draws above root search: one of Raycast's fixed templates, refreshing on
-a schedule of its own. **This half runs them** — manifest, install, the JS components, the content model
-and the host lifecycle; the palette strip, its host menu and the Settings pane come next, so nothing
-draws a card yet.
+a schedule of its own. **This half runs and draws them** — manifest, install, the JS components, the
+content model, the host lifecycle and the cards a palette strip lays out. The card's host menu (refresh,
+resize, move, remove, Hide All Widgets, Manage Widgets), the Manage Widgets command and its Settings pane
+come next; the row is added to from an extension's own settings page (see [palette.md](palette.md#widget-strip)).
 
 A manifest carries a top-level `widgets` array beside `commands`, and an extension with widgets but no
 commands is a valid extension (`ExtensionManifest` still refuses one with neither). Each entry is
@@ -895,7 +897,7 @@ and run; an action that needs a surface a card lacks (push, a form submit, open-
 snippet or quicklink form) is marked `nonCallback` by the runtime and refused with "Widgets support
 callback actions only." Handler ids are session-scoped and stay out of the snapshot.
 
-`ExtensionWidgetManager` owns the row, modelled on the menu-bar manager: one serial queue of runs, each
+`ExtensionWidgetManager` runs the cards, modelled on the menu-bar manager: one serial queue of runs, each
 booting a fresh `JSContext` for `widgets/<name>.js` with `launchType` background and mode `view` (so a
 widget mounts like a view command), settling on the first render whose `isLoading` is false — or an empty
 one — then recording the frame and discarding the context. A root that is not a `Widget.*` template fails
@@ -906,15 +908,62 @@ on its widget's `interval` (ten-second floor); a widget with no interval runs on
 a click asks. A click starts a fresh session, waits for its first settled render, dispatches the matching
 handler, waits for the handler to finish and its last state to commit, and snapshots that, with host
 alerts, HUDs and dialogs enabled for the run (the widget still sees `launchType` background). System
-sleep ends any run and clears the queue; waking re-arms the schedule.
+sleep ends any run and clears the queue; waking re-arms the schedule. "Hide All Widgets" pauses the
+manager the same way sleep suspends it: `setPaused(_:)` ends the run, empties the queue and refuses every
+enqueue and schedule, and every frame and placement is kept for the moment it is unpaused.
 
-`ExtensionWidgetLayout` holds Raycast's size rule: one row on twelve columns, so one card is 12 wide, two
-are 3+9, 4+8, 6+6 or the mirror of the first two, three split 4/4/4 or 6/3/3, and four are 3 each. A
-stored row that no longer fills the board falls back to an equal split, and a larger or smaller step takes
-the nearest arrangement where that one card changes size.
+Pruning waits for both halves of a launch. `synchronize(_:)` marks the scan and `setPlacements(_:)` marks
+the row, and only once a scan **and** a row have landed does the manager drop cards whose extension or
+widget is gone (through `onDropPlacements`) and frames whose build no longer matches; either can land
+first, and the one still to come needs the frames. An empty installed list after a real scan is a real
+result and prunes everything.
 
-The row and every card's last frame live in `extension-widgets.json`, beside `extension-commands.json`:
-channel-local Application Support data, outside the settings file and never in a settings backup. Each
+**The manager owns no row.** The row belongs to `Features/Widgets/` (its cards, order, sizes and Hide All
+Widgets), because Tinycast's own built-in cards use the same row. `AppCore` pushes the extension cards
+into the manager with `setPlacements(_:)` whenever the row changes, and the manager treats that list
+exactly as it treated the store's placements before: runs, schedules, due dates and pruned requests all
+follow it. An uninstall, or an update that drops a widget, is reported back through
+`onDropPlacements`, and `AppCore` removes those cards from the row. `cards` reads per placement, and a
+card whose required preferences are unset says so (`needsSetup`), rather than reporting a failure to run.
+`AppCore` also pushes the row as soon as `extensions.widgets` exists, since the manager is built on the
+feature switch, after `widget-row.json` has loaded; it sets `onDropPlacements` before `setPlacements(_:)`,
+and calls `setPaused(widgetRow.isHidden)` first, so a hidden row runs nothing while its frames stay put.
+
+`WidgetRowLayout` (in `Features/Widgets/Model/`) holds Raycast's size rule: one row on twelve columns, so
+one card is 12 wide, two are 3+9, 4+8, 6+6 or the mirror of the first two, three split 4/4/4 or 6/3/3,
+and four are 3 each. A stored row that no longer fills the board falls back to an equal split, and a
+larger or smaller step takes the nearest arrangement where that one card changes size.
+
+The cards are `Features/Extensions/UI/Widgets/` and nothing outside that folder reaches inside them:
+`ExtensionWidgetCard` draws one card at a given width, height and chrome, `ExtensionWidgetTemplateViews`
+holds one view per template. The row owns that geometry: `WidgetStrip.cardHeight(metrics:)` is the one
+card height, and `WidgetCardChrome` says whether a card sits on the compact bar's glass or the panel's
+fill; both are plain inputs to the card, so palette code never names an extension type. A card is a fill
+one step lighter than the panel, no border, a 16-point corner concentric with the panel's 26, and a
+104-point height; two levels of type (one hero value, muted secondaries), text leading and one graphic
+trailing, colour only where it means something. Charts are a thin line over a gradient that fades to
+clear with no axes, and a gap in the points breaks both line and gradient rather than bridging them,
+leaving a lone point as a dot. Timed points sit at their time between `start` and `end` (points outside
+are left out), plain numbers are evenly spaced, `min`/`max` and `start`/`end` apply only as valid pairs,
+and `referenceLine` is a faint dashed line the range stretches to include unless `min`/`max` exclude it;
+gauges are round-capped arcs on a grey track (a dial is the top half) that draw no value arc at zero and
+show the extension's own `value` in the centre when it gives one, else the percentage, and paging is a
+column of small dots on the trailing edge, up to four pages. `Media` and `Timer` advance natively from
+`position`/`observedAt`/`isPlaying` and `endsAt`/`startedAt` through a `TimelineView` that ticks only
+while something moves; JavaScript is never ticked. A countdown counts down to `endsAt` and stays at
+`00:00` after it. Loading with no frame draws a quiet placeholder, a failure with no frame names the
+extension and its reason, and a missing required preference asks to be set up. A click on a card with a
+primary action runs it (a display-only card, or one with no frame yet, ignores clicks), a click on an
+item with an action of its own runs that item's, and any other item falls through to the card's; the
+media buttons run their own, and a card takes no keyboard selection in this change. Each frame records
+which of these exist (`hasCardAction`, `actionableItemIDs`), so a saved card knows before any JavaScript
+runs. Changing an extension's preference in Settings reruns each of its cards at once. A widget's own
+preferences are listed under it on the extension's settings page, and a widgets-only extension shows
+no launcher row there.
+
+The row and every card's last frame live beside `extension-commands.json`, as channel-local Application
+Support data outside the settings file and never in a settings backup: `widget-row.json` holds the cards,
+their order, their spans and Hide All Widgets, and `extension-widgets.json` holds one frame per card. Each
 frame records the extension build it came from, so an update discards the frame it replaced.
 
 ## What isn't supported yet
@@ -928,7 +977,7 @@ frame records the extension build it came from, so an update discards the frame 
 | **`net` / `tls`**                                            | Resolve but throw on use. Nothing bridges a raw socket; a bundled `ws` reaches the network through the WebSocket bridge instead. `tls.TLSSocket` is the one exception: `http2-wrapper`, inside `got`, derives a class from one at import time, so it constructs as an inert duplex.                                                         |
 | **Streaming HTTP**                                           | The bridge answers a request with the whole body at once, so `http.request` delivers one chunk and `Response.body` replays bytes that already arrived. Server-sent events, network-level progress and backpressure onto the socket are all out of reach; `stream` itself is real enough to carry them the day the bridge is.                |
 | **Tool/AI-extension entry points (`tools/`)**                | Not surfaced.                                                                                                                                                                                                                                                                                                                               |
-| **Widget cards in the palette**                              | A widget's manifest, bundle, content and refresh schedule all run, but nothing draws the row, offers its host menu or lets one be added from Settings yet; that surface is the next change.                                                                                                                                                  |
+| **A widget card's host menu, and keyboard access to the row** | Cards draw and answer clicks, but the host menu (refresh, resize, move, remove, Hide All Widgets, Manage Widgets) and keyboard access (Raycast's ↑ into the row, ←/→, ⌘⌥1…9) are the next change; adding one is the extension's settings page for now.                                                                                  |
 
 ## Working on the runtime
 
@@ -979,7 +1028,8 @@ never shares with an installed copy.
 | Installed store version                            | `extension-versions.json`                             | yes               |
 | `environment.supportPath`                          | `extension-support/<safe name>/`                      | yes               |
 | Menu-bar activation and snapshot                   | `extension-commands.json`                             | yes               |
-| Widget row and card frames                         | `extension-widgets.json`                              | yes               |
+| Widget row, Hide All Widgets                       | `widget-row.json`                                     | yes               |
+| Widget card frames                                 | `extension-widgets.json`                              | yes               |
 | Icon override                                      | `UserDefaults` → `extensionAppearances`               | yes               |
 | Command shortcuts                                  | `UserDefaults` → `hotkey.extensionCommand.<entry id>` | yes               |
 | Favorites, hidden items                            | `UserDefaults` → `favoriteApps`, `hiddenItemKeys`     | yes               |

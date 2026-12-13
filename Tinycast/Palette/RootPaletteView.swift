@@ -48,6 +48,9 @@ struct RootPaletteView: View {
     /// Compact vs. full; the source of truth is on `AppCore`, so the two can't disagree.
     private var isCollapsed: Bool { core.paletteCoordinator.paletteIsCollapsed }
 
+    /// The compact window grows by the strip, so the view and the controller read one rule.
+    private var showsWidgetStrip: Bool { WidgetStrip.shows(core) }
+
     private var renderingOutset: CGFloat { isCollapsed ? Theme.Size.paletteGlassOutset : 0 }
 
     private var screen: any PaletteScreen {
@@ -342,7 +345,11 @@ struct RootPaletteView: View {
             stateObservers(
                 Group {
                     if isCollapsed {
-                        Color.clear
+                        if showsWidgetStrip {
+                            WidgetStrip(chrome: .glass)
+                        } else {
+                            Color.clear
+                        }
                     } else {
                         screen.body(selection: sel, scroll: scroll)
                     }
@@ -542,6 +549,8 @@ struct RootPaletteView: View {
                 resetCompactSelection()
                 core.paletteCoordinator.syncPaletteSize()
             }
+            // The strip's own appearance moves the compact window's bottom edge.
+            .onChange(of: showsWidgetStrip) { core.paletteCoordinator.syncPaletteSize() }
     }
 
     /// Split from `body`: one chain of this length is past what the type-checker will infer.

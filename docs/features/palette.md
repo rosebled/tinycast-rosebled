@@ -305,6 +305,34 @@ narrowed to the capsule, and so is the top drag strip, so neither reaches under 
 dimming is skipped while compact, since the window between the shapes is transparent and a dimming
 layer would fill it. See [ui.md](../ui.md#panel-structure) for the shapes and the reveal.
 
+## Widget strip
+
+Source: `Features/Widgets/UI/WidgetStrip.swift`, `Features/Extensions/UI/Widgets/`.
+
+The widget row draws above root search, and only there: `WidgetStrip.shows(_:)` is the one rule the
+window's height and the view both read — launcher mode, an empty query, at least one card, "Hide All
+Widgets" off, and extensions enabled while any card is an extension's. Typing anything takes it away, as
+does every screen but the launcher.
+
+- **Compact** (the default): the cards sit below the bar, one glass shape each, in the space the collapsed
+  body leaves under the header. `PaletteWindowController.positionPanel` adds
+  `WidgetStrip.height(metrics:)` to `compactHeight` while the strip shows, keeping the top edge and
+  growing downward, and `RootPaletteView` re-runs `syncPaletteSize()` when `showsWidgetStrip` flips, the
+  way `paletteIsCollapsed` does.
+- **Expanded** with an empty query: the strip is pinned at the top of `LauncherScreen`'s content, above
+  Favorites and outside the scrolling list, so it costs the list height and never its scroll position.
+  Cards there sit on the panel's own glass and take a fill one step lighter than it.
+- **The strip owns the row's geometry.** It takes exactly `WidgetStrip.height(metrics:)` — the card
+  height plus its own insets, never a share of the panel — and hands each card `WidgetCardChrome` and
+  `WidgetStrip.cardHeight(metrics:)` as plain inputs, so the strip, not the extension card, decides how
+  tall a row is and what it is drawn on.
+- **It takes no selection index.** `PaletteRowIndex`, `LauncherScreen.rows` and the flat `selection` are
+  untouched: the strip is mouse only in this change, so a card click runs the widget's own primary action
+  and never moves the highlight. Keyboard access (↑ into the row, ←/→, ⌘⌥1…9) is a later change.
+- **"Hide All Widgets" hides the strip and pauses its manager.** `WidgetRowStore.isHidden` is tracked by
+  `AppCore`, which calls `ExtensionWidgetManager.setPaused(_:)`: no card runs or is scheduled while the row
+  is hidden, and every frame survives for when it is shown again.
+
 ## Window placement
 
 `PaletteWindowController` resolves the visible content anchor (left edge + top edge) **once per summon** and reuses it

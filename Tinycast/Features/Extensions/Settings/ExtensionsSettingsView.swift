@@ -207,6 +207,7 @@ struct ExtensionsSettingsView: View {
                 || entry.manifest.commands.contains {
                     $0.title.localizedCaseInsensitiveContains(filter)
                 }
+                || entry.manifest.widgets.contains { $0.title.localizedCaseInsensitiveContains(filter) }
         }
     }
 
@@ -468,7 +469,7 @@ private struct ExtensionDisclosure: View {
             verticalSpacing: Theme.Spacing.md
         ) {
             // No heading: these two are one idea, and first so 19 commands can't bury them.
-            ExtensionLauncherRow(installed: installed)
+            if !installed.manifest.commands.isEmpty { ExtensionLauncherRow(installed: installed) }
             ExtensionIconRow(installed: installed)
 
             if !installed.manifest.preferences.isEmpty {
@@ -483,13 +484,29 @@ private struct ExtensionDisclosure: View {
                 }
             }
 
-            rule
-            heading(
-                installed.manifest.commands.count == 1
-                    ? String(localized: "Command") : String(localized: "Commands"))
+            if !installed.manifest.commands.isEmpty {
+                rule
+                heading(
+                    installed.manifest.commands.count == 1
+                        ? String(localized: "Command") : String(localized: "Commands"))
+            }
             ForEach(Array(installed.manifest.commands.enumerated()), id: \.element.id) { index, command in
                 if index > 0 { rule }
                 CommandRows(installed: installed, command: command)
+            }
+            if !installed.manifest.widgets.isEmpty {
+                rule
+                heading(String(localized: "Widgets"))
+                ForEach(Array(installed.manifest.widgets.enumerated()), id: \.element.id) { index, widget in
+                    if index > 0 { rule }
+                    ExtensionWidgetRow(installed: installed, widget: widget)
+                    // The scheduler refuses a widget missing one of these, so they're set here.
+                    ForEach(widget.preferences, id: \.name) { schema in
+                        ExtensionPreferenceRow(
+                            extensionName: installed.manifest.name, schema: schema,
+                            indent: Theme.Spacing.lg)
+                    }
+                }
             }
         }
         // Indented under the row's icon, so the settings read as belonging to the row above them.
@@ -517,7 +534,10 @@ private struct ExtensionDisclosure: View {
 
     private var subtitle: String {
         let count = installed.manifest.commands.count
-        let commands = String(localized: "\(count) commands")
+        // A widgets-only extension has no launcher entries to count.
+        let commands =
+            count == 0 && !installed.manifest.widgets.isEmpty
+            ? String(localized: "Widgets") : String(localized: "\(count) commands")
         let author = installed.manifest.author
         return author.isEmpty ? commands : "\(commands) · \(author)"
     }
