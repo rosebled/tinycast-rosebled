@@ -1,3 +1,70 @@
+# 🌹 Tinycast Rosebled Edition
+
+**Tinycast Rosebled Edition** is a personal, automatically synced fork of
+**[Tinycast Space Edition](https://github.com/sermelipharo/tinycast-space)**, itself a fork of
+**[Tinycast](https://github.com/abue-ammar/tinycast)** by [Abue Ammar](https://github.com/abue-ammar).
+It has everything Space Edition has, plus the features below.
+
+Download it from this repository's **[Releases](https://github.com/rosebled/tinycast-rosebled/releases)**;
+the steps are the same as in the [Install](#install) section below. Installed copies update themselves
+from here.
+
+Nothing this fork automates posts to the original repositories: the automation only writes here, and
+the commit messages it copies from upstream have their issue and pull-request links removed, so no
+build or release here shows up on an upstream issue.
+
+GitHub shows this fork as commits "behind" Space Edition even when it's up to date. That's because
+upstream issue links are removed from Space Edition's commit messages, as
+[Tinycast's contributing guide](https://github.com/abue-ammar/tinycast/blob/main/CONTRIBUTING.md#spam)
+asks, and editing a message changes the commit's ID.
+
+## What Rosebled adds
+
+- **Widgets.** A row of Raycast-style cards above the search bar: Calendar, Note, Currency, Weather
+  and Now Playing, plus widgets from Raycast extensions. Drag them into place in *Manage Widgets*, and
+  right-click a card to resize or remove it. Settings → Widgets turns the row on and off and picks
+  where Now Playing reads from.
+- **Apple SpeechAnalyzer dictation.** A third recognizer (Settings → Dictation → Recognizer) that uses
+  the speech recognition built into macOS: no model to download, and it follows your system language.
+  With *Insert while recording* on, text is pasted as each phrase settles.
+- **Live transcript.** With Apple SpeechAnalyzer, your words appear above the microphone as you speak.
+  Turn it off with *Show live transcript*.
+- **Run in Terminal.** A fallback that runs what you typed in Terminal, Ghostty or iTerm, picked in
+  Settings → Fallbacks → *Terminal app*.
+- **Search bar icon.** Swap the magnifier for any emoji (Settings → General → Appearance).
+- **Search text size.** *Large* (the default) or *Small* search text (Settings → General → Appearance).
+- **Raycast themes in the compact bar.** A theme's gradient colors the compact bar too, and the window
+  expands on your first keystroke without a grey flash.
+- **Quick AI hint in the compact bar.** The *Quick AI ⇥* hint shows in the compact bar as well as the
+  expanded window.
+- **Brighter search prompt.** The *Search for apps and commands…* placeholder is easier to read.
+- **Full app menu.** The bottom-left menu shows *Quit Tinycast* without scrolling.
+- **No dead iCloud Sync pane.** iCloud Sync needs an Apple-signed build, so this fork's builds hide
+  it instead of showing a switch that can't work.
+- **Beta channel.** Settings → About → *Update Channel* → *Beta* installs this fork's builds of each
+  upstream beta. *Stable*, the default, installs releases only.
+- **Updates from this fork.** About shows *🌹 Rosebled Edition*, and Check for Updates installs this
+  fork's releases.
+
+## Beta channel
+
+Tinycast publishes betas between releases, but Space Edition doesn't build them, so this fork builds
+its own. Each [upstream beta](https://github.com/abue-ammar/tinycast/releases) is released here as a
+**pre-release** with the same tag and version (e.g. `v0.17.0-beta.149`), built from this fork's
+`main` once `main` includes it, so it has everything that beta has plus Space Edition's and Rosebled's
+changes.
+
+To get them, open **Settings → About → Update Channel** and pick **Beta**. Tinycast then updates to
+each new beta, and to any newer release once it ships, so a beta always leads on to its release.
+Pick **Stable** to go back: you stay on the installed beta until a release newer than it is out,
+then get releases only. Unlike upstream's separate *Tinycast Beta* app, it is the same app either
+way, so betas share your settings and data; expect the occasional rough edge.
+
+---
+
+> Everything below is Space Edition's README, kept as it is apart from its Releases and Issues links,
+> which point here.
+
 # ✨ Tinycast Space Edition
 
 **Tinycast Space Edition** is an unofficial, automatically synced fork of **[Tinycast](https://github.com/abue-ammar/tinycast)** by
@@ -58,7 +125,7 @@ upstream's releases.
 ## Install
 
 1. Download `Tinycast-<version>.dmg` from this fork's
-   **[Releases](https://github.com/sermelipharo/tinycast-space/releases)** and drag Tinycast to
+   **[Releases](https://github.com/rosebled/tinycast-rosebled/releases)** and drag Tinycast to
    Applications.
 2. The build is self-signed with this fork's own certificate (it is not notarized), so clear the
    quarantine flag once:
@@ -99,7 +166,7 @@ So please:
   maintainer to adopt, support or debug these patches.
 - **Report bugs where they belong.** If it also happens in the original Tinycast, report it
   [upstream](https://github.com/abue-ammar/tinycast/issues), following its templates and rules. If it
-  only happens here, open an issue [in this fork](https://github.com/sermelipharo/tinycast-space/issues).
+  only happens here, open an issue [in this fork](https://github.com/rosebled/tinycast-rosebled/issues).
 - **Support the author, not the fork.** The fork takes no donations. If Tinycast is useful to you,
   [tip Abue Ammar](https://buy.polar.sh/polar_cl_NDVFC20DKQpLcNawsh97QzbARBXD3WNn8v35R0mbJmT).
 

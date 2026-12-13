@@ -1,0 +1,171 @@
+diff --git a/Tests/TinycastTests/Settings/SettingsSearchScopeTests.swift b/Tests/TinycastTests/Settings/SettingsSearchScopeTests.swift
+index 9e799db454f5ee34bcf47b9c05fe19621d5f8f43..303059b062b3d7f9178f1c46a6100cf7bf031ed8 100644
+--- a/Tests/TinycastTests/Settings/SettingsSearchScopeTests.swift
++++ b/Tests/TinycastTests/Settings/SettingsSearchScopeTests.swift
+@@ -8,8 +8,8 @@ struct SettingsSearchScopeTests {
+     @Test(arguments: ["", "   "])
+     func aBareScopeListsEveryPaneOnce(_ query: String) {
+         let panes = SettingsSearchCatalog.scopeResults(for: query)
+-        #expect(panes.count == SettingsTab.allCases.count)
+-        #expect(Set(panes.map(\.tab)) == Set(SettingsTab.allCases))
++        #expect(panes.count == SettingsTab.allCases.filter(\.isAvailable).count)
++        #expect(Set(panes.map(\.tab)) == Set(SettingsTab.allCases.filter(\.isAvailable)))
+         #expect(panes.allSatisfy { $0.target == nil }, "every row opens its pane")
+     }
+ 
+diff --git a/Tests/TinycastTests/Settings/SettingsTabAvailabilityTests.swift b/Tests/TinycastTests/Settings/SettingsTabAvailabilityTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..b35fe266d1c8f4f3e9f0eed58c99db7d3aa9a0ca
+--- /dev/null
++++ b/Tests/TinycastTests/Settings/SettingsTabAvailabilityTests.swift
+@@ -0,0 +1,50 @@
++import Testing
++
++@testable import Tinycast
++
++/// iCloud Sync's pane shows only in builds that hold the iCloud entitlement; self-signed ones don't.
++@MainActor
++struct SettingsTabAvailabilityTests {
++    @Test func iCloudSyncFollowsTheEntitlement() {
++        let entitled = CloudSyncAvailability.isEntitled
++        #expect(SettingsTab.iCloudSync.isAvailable == entitled)
++        #expect(SettingsSection.general.availableTabs.contains(.iCloudSync) == entitled)
++        #expect(SettingsSearchCatalog.availableEntries.contains { $0.tab == .iCloudSync } == entitled)
++    }
++
++    @Test func everyOtherPaneStaysAvailable() {
++        let others = SettingsTab.allCases.filter { $0 != .iCloudSync }
++        #expect(others.allSatisfy { $0.isAvailable })
++        #expect(Set(SettingsSection.allCases.flatMap(\.availableTabs)).isSuperset(of: others))
++    }
++
++    @Test func searchingForICloudFindsNothingWhenUnavailable() {
++        guard !CloudSyncAvailability.isEntitled else { return }
++        #expect(!SettingsSearchCatalog.results(for: "icloud").contains { $0.tab == .iCloudSync })
++    }
++}
++
++/// A link or restored window to a hidden pane opens General, and history never holds the hidden pane.
++@MainActor
++struct SettingsHiddenPaneNavigationTests {
++    @Test func aHiddenPaneOpensGeneral() {
++        guard !SettingsTab.iCloudSync.isAvailable else { return }
++        #expect(SettingsNavigationState(tab: .iCloudSync).tab == .general)
++
++        let navigation = SettingsNavigationState(tab: .about)
++        navigation.select(.iCloudSync, revealing: .section(.iCloudSyncData))
++        #expect(navigation.tab == .general)
++        #expect(navigation.scrollRequest == nil)
++        navigation.goBack()
++        #expect(navigation.tab == .about)
++        navigation.goForward()
++        #expect(navigation.tab == .general)
++    }
++
++    @Test func anAvailablePaneIsUnchanged() {
++        let navigation = SettingsNavigationState(tab: .about)
++        navigation.select(.notes)
++        #expect(navigation.tab == .notes)
++        #expect(SettingsTab.notes.availableOrGeneral == .notes)
++    }
++}
+diff --git a/Tinycast/Features/Settings/SettingsNavigationState.swift b/Tinycast/Features/Settings/SettingsNavigationState.swift
+index 168563e9dc520a3a48381bf11c7ff99d95f74633..e02733ce58debab25b4d8d67034f99957cfa3906 100644
+--- a/Tinycast/Features/Settings/SettingsNavigationState.swift
++++ b/Tinycast/Features/Settings/SettingsNavigationState.swift
+@@ -8,7 +8,7 @@ final class SettingsNavigationState {
+     private var requests = 0
+ 
+     init(tab: SettingsTab) {
+-        history = SettingsHistory(current: tab)
++        history = SettingsHistory(current: tab.availableOrGeneral)
+     }
+ 
+     var tab: SettingsTab { history.current }
+@@ -22,6 +22,7 @@ final class SettingsNavigationState {
+ 
+     /// A search result navigates and asks the pane to reveal one section; a sidebar row just navigates.
+     func select(_ tab: SettingsTab, revealing target: SettingsTarget? = nil) {
++        guard tab.isAvailable else { return select(.general) }
+         history.select(tab)
+         // Any navigation puts the previous pulse out, so a stale light can't outlive its pane.
+         flashing = nil
+diff --git a/Tinycast/Features/Settings/SettingsSearchCatalog.swift b/Tinycast/Features/Settings/SettingsSearchCatalog.swift
+index 00e303329f43e54134a88ae017c41f1bcc2add13..e6c58cb566eea6e777a4ae52995b7f3295ae1151 100644
+--- a/Tinycast/Features/Settings/SettingsSearchCatalog.swift
++++ b/Tinycast/Features/Settings/SettingsSearchCatalog.swift
+@@ -61,7 +61,7 @@ enum SettingsSearchCatalog {
+     /// Launcher `?` scope: a bare `?` browses every pane, `?text` searches rows and panes.
+     static func scopeResults(for scoped: String, limit: Int = 50) -> [SettingsSearchEntry] {
+         guard !scoped.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+-            return entries.filter { $0.target == nil }
++            return availableEntries.filter { $0.target == nil }
+         }
+         return results(for: scoped, limit: limit)
+     }
+@@ -71,7 +71,7 @@ enum SettingsSearchCatalog {
+         guard !query.isEmpty else { return [] }
+         // Catalog order is the tie-break, so results don't reshuffle between equal-scoring rows.
+         return
+-            entries
++            availableEntries
+             .enumerated()
+             .compactMap { item -> (entry: SettingsSearchEntry, score: Int, rank: Int)? in
+                 guard let score = score(query, item.element) else { return nil }
+diff --git a/Tinycast/Features/Settings/SettingsSidebarView.swift b/Tinycast/Features/Settings/SettingsSidebarView.swift
+index e5076581a76628beaffa7d304b228dd4907eb5e0..51c90ffc78a41bb6e6813ee81ed5669efdf6ad1b 100644
+--- a/Tinycast/Features/Settings/SettingsSidebarView.swift
++++ b/Tinycast/Features/Settings/SettingsSidebarView.swift
+@@ -25,7 +25,7 @@ struct SettingsSidebarView: View {
+         List(selection: selection) {
+             ForEach(SettingsSection.allCases) { section in
+                 Section(section.title) {
+-                    ForEach(section.tabs) { tab in
++                    ForEach(section.availableTabs) { tab in
+                         Label {
+                             Text(tab.title)
+                         } icon: {
+diff --git a/Tinycast/Features/Settings/SettingsTabAvailability.swift b/Tinycast/Features/Settings/SettingsTabAvailability.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..ae4c481cce36c3a6b346a001ffbe7b6778479b20
+--- /dev/null
++++ b/Tinycast/Features/Settings/SettingsTabAvailability.swift
+@@ -0,0 +1,24 @@
++import Foundation
++
++/// Panes a build can't use stay out of the sidebar, settings search and navigation. iCloud Sync
++/// needs an Apple-issued iCloud entitlement that self-signed builds never have, so they hide its pane.
++extension SettingsTab {
++    /// Read once: a process's entitlements never change while it runs.
++    private static let iCloudSyncEntitled = CloudSyncAvailability.isEntitled
++
++    var isAvailable: Bool {
++        self != .iCloudSync || Self.iCloudSyncEntitled
++    }
++
++    /// Where a link or restored window to a hidden pane lands instead.
++    var availableOrGeneral: SettingsTab { isAvailable ? self : .general }
++}
++
++extension SettingsSection {
++    var availableTabs: [SettingsTab] { tabs.filter(\.isAvailable) }
++}
++
++extension SettingsSearchCatalog {
++    /// What Settings search and the launcher's `?` scope offer: `entries` minus unavailable panes.
++    static let availableEntries: [SettingsSearchEntry] = entries.filter { $0.tab.isAvailable }
++}
+diff --git a/docs/features/icloud-sync.md b/docs/features/icloud-sync.md
+index 2589cc24fd53cc66a843a5540259c65017da90e7..df34fa50460a5194758c450af99f9f38c91d4963 100644
+--- a/docs/features/icloud-sync.md
++++ b/docs/features/icloud-sync.md
+@@ -7,6 +7,9 @@ writes its own data.
+ 
+ ## Invariants
+ 
++- **A build without the iCloud entitlement hides the pane.** Self-signed builds can't hold it, so
++  `SettingsTab.isAvailable` keeps *iCloud Sync* out of the sidebar and Settings search there, and a
++  saved link to the pane opens General instead.
+ - **A Mac never uploads before its first full fetch.** Every category joins through a fetch from
+   the start, and an item this Mac holds that it has never synced is merged rather than pushed:
+   - the server wins for settings, so a new Mac adopts the others' setup;

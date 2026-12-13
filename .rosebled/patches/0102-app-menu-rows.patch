@@ -1,0 +1,46 @@
+diff --git a/Tinycast/Palette/RootPaletteView.swift b/Tinycast/Palette/RootPaletteView.swift
+index d59b643a9733488a7f3f34daec83efd2dae36920..f52ff1513e46ab1690801f6de1479721c10ff689 100644
+--- a/Tinycast/Palette/RootPaletteView.swift
++++ b/Tinycast/Palette/RootPaletteView.swift
+@@ -275,6 +275,8 @@ struct RootPaletteView: View {
+             let filtered = appMenuContent.matching(ActionMenuSearchQuery(vm.menuQuery))
+             return PaletteMenuContent(
+                 popover: filtered.content, selection: $menuSelection,
++                // tinycast-rosebled: fit every row; the spare one covers the separators.
++                visibleRows: CGFloat(filtered.content.items.count + 1),
+                 search: PopoverMenu.Search(
+                     placeholder: String(localized: "Search for actions…"), placement: .bottom),
+                 onActivate: activateMenuItem, preferredSelection: filtered.bestMatch)
+diff --git a/docs/features/palette.md b/docs/features/palette.md
+index 07c199cc6aa6d0df85c6e4fc3039ec544fc41717..30135d55e84c807071fa4e90b8b876fe211340b2 100644
+--- a/docs/features/palette.md
++++ b/docs/features/palette.md
+@@ -526,9 +526,8 @@ sizing, but the separator takes no selection index, so navigation still walks on
+ taller than its default cap ends its viewport mid-row, so the fold never lands on a separator or section
+ title, and both hairlines are one device pixel.
+ The app menu groups Check for Updates and Changelog, About, Support and Settings, then Quit, under
+-the version header. It shares the default cap, and its one separator above the fold sits where an
+-app's Actions menu has its own, so both open at one height with Settings partially visible;
+-scrolling or keyboard navigation reveals the rest.
++the version header. It grows to fit every row and its separators, so Quit sits fully above the search
++band without scrolling.
+ Built-in action menus mark boundaries between opening or copying, managing the item, settings, and
+ deletion. Menus offering one kind of action, such as calculator copies, color formats, or emoji
+ transfers, keep their rows in one group.
+diff --git a/docs/testing.md b/docs/testing.md
+index f8568d531a75291d71a92e83c1d1c26b74001e1b..e44d40edff50ae70058ce6599c080807400b5fc1 100644
+--- a/docs/testing.md
++++ b/docs/testing.md
+@@ -489,9 +489,9 @@ prefs, caches, TCC grants and login item, so this cannot disturb an installed co
+   move the menu highlight. Escape clears a non-empty query, then closes the menu on the next press
+ - The bottom-left app menu also searches from its bottom band; every header menu (including Emoji
+   categories, File Search filters and extension dropdowns) searches from its top band
+-- The app menu opens at the ⌘K Actions menu's height with Check for Updates and Changelog, a
+-  separator, About, Support, then Settings partially visible; Settings and, after a separator, Quit
+-  scroll fully into view with the pointer or arrow keys. Filtering to fewer rows shrinks the menu
++- The app menu opens with Check for Updates and Changelog, a separator, About, Support and Settings,
++  a separator, then Quit, all fully visible without scrolling. Filtering to fewer rows shrinks the
++  menu
+ - A long menu opens with unchanged row insets; while scrolling, rows can reach the panel edges
+ - A click in the palette but outside its menu closes only the menu; a click outside the palette
+   closes both, regardless of the menu query; the next summon accepts typing immediately

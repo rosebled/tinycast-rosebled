@@ -1,0 +1,3560 @@
+diff --git a/Tests/TinycastTests/Extensions/ExtensionWidgetLayoutTests.swift b/Tests/TinycastTests/Extensions/ExtensionWidgetLayoutTests.swift
+deleted file mode 100644
+index 0e53a40adb79e940063e8f7682c2d2d5d6db5c0d..0000000000000000000000000000000000000000
+--- a/Tests/TinycastTests/Extensions/ExtensionWidgetLayoutTests.swift
++++ /dev/null
+@@ -1,74 +0,0 @@
+-import Foundation
+-import Testing
+-
+-@testable import Tinycast
+-
+-struct ExtensionWidgetLayoutTests {
+-    @Test(arguments: [1, 2, 3, 4])
+-    func everyArrangementFillsTheRow(count: Int) {
+-        let arrangements = ExtensionWidgetLayout.arrangements(for: count)
+-        #expect(!arrangements.isEmpty)
+-        for arrangement in arrangements {
+-            #expect(arrangement.count == count)
+-            #expect(arrangement.reduce(0, +) == ExtensionWidgetLayout.columns)
+-        }
+-        #expect(Set(arrangements).count == arrangements.count)
+-    }
+-
+-    @Test func theSheetIsRayscastsOwn() {
+-        #expect(ExtensionWidgetLayout.arrangements(for: 1) == [[12]])
+-        #expect(ExtensionWidgetLayout.arrangements(for: 2).count == 5)
+-        #expect(ExtensionWidgetLayout.arrangements(for: 3) == [[4, 4, 4], [6, 3, 3], [3, 6, 3], [3, 3, 6]])
+-        #expect(ExtensionWidgetLayout.arrangements(for: 4) == [[3, 3, 3, 3]])
+-    }
+-
+-    @Test func aFifthCardHasNoArrangement() {
+-        #expect(ExtensionWidgetLayout.arrangements(for: 5).isEmpty)
+-        #expect(ExtensionWidgetLayout.maximumWidgets == 4)
+-    }
+-
+-    @Test(arguments: [
+-        ([12], [12]),
+-        ([3, 9], [3, 9]),
+-        ([9, 3], [9, 3]),
+-        ([4, 4, 4], [4, 4, 4]),
+-        ([6, 3, 3], [6, 3, 3])
+-    ])
+-    func aRowThatFillsTheSheetIsKept(_ spans: [Int], _ expected: [Int]) {
+-        #expect(ExtensionWidgetLayout.normalised(spans) == expected)
+-    }
+-
+-    @Test(arguments: [
+-        ([5, 7], [6, 6]),
+-        ([12, 12], [6, 6]),
+-        ([3, 3, 12], [4, 4, 4]),
+-        ([2, 2, 2, 2], [3, 3, 3, 3])
+-    ])
+-    func aStoredRowThatNoLongerFitsTakesAnEqualSplit(_ spans: [Int], _ expected: [Int]) {
+-        #expect(ExtensionWidgetLayout.normalised(spans) == expected)
+-    }
+-
+-    @Test func twoCardsGrowAndShrinkOneStepAtATime() {
+-        #expect(ExtensionWidgetLayout.larger([6, 6], index: 0) == [8, 4])
+-        #expect(ExtensionWidgetLayout.larger([8, 4], index: 0) == [9, 3])
+-        #expect(ExtensionWidgetLayout.larger([9, 3], index: 0) == nil)
+-        #expect(ExtensionWidgetLayout.smaller([3, 9], index: 0) == nil)
+-        #expect(ExtensionWidgetLayout.smaller([6, 6], index: 1) == [8, 4])
+-    }
+-
+-    @Test func threeCardsMoveTheirShareBetweenThem() {
+-        #expect(ExtensionWidgetLayout.larger([4, 4, 4], index: 1) == [3, 6, 3])
+-        #expect(ExtensionWidgetLayout.smaller([4, 4, 4], index: 1) == [6, 3, 3])
+-        #expect(ExtensionWidgetLayout.larger([6, 3, 3], index: 1) == [4, 4, 4])
+-    }
+-
+-    @Test func fourCardsAreAllTheSameSize() {
+-        #expect(ExtensionWidgetLayout.larger([3, 3, 3, 3], index: 0) == nil)
+-        #expect(ExtensionWidgetLayout.smaller([3, 3, 3, 3], index: 3) == nil)
+-    }
+-
+-    @Test func anIndexOutsideTheRowHasNowhereToGrow() {
+-        #expect(ExtensionWidgetLayout.larger([6, 6], index: 2) == nil)
+-        #expect(ExtensionWidgetLayout.smaller([], index: 0) == nil)
+-    }
+-}
+diff --git a/Tests/TinycastTests/Extensions/ExtensionWidgetManagerTests.swift b/Tests/TinycastTests/Extensions/ExtensionWidgetManagerTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..c81587bf5bf615f9e3a73b167a1a4030d3709560
+--- /dev/null
++++ b/Tests/TinycastTests/Extensions/ExtensionWidgetManagerTests.swift
+@@ -0,0 +1,123 @@
++import Foundation
++import Testing
++
++@testable import Tinycast
++
++@MainActor
++struct ExtensionWidgetManagerTests {
++    @Test func aRowPushedBeforeTheScanKeepsEveryFrame() throws {
++        let scratch = try ScratchDirectory("widget-manager-row-first")
++        let (manager, store) = try Self.manager(in: scratch)
++        let placement = ExtensionWidgetManager.Placement(
++            id: UUID(), extensionName: "spotify-player", widgetName: "now-playing")
++        Self.record(placement.id, in: store)
++
++        manager.setPlacements([placement])
++        #expect(store.snapshot(for: placement.id) != nil)
++        #expect(manager.cards.count == 1)
++    }
++
++    @Test func aScanBeforeTheRowKeepsEveryFrame() throws {
++        let scratch = try ScratchDirectory("widget-manager-scan-first")
++        let (manager, store) = try Self.manager(in: scratch)
++        let placement = ExtensionWidgetManager.Placement(
++            id: UUID(), extensionName: "spotify-player", widgetName: "now-playing")
++        Self.record(placement.id, in: store)
++
++        manager.synchronize([try Self.installed(in: scratch)])
++        #expect(store.snapshot(for: placement.id) != nil)
++        #expect(manager.cards.isEmpty)
++    }
++
++    @Test func anEmptyInstallAfterBothDropsTheDeadCards() throws {
++        let scratch = try ScratchDirectory("widget-manager-prune")
++        let (manager, store) = try Self.manager(in: scratch)
++        let placement = ExtensionWidgetManager.Placement(
++            id: UUID(), extensionName: "spotify-player", widgetName: "now-playing")
++        Self.record(placement.id, in: store)
++        var dropped: Set<UUID> = []
++        manager.onDropPlacements = { dropped.formUnion($0) }
++
++        manager.setPlacements([placement])
++        manager.synchronize([])
++
++        #expect(dropped == [placement.id])
++        #expect(manager.cards.isEmpty)
++        #expect(store.snapshot(for: placement.id) == nil)
++    }
++
++    @Test func aKnownWidgetKeepsItsCard() throws {
++        let scratch = try ScratchDirectory("widget-manager-kept")
++        let (manager, _) = try Self.manager(in: scratch)
++        let placement = ExtensionWidgetManager.Placement(
++            id: UUID(), extensionName: "spotify-player", widgetName: "now-playing")
++        var dropped: Set<UUID> = []
++        manager.onDropPlacements = { dropped.formUnion($0) }
++
++        manager.synchronize([try Self.installed(in: scratch)])
++        manager.setPlacements([placement])
++
++        #expect(dropped.isEmpty)
++        #expect(manager.cards.count == 1)
++    }
++
++    @Test func hidingTheRowBlocksEveryRunWhilePaused() throws {
++        let scratch = try ScratchDirectory("widget-manager-paused")
++        let (manager, store) = try Self.manager(in: scratch)
++        let placement = ExtensionWidgetManager.Placement(
++            id: UUID(), extensionName: "spotify-player", widgetName: "now-playing")
++        manager.synchronize([try Self.installed(in: scratch)])
++        manager.setPlacements([placement])
++
++        manager.setPaused(true)
++        manager.perform(placementID: placement.id, itemID: nil)
++        #expect(store.snapshot(for: placement.id) == nil)
++
++        manager.setPaused(false)
++        manager.perform(placementID: placement.id, itemID: nil)
++        #expect(store.snapshot(for: placement.id)?.error != nil)
++    }
++
++    private static func manager(
++        in scratch: ScratchDirectory
++    ) throws -> (ExtensionWidgetManager, ExtensionWidgetStore) {
++        let store = ExtensionWidgetStore(
++            fileURL: scratch.url.appending(path: "extension-widgets.json"))
++        let manager = ExtensionWidgetManager(
++            storage: ExtensionStorage(directory: scratch.url.appending(path: "storage")),
++            store: store, supportDirectory: scratch.url,
++            makeExecution: { _, _, _ in nil }, onError: { _, _, _ in })
++        return (manager, store)
++    }
++
++    private static func record(_ id: UUID, in store: ExtensionWidgetStore) {
++        store.record(
++            content: nil, error: nil, digest: "build-1",
++            now: Date(timeIntervalSince1970: 1_700_000_000), for: id)
++    }
++
++    private static func installed(in scratch: ScratchDirectory) throws -> InstalledExtension {
++        let directory = scratch.url.appending(path: "spotify-player", directoryHint: .isDirectory)
++        try FileManager.default.createDirectory(
++            at: directory.appending(path: "widgets", directoryHint: .isDirectory),
++            withIntermediateDirectories: true)
++        try manifest.write(
++            to: directory.appending(path: "package.json"), atomically: true, encoding: .utf8)
++        try "export default 1".write(
++            to: directory.appending(path: "widgets/now-playing.js"), atomically: true,
++            encoding: .utf8)
++        return InstalledExtension(
++            manifest: try ExtensionManifest.load(directory: directory), directory: directory)
++    }
++
++    private static let manifest = """
++        {
++          "name": "spotify-player",
++          "title": "Spotify Player",
++          "author": "mattisssa",
++          "widgets": [
++            {"name": "now-playing", "title": "Now Playing", "interval": "1m"}
++          ]
++        }
++        """
++}
+diff --git a/Tests/TinycastTests/Extensions/ExtensionWidgetStoreTests.swift b/Tests/TinycastTests/Extensions/ExtensionWidgetStoreTests.swift
+index 8883b6076efa71c0ce547098d78cdf2e3a0f32e5..a5095aa4b95d8623e2a93bafa39302e472a16f7c 100644
+--- a/Tests/TinycastTests/Extensions/ExtensionWidgetStoreTests.swift
++++ b/Tests/TinycastTests/Extensions/ExtensionWidgetStoreTests.swift
+@@ -5,58 +5,63 @@ import Testing
+ 
+ @MainActor
+ struct ExtensionWidgetStoreTests {
+-    @Test func placementsAndFramesSurviveARelaunch() throws {
+-        let scratch = try ScratchDirectory("widget-store")
++    @Test func aFrameSurvivesARelaunch() throws {
++        let scratch = try ScratchDirectory("widget-frames")
+         let file = scratch.url.appending(path: "extension-widgets.json")
+         let store = ExtensionWidgetStore(fileURL: file)
+-        let first = try #require(store.add(extensionName: "spotify-player", widgetName: "now-playing"))
+-        let second = try #require(store.add(extensionName: "linear", widgetName: "issues"))
+-        #expect(store.placements.map(\.span) == [6, 6])
+-
+-        store.setSpans([3, 9])
+-        #expect(store.placements.map(\.span) == [3, 9])
++        let first = UUID()
++        let second = UUID()
+         store.record(
+             content: try Self.content(), error: nil, digest: "build-1",
+-            now: Date(timeIntervalSince1970: 1_700_000_000), for: first.id)
++            now: Date(timeIntervalSince1970: 1_700_000_000), for: first)
+         store.flush()
+ 
+         let reopened = ExtensionWidgetStore(fileURL: file)
+-        #expect(reopened.placements.map(\.id) == [first.id, second.id])
+-        #expect(reopened.placements.map(\.extensionName) == ["spotify-player", "linear"])
+-        #expect(reopened.placements.map(\.span) == [3, 9])
+-        let snapshot = try #require(reopened.snapshot(for: first.id))
++        let snapshot = try #require(reopened.snapshot(for: first))
+         #expect(snapshot.digest == "build-1")
+         #expect(snapshot.content?.template == .list)
+         #expect(snapshot.error == nil)
+-        #expect(reopened.snapshot(for: second.id) == nil)
++        #expect(reopened.snapshot(for: second) == nil)
+     }
+ 
+     @Test func aNewerBuildDropsTheFrameItReplaced() throws {
+         let scratch = try ScratchDirectory("widget-digest")
+         let store = ExtensionWidgetStore(fileURL: scratch.url.appending(path: "widgets.json"))
+-        let placement = try #require(store.add(extensionName: "spotify-player", widgetName: "now"))
++        let placement = UUID()
+         store.record(
+             content: try Self.content(), error: nil, digest: "old",
+-            now: Date(timeIntervalSince1970: 1_700_000_000), for: placement.id)
++            now: Date(timeIntervalSince1970: 1_700_000_000), for: placement)
++
++        store.retainSnapshots(matching: [placement: "old"])
++        #expect(store.snapshot(for: placement) != nil)
+ 
+-        store.retainSnapshots(matching: [placement.id: "old"])
+-        #expect(store.snapshot(for: placement.id) != nil)
++        store.retainSnapshots(matching: [placement: "new"])
++        #expect(store.snapshot(for: placement) == nil)
++    }
++
++    @Test func aCardOutOfTheRowKeepsNoFrame() throws {
++        let scratch = try ScratchDirectory("widget-prune")
++        let store = ExtensionWidgetStore(fileURL: scratch.url.appending(path: "widgets.json"))
++        let placement = UUID()
++        store.record(
++            content: try Self.content(), error: nil, digest: "a",
++            now: Date(timeIntervalSince1970: 1_700_000_000), for: placement)
+ 
+-        store.retainSnapshots(matching: [placement.id: "new"])
+-        #expect(store.snapshot(for: placement.id) == nil)
++        store.retainSnapshots(matching: [:])
++        #expect(store.snapshot(for: placement) == nil)
+     }
+ 
+     @Test func aFailureKeepsTheLastFrameAndBacksOff() throws {
+         let scratch = try ScratchDirectory("widget-failure")
+         let store = ExtensionWidgetStore(fileURL: scratch.url.appending(path: "widgets.json"))
+-        let placement = try #require(store.add(extensionName: "linear", widgetName: "issues"))
++        let placement = UUID()
+         let start = Date(timeIntervalSince1970: 1_700_000_000)
+-        store.record(content: try Self.content(), error: nil, digest: "a", now: start, for: placement.id)
++        store.record(content: try Self.content(), error: nil, digest: "a", now: start, for: placement)
+         store.record(
+             content: nil, error: "It broke.", digest: "a", now: start.addingTimeInterval(60),
+-            for: placement.id)
++            for: placement)
+ 
+-        let snapshot = try #require(store.snapshot(for: placement.id))
++        let snapshot = try #require(store.snapshot(for: placement))
+         #expect(snapshot.error == "It broke.")
+         #expect(snapshot.content != nil)
+         #expect(snapshot.consecutiveFailures == 1)
+@@ -64,61 +69,26 @@ struct ExtensionWidgetStoreTests {
+ 
+         store.record(
+             content: try Self.content(), error: nil, digest: "a",
+-            now: start.addingTimeInterval(120), for: placement.id)
+-        #expect(store.snapshot(for: placement.id)?.consecutiveFailures == 0)
+-        #expect(store.snapshot(for: placement.id)?.error == nil)
++            now: start.addingTimeInterval(120), for: placement)
++        #expect(store.snapshot(for: placement)?.consecutiveFailures == 0)
++        #expect(store.snapshot(for: placement)?.error == nil)
+     }
+ 
+-    @Test func theRowHoldsFourCardsAndRefillsOnEveryChange() throws {
+-        let scratch = try ScratchDirectory("widget-row")
++    @Test func aDroppedCardForgetsItsFrame() throws {
++        let scratch = try ScratchDirectory("widget-remove")
+         let store = ExtensionWidgetStore(fileURL: scratch.url.appending(path: "widgets.json"))
+-        for index in 1...4 {
+-            #expect(store.add(extensionName: "ext\(index)", widgetName: "card") != nil)
+-        }
+-        #expect(store.placements.map(\.span) == [3, 3, 3, 3])
+-        #expect(store.add(extensionName: "fifth", widgetName: "card") == nil)
+-
+-        let first = try #require(store.placements.first)
+-        store.remove(first.id)
+-        #expect(store.placements.map(\.extensionName) == ["ext2", "ext3", "ext4"])
+-        #expect(store.placements.map(\.span) == [4, 4, 4])
+-    }
+-
+-    @Test func movingACardReordersTheRow() throws {
+-        let scratch = try ScratchDirectory("widget-move")
+-        let store = ExtensionWidgetStore(fileURL: scratch.url.appending(path: "widgets.json"))
+-        for index in 1...3 {
+-            store.add(extensionName: "ext\(index)", widgetName: "card")
+-        }
+-        store.move(from: 0, to: 2)
+-        #expect(store.placements.map(\.extensionName) == ["ext2", "ext3", "ext1"])
+-        store.move(from: 2, to: 5)
+-        #expect(store.placements.map(\.extensionName) == ["ext2", "ext3", "ext1"])
+-    }
+-
+-    @Test func uninstallingAnExtensionTakesItsCardsAndFrames() throws {
+-        let scratch = try ScratchDirectory("widget-uninstall")
+-        let store = ExtensionWidgetStore(fileURL: scratch.url.appending(path: "widgets.json"))
+-        let spotify = try #require(store.add(extensionName: "spotify-player", widgetName: "now"))
+-        store.add(extensionName: "linear", widgetName: "issues")
++        let spotify = UUID()
++        let linear = UUID()
+         store.record(
+             content: try Self.content(), error: nil, digest: "a",
+-            now: Date(timeIntervalSince1970: 1_700_000_000), for: spotify.id)
+-
+-        store.removeAll(extension: "spotify-player")
+-        #expect(store.placements.map(\.extensionName) == ["linear"])
+-        #expect(store.snapshot(for: spotify.id) == nil)
+-    }
++            now: Date(timeIntervalSince1970: 1_700_000_000), for: spotify)
++        store.record(
++            content: try Self.content(), error: nil, digest: "a",
++            now: Date(timeIntervalSince1970: 1_700_000_000), for: linear)
+ 
+-    @Test func aRowThatNoLongerFitsIsRefilled() throws {
+-        let scratch = try ScratchDirectory("widget-spans")
+-        let store = ExtensionWidgetStore(fileURL: scratch.url.appending(path: "widgets.json"))
+-        store.add(extensionName: "a", widgetName: "card")
+-        store.add(extensionName: "b", widgetName: "card")
+-        store.setSpans([5, 7])
+-        #expect(store.placements.map(\.span) == [6, 6])
+-        store.setSpans([3])
+-        #expect(store.placements.map(\.span) == [6, 6])
++        store.remove(ids: [spotify])
++        #expect(store.snapshot(for: spotify) == nil)
++        #expect(store.snapshot(for: linear) != nil)
+     }
+ 
+     private static func content() throws -> ExtensionWidgetContent {
+diff --git a/Tests/TinycastTests/Widgets/WidgetRowLayoutTests.swift b/Tests/TinycastTests/Widgets/WidgetRowLayoutTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..ab5536767d0f1afdc51d8714a2c54e4f293a01e5
+--- /dev/null
++++ b/Tests/TinycastTests/Widgets/WidgetRowLayoutTests.swift
+@@ -0,0 +1,74 @@
++import Foundation
++import Testing
++
++@testable import Tinycast
++
++struct WidgetRowLayoutTests {
++    @Test(arguments: [1, 2, 3, 4])
++    func everyArrangementFillsTheRow(count: Int) {
++        let arrangements = WidgetRowLayout.arrangements(for: count)
++        #expect(!arrangements.isEmpty)
++        for arrangement in arrangements {
++            #expect(arrangement.count == count)
++            #expect(arrangement.reduce(0, +) == WidgetRowLayout.columns)
++        }
++        #expect(Set(arrangements).count == arrangements.count)
++    }
++
++    @Test func theSheetIsRayscastsOwn() {
++        #expect(WidgetRowLayout.arrangements(for: 1) == [[12]])
++        #expect(WidgetRowLayout.arrangements(for: 2).count == 5)
++        #expect(WidgetRowLayout.arrangements(for: 3) == [[4, 4, 4], [6, 3, 3], [3, 6, 3], [3, 3, 6]])
++        #expect(WidgetRowLayout.arrangements(for: 4) == [[3, 3, 3, 3]])
++    }
++
++    @Test func aFifthCardHasNoArrangement() {
++        #expect(WidgetRowLayout.arrangements(for: 5).isEmpty)
++        #expect(WidgetRowLayout.maximumWidgets == 4)
++    }
++
++    @Test(arguments: [
++        ([12], [12]),
++        ([3, 9], [3, 9]),
++        ([9, 3], [9, 3]),
++        ([4, 4, 4], [4, 4, 4]),
++        ([6, 3, 3], [6, 3, 3])
++    ])
++    func aRowThatFillsTheSheetIsKept(_ spans: [Int], _ expected: [Int]) {
++        #expect(WidgetRowLayout.normalised(spans) == expected)
++    }
++
++    @Test(arguments: [
++        ([5, 7], [6, 6]),
++        ([12, 12], [6, 6]),
++        ([3, 3, 12], [4, 4, 4]),
++        ([2, 2, 2, 2], [3, 3, 3, 3])
++    ])
++    func aStoredRowThatNoLongerFitsTakesAnEqualSplit(_ spans: [Int], _ expected: [Int]) {
++        #expect(WidgetRowLayout.normalised(spans) == expected)
++    }
++
++    @Test func twoCardsGrowAndShrinkOneStepAtATime() {
++        #expect(WidgetRowLayout.larger([6, 6], index: 0) == [8, 4])
++        #expect(WidgetRowLayout.larger([8, 4], index: 0) == [9, 3])
++        #expect(WidgetRowLayout.larger([9, 3], index: 0) == nil)
++        #expect(WidgetRowLayout.smaller([3, 9], index: 0) == nil)
++        #expect(WidgetRowLayout.smaller([6, 6], index: 1) == [8, 4])
++    }
++
++    @Test func threeCardsMoveTheirShareBetweenThem() {
++        #expect(WidgetRowLayout.larger([4, 4, 4], index: 1) == [3, 6, 3])
++        #expect(WidgetRowLayout.smaller([4, 4, 4], index: 1) == [6, 3, 3])
++        #expect(WidgetRowLayout.larger([6, 3, 3], index: 1) == [4, 4, 4])
++    }
++
++    @Test func fourCardsAreAllTheSameSize() {
++        #expect(WidgetRowLayout.larger([3, 3, 3, 3], index: 0) == nil)
++        #expect(WidgetRowLayout.smaller([3, 3, 3, 3], index: 3) == nil)
++    }
++
++    @Test func anIndexOutsideTheRowHasNowhereToGrow() {
++        #expect(WidgetRowLayout.larger([6, 6], index: 2) == nil)
++        #expect(WidgetRowLayout.smaller([], index: 0) == nil)
++    }
++}
+diff --git a/Tests/TinycastTests/Widgets/WidgetRowStoreTests.swift b/Tests/TinycastTests/Widgets/WidgetRowStoreTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..0ccbb545e8aa6b2656b1ed21d4fe05a4975a8807
+--- /dev/null
++++ b/Tests/TinycastTests/Widgets/WidgetRowStoreTests.swift
+@@ -0,0 +1,98 @@
++import Foundation
++import Testing
++
++@testable import Tinycast
++
++@MainActor
++struct WidgetRowStoreTests {
++    @Test func theRowAndItsHiddenFlagSurviveARelaunch() throws {
++        let scratch = try ScratchDirectory("widget-row-store")
++        let file = scratch.url.appending(path: "widget-row.json")
++        let store = WidgetRowStore(fileURL: file)
++        let first = try #require(store.add(.extensionWidget(extensionName: "spotify-player",
++                                                                 widgetName: "now-playing")))
++        let second = try #require(store.add(.extensionWidget(extensionName: "linear",
++                                                             widgetName: "issues")))
++        #expect(store.placements.map(\.span) == [6, 6])
++        store.larger(first.id)
++        #expect(store.placements.map(\.span) == [8, 4])
++        store.setHidden(true)
++        store.flush()
++
++        let reopened = WidgetRowStore(fileURL: file)
++        #expect(reopened.placements.map(\.id) == [first.id, second.id])
++        #expect(reopened.placements.map(\.span) == [8, 4])
++        #expect(Self.names(of: reopened) == Self.names(of: store))
++        #expect(reopened.isHidden)
++    }
++
++    @Test func theRowHoldsFourCardsAndRefillsOnEveryChange() throws {
++        let scratch = try ScratchDirectory("widget-row-four")
++        let store = WidgetRowStore(fileURL: scratch.url.appending(path: "row.json"))
++        for index in 1...4 {
++            #expect(store.add(.extensionWidget(extensionName: "ext\(index)", widgetName: "card"))
++                != nil)
++        }
++        #expect(store.placements.map(\.span) == [3, 3, 3, 3])
++        #expect(store.add(.extensionWidget(extensionName: "fifth", widgetName: "card")) == nil)
++
++        let first = try #require(store.placements.first)
++        store.remove(first.id)
++        #expect(Self.names(of: store) == ["ext2", "ext3", "ext4"])
++        #expect(store.placements.map(\.span) == [4, 4, 4])
++    }
++
++    @Test func aCardAlreadyInTheRowIsNotAddedTwice() throws {
++        let scratch = try ScratchDirectory("widget-row-duplicate")
++        let store = WidgetRowStore(fileURL: scratch.url.appending(path: "row.json"))
++        let source = WidgetSource.extensionWidget(extensionName: "linear", widgetName: "issues")
++        #expect(store.add(source) != nil)
++        #expect(store.add(source) == nil)
++        #expect(store.placements.count == 1)
++    }
++
++    @Test func movingACardReordersTheRowOneStepAtATime() throws {
++        let scratch = try ScratchDirectory("widget-row-move")
++        let store = WidgetRowStore(fileURL: scratch.url.appending(path: "row.json"))
++        var ids: [UUID] = []
++        for index in 1...3 {
++            ids.append(
++                try #require(
++                    store.add(.extensionWidget(extensionName: "ext\(index)", widgetName: "card"))
++                ).id)
++        }
++        store.move(ids[0], by: 1)
++        #expect(Self.names(of: store) == ["ext2", "ext1", "ext3"])
++        store.move(ids[0], by: 5)
++        #expect(Self.names(of: store) == ["ext2", "ext1", "ext3"])
++    }
++
++    @Test func aSizedCardMovesOneStepAtATime() throws {
++        let scratch = try ScratchDirectory("widget-row-spans")
++        let store = WidgetRowStore(fileURL: scratch.url.appending(path: "row.json"))
++        let first = try #require(store.add(.extensionWidget(extensionName: "a", widgetName: "card")))
++        store.add(.extensionWidget(extensionName: "b", widgetName: "card"))
++        #expect(store.placements.map(\.span) == [6, 6])
++        store.larger(first.id)
++        #expect(store.placements.map(\.span) == [8, 4])
++        store.smaller(first.id)
++        #expect(store.placements.map(\.span) == [6, 6])
++        store.smaller(first.id)
++        #expect(store.placements.map(\.span) == [4, 8])
++    }
++
++    @Test func droppingIdsTakesThoseCardsAndRefillsTheRow() throws {
++        let scratch = try ScratchDirectory("widget-row-drop")
++        let store = WidgetRowStore(fileURL: scratch.url.appending(path: "row.json"))
++        let spotify = try #require(
++            store.add(.extensionWidget(extensionName: "spotify-player", widgetName: "now")))
++        store.add(.extensionWidget(extensionName: "linear", widgetName: "issues"))
++        store.remove(ids: [spotify.id])
++        #expect(Self.names(of: store) == ["linear"])
++        #expect(store.placements.map(\.span) == [12])
++    }
++
++    private static func names(of store: WidgetRowStore) -> [String] {
++        store.placements.compactMap { $0.source.extensionWidget?.extensionName }
++    }
++}
+diff --git a/Tinycast/App/AppCore.swift b/Tinycast/App/AppCore.swift
+index ee07b9b9de7bbebe33eb1a3616b28df4958955b3..000d0f12415cd000ae65e663a23e907fd5f8c956 100644
+--- a/Tinycast/App/AppCore.swift
++++ b/Tinycast/App/AppCore.swift
+@@ -49,6 +49,8 @@ final class AppCore {
+     let currencyRates = CurrencyRateStore()
+     let regionNumberFormat = RegionNumberFormatMonitor()
+     let calendarStore = CalendarStore()
++    /// The launcher's widget row: what shows above root search, whether extension or built-in.
++    let widgetRow = WidgetRowStore()
+     let meetingClock = MeetingClock()
+     let updateChecker = UpdateCheckStore()
+     let supportReminders: SupportReminderStore
+@@ -352,6 +354,13 @@ final class AppCore {
+             clipboardCoordinator.applyEnabled()
+             extensions.start(appIndex: appIndex, coordinator: extensionCoordinator)
+             extensionCoordinator.applyEnabled()
++            // The row is the only source of widget cards; the manager runs what it names.
++            track(widgetRow, { _ = $0.placements }) { $0.synchronizeWidgetRow() }
++            track(widgetRow, { _ = $0.isHidden }) { $0.synchronizeWidgetRow() }
++            track(extensions, { _ = $0.installed }) { $0.synchronizeWidgetRow() }
++            // The manager is built on the feature switch, after the row is already loaded.
++            track(extensions, { _ = $0.widgets }) { $0.synchronizeWidgetRow() }
++            synchronizeWidgetRow()
+             fileSearchCoordinator.applyEnabled()
+             windowSwitchCoordinator.applyEnabled()
+             menuSearchCoordinator.applyEnabled()
+@@ -736,6 +745,8 @@ final class AppCore {
+         textInjector.prepareForTermination()
+         snippetListener.stop()
+         snippetsStore.stop()
++        widgetRow.flush()
++        extensions.flushWidgetFrames()
+         aiChats.reset()
+         chatGPTSubscription.stop()
+         mcpOAuth.stop()
+@@ -796,6 +807,24 @@ final class AppCore {
+             guardrails: .permissiveContentTransformations)
+     }
+ 
++    // MARK: - Widget row
++
++    /// Pushes the row's extension cards into the manager, which schedules, runs and drops them.
++    func synchronizeWidgetRow() {
++        guard let widgets = extensions.widgets else { return }
++        // Hidden first, so the push neither schedules nor runs anything for a hidden row.
++        widgets.setPaused(widgetRow.isHidden)
++        widgets.onDropPlacements = { [weak self] ids in self?.widgetRow.remove(ids: ids) }
++        widgets.setPlacements(
++            widgetRow.placements.compactMap { placement in
++                placement.source.extensionWidget.map {
++                    ExtensionWidgetManager.Placement(
++                        id: placement.id, extensionName: $0.extensionName,
++                        widgetName: $0.widgetName)
++                }
++            })
++    }
++
+     // MARK: - Feature switches
+ 
+     /// Both roles: what a shown surface or a recorder's conflict check reads.
+diff --git a/Tinycast/Features/Extensions/Model/ExtensionWidgetContent.swift b/Tinycast/Features/Extensions/Model/ExtensionWidgetContent.swift
+index 0d7d5ccb31e01dc88602ea65dbcf3b7f55537763..4aad853f338d02a6078caf2a11a0ae1229806d35 100644
+--- a/Tinycast/Features/Extensions/Model/ExtensionWidgetContent.swift
++++ b/Tinycast/Features/Extensions/Model/ExtensionWidgetContent.swift
+@@ -140,6 +140,9 @@ struct ExtensionWidgetContent: Codable, Sendable, Equatable {
+     var timer: Timer?
+     var status: Status?
+     var emptyState: EmptyState?
++    /// What a click can run, so a display-only card or item never dispatches into nothing.
++    var hasCardAction: Bool?
++    var actionableItemIDs: [String]?
+ 
+     init?(node: RenderNode) {
+         switch node.type {
+@@ -153,6 +156,9 @@ struct ExtensionWidgetContent: Codable, Sendable, Equatable {
+         default: return nil
+         }
+         emptyState = Self.emptyState(in: node)
++        let actions = try? ExtensionWidgetActions(node: node)
++        hasCardAction = actions?.card != nil
++        actionableItemIDs = actions.map { $0.items.keys.sorted() }
+         switch template {
+         case .list:
+             list = List(
+diff --git a/Tinycast/Features/Extensions/Model/ExtensionWidgetPlacement.swift b/Tinycast/Features/Extensions/Model/ExtensionWidgetPlacement.swift
+deleted file mode 100644
+index fb57fcc02c19110d73e6fc0ca88a313c38eb00f2..0000000000000000000000000000000000000000
+--- a/Tinycast/Features/Extensions/Model/ExtensionWidgetPlacement.swift
++++ /dev/null
+@@ -1,17 +0,0 @@
+-import Foundation
+-
+-/// One card the user added: which extension's widget, where it sits and how wide it is.
+-struct ExtensionWidgetPlacement: Codable, Sendable, Equatable, Identifiable {
+-    var id: UUID
+-    var extensionName: String
+-    var widgetName: String
+-    /// Columns out of twelve; `ExtensionWidgetLayout` owns which combinations fill the row.
+-    var span: Int
+-
+-    init(id: UUID = UUID(), extensionName: String, widgetName: String, span: Int = 12) {
+-        self.id = id
+-        self.extensionName = extensionName
+-        self.widgetName = widgetName
+-        self.span = span
+-    }
+-}
+diff --git a/Tinycast/Features/Extensions/Service/ExtensionManager.swift b/Tinycast/Features/Extensions/Service/ExtensionManager.swift
+index 2e3862e83ca069104dd178c8f6f9cc0dfd94f09c..cd114fd5f1b658500a87496233ffac337ec210c5 100644
+--- a/Tinycast/Features/Extensions/Service/ExtensionManager.swift
++++ b/Tinycast/Features/Extensions/Service/ExtensionManager.swift
+@@ -152,6 +152,11 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
+ 
+     // MARK: - Installed set
+ 
++    /// A frame's debounced write must land before the process goes.
++    func flushWidgetFrames() {
++        widgetStore.flush()
++    }
++
+     func refresh() async {
+         guard isEnabled else { return }
+         let found = await Task.detached(priority: .utility) { ExtensionCatalog.scan() }.value
+diff --git a/Tinycast/Features/Extensions/Service/ExtensionWidgetManager.swift b/Tinycast/Features/Extensions/Service/ExtensionWidgetManager.swift
+index a0c1d92caec715a37a0cef739a3ca9831ac61c23..c912baf4e8be2c60deb8aed0676ecbe5451863f0 100644
+--- a/Tinycast/Features/Extensions/Service/ExtensionWidgetManager.swift
++++ b/Tinycast/Features/Extensions/Service/ExtensionWidgetManager.swift
+@@ -10,10 +10,18 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
+         var id: UUID
+         var extensionName: String
+         var widgetName: String
+-        var span: Int
+         var content: ExtensionWidgetContent?
+         var error: String?
+         var isRefreshing: Bool
++        /// A required preference is unset, so the card asks to be set up rather than to retry.
++        var needsSetup: Bool
++    }
++
++    /// One card of the row, as the row's own store names it; the row owns order and spans.
++    struct Placement: Identifiable, Sendable, Hashable {
++        let id: UUID
++        let extensionName: String
++        let widgetName: String
+     }
+ 
+     /// What a click asks a session to run once it has rendered.
+@@ -42,6 +50,17 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
+     @ObservationIgnored private var refreshTask: Task<Void, Never>?
+     @ObservationIgnored private var sleepObserver: NotificationToken?
+     @ObservationIgnored private var wakeObserver: NotificationToken?
++    /// Pruning waits for both: at launch either lands first, and the other still needs the frames.
++    @ObservationIgnored private var hasScanned = false
++    @ObservationIgnored private var hasPlacements = false
++
++    /// "Hide All Widgets": no run and no schedule, while every frame stays for when it comes back.
++    private var isPaused = false
++
++    /// The row the surface draws, pushed in whenever it changes; the manager owns no placement.
++    private var placements: [Placement] = []
++    /// Ids the row must drop: the extension went, or an update took the widget away.
++    @ObservationIgnored var onDropPlacements: ((Set<UUID>) -> Void)?
+ 
+     private var refreshing: Set<UUID> = []
+ 
+@@ -60,7 +79,7 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
+     private final class Session {
+         let id = UUID().uuidString
+         let request: Request
+-        let placement: ExtensionWidgetPlacement
++        let placement: Placement
+         let owner: InstalledExtension
+         let widget: ExtensionWidget
+         let bundle: URL
+@@ -75,7 +94,7 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
+         var placementID: UUID { placement.id }
+ 
+         init(
+-            request: Request, placement: ExtensionWidgetPlacement, owner: InstalledExtension,
++            request: Request, placement: Placement, owner: InstalledExtension,
+             widget: ExtensionWidget, bundle: URL, execution: ExtensionMenuBarManager.Execution
+         ) {
+             self.request = request
+@@ -111,53 +130,76 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
+ 
+     // MARK: - The read surface
+ 
+-    /// Placements in row order, each with its last frame. A card draws before any JavaScript runs.
++    /// The row's cards, each with its last frame; a card draws before any JavaScript runs.
+     var cards: [Card] {
+-        store.placements.map { placement in
++        placements.map { placement in
+             let snapshot = store.snapshot(for: placement.id)
+             return Card(
+                 id: placement.id, extensionName: placement.extensionName,
+-                widgetName: placement.widgetName, span: placement.span,
+-                content: snapshot?.content, error: snapshot?.error,
+-                isRefreshing: refreshing.contains(placement.id))
++                widgetName: placement.widgetName, content: snapshot?.content,
++                error: snapshot?.error, isRefreshing: refreshing.contains(placement.id),
++                needsSetup: snapshot?.content == nil && needsSetup(placement))
+         }
+     }
+ 
+     // MARK: - The row
+ 
++    /// The surface's row, in its order: runs follow it, and a card it dropped is torn down here.
++    func setPlacements(_ placements: [Placement]) {
++        hasPlacements = true
++        if placements != self.placements {
++            let dropped = Set(self.placements.map(\.id)).subtracting(placements.map(\.id))
++            self.placements = placements
++            if !dropped.isEmpty {
++                requests.removeAll { dropped.contains($0.placementID) }
++                if let active, dropped.contains(active.placementID) { end(active, error: nil) }
++                store.remove(ids: dropped)
++            }
++        }
++        prune()
++        scheduleRefresh()
++    }
++
+     func synchronize(_ installed: [InstalledExtension]) {
+         self.installed = installed
+-        // An update can drop a widget, an uninstall its extension; neither may leave a dead card.
+-        let dropped = Set(
+-            store.placements.filter { placement in
+-                installed.first(where: { $0.manifest.name == placement.extensionName })?
+-                    .widget(named: placement.widgetName) == nil
+-            }.map(\.id))
+-        if !dropped.isEmpty {
+-            requests.removeAll { dropped.contains($0.placementID) }
+-            if let active, dropped.contains(active.placementID) { end(active, error: nil) }
+-            for id in dropped { store.remove(id) }
+-        }
+-        store.retainSnapshots(matching: digests())
++        hasScanned = true
++        prune()
+         scheduleRefresh()
+     }
+ 
++    /// Hide All Widgets: suspends like sleep, and blocks every enqueue and schedule until eased.
++    func setPaused(_ paused: Bool) {
++        guard paused != isPaused else { return }
++        isPaused = paused
++        if paused {
++            suspend()
++        } else {
++            scheduleRefresh()
++        }
++    }
++
++    /// A preference change can unblock or reshape each of that extension's cards, so each reruns.
++    func refresh(extensionName: String) {
++        guard !isPaused else { return }
++        // Queued even behind its own active run, which booted with the old values.
++        for placement in placements
++        where placement.extensionName == extensionName
++            && !requests.contains(where: { $0.placementID == placement.id }) {
++            requests.append(Request(placementID: placement.id))
++        }
++        runNext()
++    }
++
+     func setVisible(_ visible: Bool) {
+-        guard visible else { return }
++        guard visible, !isPaused else { return }
+         let now = Date()
+-        for placement in store.placements where isDue(placement, now: now) {
++        for placement in placements where isDue(placement, now: now) {
+             enqueue(Request(placementID: placement.id))
+         }
+     }
+ 
+     func remove(extensionName: String) {
+-        let removed = Set(
+-            store.placements.filter { $0.extensionName == extensionName }.map(\.id))
+-        guard !removed.isEmpty else { return }
+-        requests.removeAll { removed.contains($0.placementID) }
+-        if let active, removed.contains(active.placementID) { end(active, error: nil) }
+-        store.removeAll(extension: extensionName)
+-        scheduleRefresh()
++        drop(Set(placements.filter { $0.extensionName == extensionName }.map(\.id)))
+     }
+ 
+     /// A click: the card's primary action when `itemID` is nil, else that item's.
+@@ -177,6 +219,24 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
+         wakeObserver = nil
+     }
+ 
++    /// Stops whatever the row dropped and forgets its frames; the row hears about it too.
++    private func drop(_ ids: Set<UUID>) {
++        guard !ids.isEmpty else { return }
++        placements.removeAll { ids.contains($0.id) }
++        requests.removeAll { ids.contains($0.placementID) }
++        if let active, ids.contains(active.placementID) { end(active, error: nil) }
++        store.remove(ids: ids)
++        scheduleRefresh()
++        onDropPlacements?(ids)
++    }
++
++    /// An update can drop a widget, an uninstall its extension; neither may leave a dead card.
++    private func prune() {
++        guard hasScanned, hasPlacements else { return }
++        drop(Set(placements.filter { widget(for: $0) == nil }.map(\.id)))
++        store.retainSnapshots(matching: digests())
++    }
++
+     /// Drops every run and the schedule but keeps the row, so waking can pick up where it left off.
+     private func suspend() {
+         refreshTask?.cancel()
+@@ -205,6 +265,7 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
+ 
+     /// A click replaces anything queued for its card and goes first; a refresh never displaces one.
+     private func enqueue(_ request: Request) {
++        guard !isPaused else { return }
+         if request.isInteractive {
+             requests.removeAll { $0.placementID == request.placementID }
+             requests.insert(request, at: 0)
+@@ -220,7 +281,7 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
+     private func runNext() {
+         guard active == nil, !requests.isEmpty else { return }
+         let request = requests.removeFirst()
+-        guard let placement = store.placements.first(where: { $0.id == request.placementID }),
++        guard let placement = placements.first(where: { $0.id == request.placementID }),
+             let owner = installed.first(where: { $0.manifest.name == placement.extensionName }),
+             let widget = owner.widget(named: placement.widgetName)
+         else {
+@@ -390,7 +451,7 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
+ 
+     /// A row the card alone can report: it is never shown, so a failure only reaches the snapshot.
+     private func fail(
+-        _ placement: ExtensionWidgetPlacement, owner: InstalledExtension, message: String,
++        _ placement: Placement, owner: InstalledExtension, message: String,
+         isInteractive: Bool
+     ) {
+         store.record(
+@@ -416,7 +477,7 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
+     private func scheduleRefresh() {
+         refreshTask?.cancel()
+         refreshTask = nil
+-        guard let next = dueDates().values.min() else { return }
++        guard !isPaused, let next = dueDates().values.min() else { return }
+         refreshTask = Task { [weak self] in
+             do {
+                 try await Task.sleep(
+@@ -435,7 +496,7 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
+         var dates: [UUID: Date] = [:]
+         let now = Date()
+         let busy = Set(requests.map(\.placementID) + [active?.placementID].compactMap { $0 })
+-        for placement in store.placements where !busy.contains(placement.id) {
++        for placement in placements where !busy.contains(placement.id) {
+             guard let widget = widget(for: placement), let interval = widget.interval else {
+                 continue
+             }
+@@ -448,7 +509,7 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
+         return dates
+     }
+ 
+-    private func isDue(_ placement: ExtensionWidgetPlacement, now: Date) -> Bool {
++    private func isDue(_ placement: Placement, now: Date) -> Bool {
+         guard let snapshot = store.snapshot(for: placement.id) else { return true }
+         guard let interval = widget(for: placement)?.interval else { return false }
+         return ExtensionRefreshPolicy.nextDue(
+@@ -457,15 +518,25 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
+             entryID: placement.id.uuidString) <= now
+     }
+ 
+-    private func widget(for placement: ExtensionWidgetPlacement) -> ExtensionWidget? {
++    private func widget(for placement: Placement) -> ExtensionWidget? {
+         installed.first { $0.manifest.name == placement.extensionName }?
+             .widget(named: placement.widgetName)
+     }
+ 
++    /// A required preference the card cannot run without; the card asks to be set up instead.
++    private func needsSetup(_ placement: Placement) -> Bool {
++        guard let owner = installed.first(where: { $0.manifest.name == placement.extensionName }),
++            let widget = owner.widget(named: placement.widgetName)
++        else { return false }
++        let schemas = owner.manifest.preferences + widget.preferences
++        return !storage.missingRequiredPreferences(
++            extension: placement.extensionName, schemas: schemas).isEmpty
++    }
++
+     /// The build a frame came from: the directory's install time, else the manifest's own.
+     private func digests() -> [UUID: String] {
+         var digests: [UUID: String] = [:]
+-        for placement in store.placements {
++        for placement in placements {
+             guard let owner = installed.first(where: { $0.manifest.name == placement.extensionName })
+             else { continue }
+             digests[placement.id] = Self.digest(of: owner)
+diff --git a/Tinycast/Features/Extensions/Service/ExtensionWidgetStore.swift b/Tinycast/Features/Extensions/Service/ExtensionWidgetStore.swift
+index ef3e553732b283c02ad5eae7d8a854236b2b4269..d192244247d3eed766cb691a794a87bc6868026e 100644
+--- a/Tinycast/Features/Extensions/Service/ExtensionWidgetStore.swift
++++ b/Tinycast/Features/Extensions/Service/ExtensionWidgetStore.swift
+@@ -1,21 +1,18 @@
+ import Foundation
+ 
+-/// The widget row and each card's last frame, kept out of extension storage and out of backups.
++/// Each card's last frame, keyed by its row placement; kept out of extension storage and backups.
+ @MainActor
+ @Observable
+ final class ExtensionWidgetStore {
+     private struct Contents: Codable {
+-        var placements: [ExtensionWidgetPlacement] = []
+         /// Keyed by the placement's id string, so the JSON stays a plain object.
+         var snapshots: [String: ExtensionWidgetSnapshot] = [:]
+ 
+         init() {}
+ 
+-        /// Each key decodes on its own, so a new field cannot take the whole row down with it.
++        /// Each key decodes on its own, so a new field cannot take every frame down with it.
+         init(from decoder: Decoder) throws {
+             let record = try decoder.container(keyedBy: CodingKeys.self)
+-            placements = try record.decodeIfPresent(
+-                [ExtensionWidgetPlacement].self, forKey: .placements) ?? []
+             snapshots = try record.decodeIfPresent(
+                 [String: ExtensionWidgetSnapshot].self, forKey: .snapshots) ?? [:]
+         }
+@@ -27,8 +24,6 @@ final class ExtensionWidgetStore {
+ 
+     private var contents: Contents
+ 
+-    var placements: [ExtensionWidgetPlacement] { contents.placements }
+-
+     init(fileURL: URL = AppPaths.applicationSupport().appending(path: "extension-widgets.json")) {
+         self.fileURL = fileURL
+         try? FileManager.default.createDirectory(
+@@ -37,64 +32,8 @@ final class ExtensionWidgetStore {
+             (try? Data(contentsOf: fileURL))
+             .flatMap { try? JSONDecoder().decode(Contents.self, from: $0) }
+             ?? Contents()
+-        if contents.placements.count > ExtensionWidgetLayout.maximumWidgets {
+-            contents.placements = Array(contents.placements.prefix(ExtensionWidgetLayout.maximumWidgets))
+-        }
+-        refill()
+     }
+ 
+-    // MARK: - Placements
+-
+-    /// Appends a card and refills the row; nil once the row holds four.
+-    @discardableResult
+-    func add(extensionName: String, widgetName: String) -> ExtensionWidgetPlacement? {
+-        guard contents.placements.count < ExtensionWidgetLayout.maximumWidgets else { return nil }
+-        let placement = ExtensionWidgetPlacement(
+-            extensionName: extensionName, widgetName: widgetName)
+-        contents.placements.append(placement)
+-        refill()
+-        scheduleFlush()
+-        return contents.placements.last
+-    }
+-
+-    func remove(_ id: UUID) {
+-        contents.placements.removeAll { $0.id == id }
+-        contents.snapshots[id.uuidString] = nil
+-        refill()
+-        scheduleFlush()
+-    }
+-
+-    func move(from index: Int, to destination: Int) {
+-        guard contents.placements.indices.contains(index),
+-            contents.placements.indices.contains(destination), index != destination
+-        else { return }
+-        let placement = contents.placements.remove(at: index)
+-        contents.placements.insert(placement, at: destination)
+-        scheduleFlush()
+-    }
+-
+-    /// Writes a row the layout allows; anything else becomes an equal split.
+-    func setSpans(_ spans: [Int]) {
+-        guard spans.count == contents.placements.count else { return }
+-        let normalised = ExtensionWidgetLayout.normalised(spans)
+-        guard normalised != contents.placements.map(\.span) else { return }
+-        for index in contents.placements.indices {
+-            contents.placements[index].span = normalised[index]
+-        }
+-        scheduleFlush()
+-    }
+-
+-    func removeAll(extension name: String) {
+-        let removed = contents.placements.filter { $0.extensionName == name }
+-        guard !removed.isEmpty else { return }
+-        contents.placements.removeAll { $0.extensionName == name }
+-        for placement in removed { contents.snapshots[placement.id.uuidString] = nil }
+-        refill()
+-        scheduleFlush()
+-    }
+-
+-    // MARK: - Snapshots
+-
+     func snapshot(for id: UUID) -> ExtensionWidgetSnapshot? {
+         contents.snapshots[id.uuidString]
+     }
+@@ -103,7 +42,6 @@ final class ExtensionWidgetStore {
+     func record(
+         content: ExtensionWidgetContent?, error: String?, digest: String, now: Date, for id: UUID
+     ) {
+-        guard contents.placements.contains(where: { $0.id == id }) else { return }
+         let previous = contents.snapshots[id.uuidString]
+         contents.snapshots[id.uuidString] = ExtensionWidgetSnapshot(
+             content: error == nil ? content : (content ?? previous?.content), error: error,
+@@ -112,15 +50,21 @@ final class ExtensionWidgetStore {
+         scheduleFlush()
+     }
+ 
+-    /// An extension update never draws the old build's frame.
++    /// An extension update never draws the old build's frame, and a card out of the row keeps none.
+     func retainSnapshots(matching digests: [UUID: String]) {
+-        let stale = contents.snapshots.filter { id, snapshot in
+-            guard let placement = contents.placements.first(where: { $0.id.uuidString == id })
+-            else { return true }
+-            return digests[placement.id] != snapshot.digest
++        let stale = contents.snapshots.filter { key, snapshot in
++            guard let id = UUID(uuidString: key) else { return true }
++            return digests[id] != snapshot.digest
+         }
+         guard !stale.isEmpty else { return }
+-        for id in stale.keys { contents.snapshots[id] = nil }
++        for key in stale.keys { contents.snapshots[key] = nil }
++        scheduleFlush()
++    }
++
++    /// A card the row dropped: its frame goes with it, so re-adding one starts clean.
++    func remove(ids: Set<UUID>) {
++        guard ids.contains(where: { contents.snapshots[$0.uuidString] != nil }) else { return }
++        for id in ids { contents.snapshots[id.uuidString] = nil }
+         scheduleFlush()
+     }
+ 
+@@ -132,13 +76,6 @@ final class ExtensionWidgetStore {
+         try? data.write(to: fileURL, options: .atomic)
+     }
+ 
+-    /// A row that no longer fills twelve columns takes an equal split, as adding a card does.
+-    private func refill() {
+-        let spans = ExtensionWidgetLayout.normalised(contents.placements.map(\.span))
+-        guard spans.count == contents.placements.count else { return }
+-        for index in contents.placements.indices { contents.placements[index].span = spans[index] }
+-    }
+-
+     private func scheduleFlush() {
+         isDirty = true
+         guard flushTask == nil else { return }
+diff --git a/Tinycast/Features/Extensions/Settings/ExtensionLibrary.swift b/Tinycast/Features/Extensions/Settings/ExtensionLibrary.swift
+index 4a42dc41ec94441c4177035198b62d8e36509a1d..e20ebc252281a540671aafb348b18741f97f570e 100644
+--- a/Tinycast/Features/Extensions/Settings/ExtensionLibrary.swift
++++ b/Tinycast/Features/Extensions/Settings/ExtensionLibrary.swift
+@@ -146,6 +146,13 @@ final class ExtensionLibrary {
+         mainApp.send(.setExtensionMenuBar(reference, enabled))
+     }
+ 
++    /// The launcher's widget row as the main app holds it; every change is asked of it.
++    var widgetRow: [WidgetSource] { mirrored.widgets }
++
++    func setInWidgetRow(_ source: WidgetSource, isInRow: Bool) {
++        mainApp.send(.setWidgetInRow(source, isInRow: isInRow))
++    }
++
+     func preference(extension name: String, key: String) -> ExtensionPreferenceValue? {
+         if let edited = editedPreferences[name + "/" + key] { return edited }
+         return storage.preference(extension: name, key: key)
+diff --git a/Tinycast/Features/Extensions/Settings/ExtensionWidgetRow.swift b/Tinycast/Features/Extensions/Settings/ExtensionWidgetRow.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..293335d501ba122042863f9a1295b5a3aba2838a
+--- /dev/null
++++ b/Tinycast/Features/Extensions/Settings/ExtensionWidgetRow.swift
+@@ -0,0 +1,61 @@
++import SwiftUI
++
++/// One manifest widget on its extension's settings page, with the launcher row's Add or Remove.
++struct ExtensionWidgetRow: View {
++    let installed: InstalledExtension
++    let widget: ExtensionWidget
++    @Environment(ExtensionLibrary.self) private var library
++
++    private var source: WidgetSource {
++        .extensionWidget(
++            extensionName: installed.manifest.name, widgetName: widget.name)
++    }
++
++    private var isInRow: Bool { library.widgetRow.contains(source) }
++    private var isFull: Bool { library.widgetRow.count >= WidgetRowLayout.maximumWidgets }
++
++    var body: some View {
++        GridRow(alignment: .center) {
++            VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
++                HStack(spacing: Theme.Spacing.sm) {
++                    Text(widget.title)
++                    Text(String(localized: "Widget"))
++                        .font(.caption2)
++                        .foregroundStyle(.secondary)
++                        .padding(.horizontal, Theme.Spacing.xs)
++                        .padding(.vertical, 1)
++                        .background(Theme.Colors.controlSurface, in: .capsule)
++                }
++                if !widget.description.isEmpty {
++                    Text(widget.description)
++                        .font(.caption)
++                        .foregroundStyle(.secondary)
++                        .fixedSize(horizontal: false, vertical: true)
++                }
++            }
++            .frame(maxWidth: .infinity, alignment: .leading)
++            .gridColumnAlignment(.leading)
++            control
++                .frame(width: Self.controlWidth, alignment: .trailing)
++                .gridColumnAlignment(.trailing)
++        }
++        .padding(.vertical, Theme.Spacing.xxs)
++    }
++
++    @ViewBuilder
++    private var control: some View {
++        Button(isInRow ? "Remove from Row" : "Add to Row", action: toggle)
++            .disabled(!isInRow && isFull)
++            .help(addHint)
++    }
++
++    private var addHint: String {
++        isInRow || !isFull ? "" : String(localized: "The row holds four widgets already.")
++    }
++
++    private func toggle() {
++        library.setInWidgetRow(source, isInRow: !isInRow)
++    }
++
++    private static var controlWidth: CGFloat { 160 }
++}
+diff --git a/Tinycast/Features/Extensions/Settings/ExtensionsSettingsView.swift b/Tinycast/Features/Extensions/Settings/ExtensionsSettingsView.swift
+index 7e6af2b35c6defc5cce51cfbc8ae0773fe1b030a..8fcc6da0858f83801e5c4b2f4bee4794f196b2a3 100644
+--- a/Tinycast/Features/Extensions/Settings/ExtensionsSettingsView.swift
++++ b/Tinycast/Features/Extensions/Settings/ExtensionsSettingsView.swift
+@@ -207,6 +207,7 @@ struct ExtensionsSettingsView: View {
+                 || entry.manifest.commands.contains {
+                     $0.title.localizedCaseInsensitiveContains(filter)
+                 }
++                || entry.manifest.widgets.contains { $0.title.localizedCaseInsensitiveContains(filter) }
+         }
+     }
+ 
+@@ -468,7 +469,7 @@ private struct ExtensionDisclosure: View {
+             verticalSpacing: Theme.Spacing.md
+         ) {
+             // No heading: these two are one idea, and first so 19 commands can't bury them.
+-            ExtensionLauncherRow(installed: installed)
++            if !installed.manifest.commands.isEmpty { ExtensionLauncherRow(installed: installed) }
+             ExtensionIconRow(installed: installed)
+ 
+             if !installed.manifest.preferences.isEmpty {
+@@ -483,14 +484,30 @@ private struct ExtensionDisclosure: View {
+                 }
+             }
+ 
+-            rule
+-            heading(
+-                installed.manifest.commands.count == 1
+-                    ? String(localized: "Command") : String(localized: "Commands"))
++            if !installed.manifest.commands.isEmpty {
++                rule
++                heading(
++                    installed.manifest.commands.count == 1
++                        ? String(localized: "Command") : String(localized: "Commands"))
++            }
+             ForEach(Array(installed.manifest.commands.enumerated()), id: \.element.id) { index, command in
+                 if index > 0 { rule }
+                 CommandRows(installed: installed, command: command)
+             }
++            if !installed.manifest.widgets.isEmpty {
++                rule
++                heading(String(localized: "Widgets"))
++                ForEach(Array(installed.manifest.widgets.enumerated()), id: \.element.id) { index, widget in
++                    if index > 0 { rule }
++                    ExtensionWidgetRow(installed: installed, widget: widget)
++                    // The scheduler refuses a widget missing one of these, so they're set here.
++                    ForEach(widget.preferences, id: \.name) { schema in
++                        ExtensionPreferenceRow(
++                            extensionName: installed.manifest.name, schema: schema,
++                            indent: Theme.Spacing.lg)
++                    }
++                }
++            }
+         }
+         // Indented under the row's icon, so the settings read as belonging to the row above them.
+         .padding(.leading, Theme.Size.rowIcon + Theme.Spacing.lg)
+@@ -517,7 +534,10 @@ private struct ExtensionDisclosure: View {
+ 
+     private var subtitle: String {
+         let count = installed.manifest.commands.count
+-        let commands = String(localized: "\(count) commands")
++        // A widgets-only extension has no launcher entries to count.
++        let commands =
++            count == 0 && !installed.manifest.widgets.isEmpty
++            ? String(localized: "Widgets") : String(localized: "\(count) commands")
+         let author = installed.manifest.author
+         return author.isEmpty ? commands : "\(commands) · \(author)"
+     }
+diff --git a/Tinycast/Features/Extensions/UI/Widgets/ExtensionWidgetCard.swift b/Tinycast/Features/Extensions/UI/Widgets/ExtensionWidgetCard.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..1734d05f2f909b29bdf5c77c3d2cfecb8fda68b8
+--- /dev/null
++++ b/Tinycast/Features/Extensions/UI/Widgets/ExtensionWidgetCard.swift
+@@ -0,0 +1,260 @@
++import SwiftUI
++
++/// One extension widget drawn at a row width: a fixed-height card, whatever the template.
++struct ExtensionWidgetCard: View {
++    /// The extension behind a card, for the states that name it rather than draw a frame.
++    struct Owner: Equatable {
++        let title: String
++        let iconPath: String?
++        let assetsPath: String?
++    }
++
++    let card: ExtensionWidgetManager.Card
++    var owner: Owner?
++    let span: Int
++    /// Row geometry comes in from the strip: the extension card draws it, never decides it.
++    let height: CGFloat
++    let chrome: WidgetCardChrome
++    var onCard: () -> Void = {}
++    var onItem: (String) -> Void = { _ in }
++    var onMedia: (ExtensionWidgetManager.Activation) -> Void = { _ in }
++
++    @Environment(\.metrics) private var metrics
++    @State private var page = 0
++
++    var body: some View {
++        HStack(spacing: metrics.scaled(ExtensionWidgetStyle.gap)) {
++            content
++                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
++            if pages > 1 {
++                WidgetPager(pages: pages, page: $page)
++            }
++        }
++        .padding(metrics.scaled(ExtensionWidgetStyle.padding))
++        .frame(maxWidth: .infinity)
++        .frame(height: height)
++        .background { surface }
++        .contentShape(shape)
++        .onTapGesture { if let content = card.content, content.hasCardAction != false { onCard() } }
++        .environment(\.extensionWidgetActionableItems, card.content?.actionableItemIDs.map(Set.init))
++        .onChange(of: pages) {
++            page = min(page, max(pages - 1, 0))
++        }
++        .accessibilityElement(children: .contain)
++        .accessibilityLabel(owner?.title ?? card.widgetName)
++    }
++
++    private var shape: some Shape {
++        RoundedRectangle(
++            cornerRadius: metrics.scaled(ExtensionWidgetStyle.radius), style: .continuous)
++    }
++
++    @ViewBuilder
++    private var surface: some View {
++        switch chrome {
++        case .glass:
++            shape.fill(.clear).glassEffect(.regular, in: shape)
++        case .panel:
++            shape.fill(ExtensionWidgetStyle.fill)
++        }
++    }
++
++    private var pages: Int {
++        guard let widget = card.content else { return 1 }
++        return ExtensionWidgetPaging.pages(of: widget, span: span)
++    }
++
++    private var assetsPath: String? { owner?.assetsPath }
++
++    // MARK: - States
++
++    @ViewBuilder
++    private var content: some View {
++        if let widget = card.content {
++            if let empty = widget.emptyState {
++                message(empty.title, detail: empty.subtitle)
++            } else {
++                template(widget)
++            }
++        } else if card.needsSetup {
++            message(owner?.title ?? card.extensionName, detail: String(localized: "Set Up Extension"))
++        } else if let error = card.error {
++            message(owner?.title ?? card.extensionName, detail: error)
++        } else {
++            placeholder
++        }
++    }
++
++    @ViewBuilder
++    private func template(_ widget: ExtensionWidgetContent) -> some View {
++        switch widget.template {
++        case .list:
++            if let list = widget.list {
++                ExtensionWidgetListCard(
++                    list: list, span: span, page: page, assetsPath: assetsPath, onItem: onItem)
++            }
++        case .stats:
++            ExtensionWidgetStatsCard(
++                stats: widget.stats ?? [], span: span, page: page, onItem: onItem)
++        case .gauges:
++            if let gauges = widget.gauges {
++                ExtensionWidgetGaugesCard(gauges: gauges, span: span, page: page, onItem: onItem)
++            }
++        case .charts:
++            ExtensionWidgetChartsCard(
++                charts: widget.charts ?? [], span: span, page: page, onItem: onItem)
++        case .media:
++            if let media = widget.media {
++                ExtensionWidgetMediaCard(media: media, assetsPath: assetsPath, onMedia: onMedia)
++            }
++        case .timer:
++            if let timer = widget.timer {
++                ExtensionWidgetTimerCard(timer: timer)
++            }
++        case .status:
++            if let status = widget.status {
++                ExtensionWidgetStatusCard(status: status)
++            }
++        }
++    }
++
++    /// An extension's own icon over its name, then one line: what went wrong, or what to set up.
++    private func message(_ title: String, detail: String?) -> some View {
++        VStack(alignment: .leading, spacing: metrics.scaled(ExtensionWidgetStyle.messageSpacing)) {
++            HStack(spacing: metrics.scaled(ExtensionWidgetStyle.gap)) {
++                ExtensionIconView(
++                    resolved: owner?.iconPath.map { ExtensionImage.Resolved(source: .file($0)) },
++                    size: metrics.scaled(ExtensionWidgetStyle.messageIcon))
++                Text(title)
++                    .font(.system(size: metrics.scaled(ExtensionWidgetStyle.title), weight: .semibold))
++                    .lineLimit(1)
++            }
++            if let detail {
++                Text(detail)
++                    .font(.system(size: metrics.scaled(ExtensionWidgetStyle.caption)))
++                    .foregroundStyle(Theme.Colors.textSecondary)
++                    .lineLimit(1)
++            }
++        }
++        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
++    }
++
++    private var placeholder: some View {
++        VStack(alignment: .leading, spacing: metrics.scaled(ExtensionWidgetStyle.gap)) {
++            RoundedRectangle(cornerRadius: metrics.scaled(3), style: .continuous)
++                .fill(Theme.Colors.textPrimary.opacity(0.10))
++                .frame(width: metrics.scaled(56), height: metrics.scaled(14))
++            RoundedRectangle(cornerRadius: metrics.scaled(3), style: .continuous)
++                .fill(Theme.Colors.textPrimary.opacity(0.06))
++                .frame(width: metrics.scaled(92), height: metrics.scaled(8))
++        }
++        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
++        .accessibilityHidden(true)
++    }
++}
++
++/// How many items one card page holds at a given width: Raycast scales a page with the span.
++enum ExtensionWidgetPaging {
++    static func columns(span: Int) -> Int {
++        switch span {
++        case 12...: 4
++        case 9..<12: 3
++        case 6..<9: 2
++        default: 1
++        }
++    }
++
++    static func listSize(_ layout: ExtensionWidgetContent.List.Layout, span: Int) -> Int {
++        layout == .tiles ? columns(span: span) : min(3, columns(span: span))
++    }
++
++    /// Stats and gauges share the row of cells, so they share the count.
++    static func rowSize(span: Int) -> Int { columns(span: span) }
++
++    static func chartSize(span: Int) -> Int { span >= 9 ? 2 : 1 }
++
++    /// An item count as pages: at most four, and one page when everything fits.
++    static func pages(count: Int, perPage: Int) -> Int {
++        guard perPage > 0, count > perPage else { return 1 }
++        return min(4, (count + perPage - 1) / perPage)
++    }
++
++    static func pages(of widget: ExtensionWidgetContent, span: Int) -> Int {
++        pages(count: itemCount(of: widget), perPage: size(of: widget, span: span))
++    }
++
++    static func size(of widget: ExtensionWidgetContent, span: Int) -> Int {
++        switch widget.template {
++        case .list:
++            listSize(widget.list?.layout ?? .tiles, span: span)
++        case .stats, .gauges: rowSize(span: span)
++        case .charts: chartSize(span: span)
++        case .media, .timer, .status: 1
++        }
++    }
++
++    static func slice<Item>(_ items: [Item], perPage: Int, page: Int) -> ArraySlice<Item> {
++        guard perPage > 0 else { return items[...] }
++        let start = min(page * perPage, items.count)
++        return items[start..<min(start + perPage, items.count)]
++    }
++
++    private static func itemCount(of widget: ExtensionWidgetContent) -> Int {
++        switch widget.template {
++        case .list: widget.list?.items.count ?? 0
++        case .stats: widget.stats?.count ?? 0
++        case .gauges: widget.gauges?.items.count ?? 0
++        case .charts: widget.charts?.count ?? 0
++        case .media, .timer, .status: 1
++        }
++    }
++}
++
++/// Small vertical dots on the trailing edge: one per page, the current one inked.
++private struct WidgetPager: View {
++    let pages: Int
++    @Binding var page: Int
++
++    var body: some View {
++        VStack(spacing: Theme.Spacing.xxs) {
++            ForEach(0..<pages, id: \.self) { index in
++                Circle()
++                    .fill(index == page ? Theme.Colors.textSecondary : Theme.Colors.textTertiary)
++                    .frame(width: 3, height: 3)
++                    .frame(width: 9, height: 9)
++                    .contentShape(.circle)
++                    .onTapGesture { page = index }
++            }
++        }
++        .accessibilityHidden(true)
++    }
++}
++
++/// Card colours and type the extension surface owns; `Theme` stays the token source.
++enum ExtensionWidgetStyle {
++    static let padding: CGFloat = 14
++    /// Concentric with the panel's 26, as `Radius.roomCard` is.
++    static let radius: CGFloat = 16
++    static let gap: CGFloat = 8
++    static let messageSpacing: CGFloat = 4
++    static let messageIcon: CGFloat = 18
++    static let artwork: CGFloat = 48
++    static let title: CGFloat = 13
++    static let caption: CGFloat = 11
++    static let hero: CGFloat = 24
++    static let status: CGFloat = 17
++    static let bar: CGFloat = 3
++    static let mediaButton: CGFloat = 26
++    static let mediaControl: CGFloat = 18
++
++    static var fill: Color { Theme.Colors.ramp(dark: 0.06, light: 0.045) }
++    static var track: Color { Theme.Colors.ramp(dark: 0.10, light: 0.09) }
++    static var tile: Color { Theme.Colors.ramp(dark: 0.045, light: 0.035) }
++    /// The media button is white on the dark card, so its light branch inverts to stay visible.
++    static var buttonFill: Color {
++        Theme.Colors.adaptive(dark: .srgbInk(1, alpha: 1), light: .srgbInk(0.12, alpha: 1))
++    }
++    static var buttonInk: Color {
++        Theme.Colors.adaptive(dark: .srgbInk(0, alpha: 0.9), light: .srgbInk(1, alpha: 1))
++    }
++}
+diff --git a/Tinycast/Features/Extensions/UI/Widgets/ExtensionWidgetTemplateViews.swift b/Tinycast/Features/Extensions/UI/Widgets/ExtensionWidgetTemplateViews.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..4c0eb3c6936854e2a71e9a6ec6b650ad4baa2385
+--- /dev/null
++++ b/Tinycast/Features/Extensions/UI/Widgets/ExtensionWidgetTemplateViews.swift
+@@ -0,0 +1,742 @@
++import SwiftUI
++
++/// A `Widget.List`: tiles or rows, paged by the card, the first item leading.
++struct ExtensionWidgetListCard: View {
++    let list: ExtensionWidgetContent.List
++    let span: Int
++    let page: Int
++    let assetsPath: String?
++    let onItem: (String) -> Void
++
++    @Environment(\.metrics) private var metrics
++    @Environment(\.isDarkAppearance) private var isDark
++
++    var body: some View {
++        let perPage = ExtensionWidgetPaging.listSize(list.layout, span: span)
++        let items = ExtensionWidgetPaging.slice(list.items, perPage: perPage, page: page)
++        if list.layout == .tiles {
++            tileRow(items)
++        } else {
++            rowStack(items)
++        }
++    }
++
++    private func tileRow(_ items: ArraySlice<ExtensionWidgetContent.ListItem>) -> some View {
++        HStack(alignment: .top, spacing: metrics.scaled(6)) {
++            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
++                VStack(alignment: .leading, spacing: metrics.scaled(6)) {
++                    ExtensionIconView(resolved: icon(item.iconJSON), size: metrics.scaled(18))
++                    Text(item.title)
++                        .font(.system(size: metrics.scaled(ExtensionWidgetStyle.caption)))
++                        .foregroundStyle(Theme.Colors.textSecondary)
++                        .lineLimit(1)
++                }
++                .padding(.horizontal, metrics.scaled(6))
++                .padding(.vertical, metrics.scaled(7))
++                .frame(maxWidth: .infinity, alignment: .leading)
++                .background(
++                    RoundedRectangle(cornerRadius: metrics.scaled(8), style: .continuous)
++                        .fill(ExtensionWidgetStyle.tile))
++                // An item without an action of its own leaves its tap to the card.
++                .modifier(ItemTap(id: item.id, action: onItem))
++            }
++        }
++        .frame(maxHeight: .infinity, alignment: .top)
++    }
++
++    private func rowStack(_ items: ArraySlice<ExtensionWidgetContent.ListItem>) -> some View {
++        VStack(alignment: .leading, spacing: metrics.scaled(5)) {
++            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
++                HStack(spacing: metrics.scaled(6)) {
++                    ExtensionIconView(resolved: icon(item.iconJSON), size: metrics.scaled(16))
++                    Text(item.title)
++                        .font(.system(size: metrics.scaled(ExtensionWidgetStyle.title)))
++                        .lineLimit(1)
++                    Spacer(minLength: metrics.scaled(4))
++                    if let accessory = trailing(item) {
++                        Text(accessory)
++                            .font(.system(size: metrics.scaled(ExtensionWidgetStyle.caption)))
++                            .foregroundStyle(
++                                ExtensionImage.color(item.accessories.first?.text?.color, isDark: isDark)
++                                    ?? Theme.Colors.textSecondary)
++                            .lineLimit(1)
++                    }
++                }
++                // An item without an action of its own leaves its tap to the card.
++                .modifier(ItemTap(id: item.id, action: onItem))
++            }
++        }
++        .frame(maxHeight: .infinity, alignment: .top)
++    }
++
++    private func trailing(_ item: ExtensionWidgetContent.ListItem) -> String? {
++        item.accessories.first?.text?.value
++    }
++
++    private func icon(_ json: String?) -> ExtensionImage.Resolved? {
++        ExtensionImage.resolve(json: json, assetsPath: assetsPath, isDark: isDark)
++    }
++}
++
++/// A tap on an item that can act; any other item keeps the card's own tap underneath.
++private struct ItemTap: ViewModifier {
++    let id: String?
++    let action: (String) -> Void
++    @Environment(\.extensionWidgetActionableItems) private var actionable
++
++    func body(content: Content) -> some View {
++        if let id, actionable?.contains(id) ?? true {
++            content
++                .contentShape(.rect)
++                .onTapGesture { action(id) }
++        } else {
++            content
++        }
++    }
++}
++
++/// A `Widget.Stats`: one large value over a muted label, a dot tying a colour to its item.
++struct ExtensionWidgetStatsCard: View {
++    let stats: [ExtensionWidgetContent.Stat]
++    let span: Int
++    let page: Int
++    let onItem: (String) -> Void
++
++    @Environment(\.metrics) private var metrics
++    @Environment(\.isDarkAppearance) private var isDark
++
++    var body: some View {
++        let perPage = ExtensionWidgetPaging.rowSize(span: span)
++        let items = ExtensionWidgetPaging.slice(stats, perPage: perPage, page: page)
++        HStack(alignment: .top, spacing: metrics.scaled(8)) {
++            ForEach(Array(items.enumerated()), id: \.offset) { _, stat in
++                VStack(alignment: .leading, spacing: metrics.scaled(4)) {
++                    Text(stat.value)
++                        .font(.system(size: heroSize(items.count), weight: .semibold))
++                        .lineLimit(1)
++                        .minimumScaleFactor(0.7)
++                    HStack(spacing: metrics.scaled(4)) {
++                        if let color = ExtensionImage.color(stat.color, isDark: isDark) {
++                            Circle().fill(color).frame(width: 4, height: 4)
++                        }
++                        Text(stat.title)
++                            .font(.system(size: metrics.scaled(ExtensionWidgetStyle.caption)))
++                            .foregroundStyle(
++                                stat.isStale ? Theme.Colors.textTertiary : Theme.Colors.textSecondary)
++                            .lineLimit(1)
++                    }
++                }
++                .frame(maxWidth: .infinity, alignment: .leading)
++                .modifier(ItemTap(id: stat.id, action: onItem))
++            }
++        }
++        .frame(maxHeight: .infinity, alignment: .top)
++    }
++
++    private func heroSize(_ count: Int) -> CGFloat {
++        metrics.scaled(count > 2 ? ExtensionWidgetStyle.status : ExtensionWidgetStyle.hero)
++    }
++}
++
++/// A `Widget.Gauges`: thick round-capped arcs over a grey track, a ring or a half dial.
++struct ExtensionWidgetGaugesCard: View {
++    let gauges: ExtensionWidgetContent.Gauges
++    let span: Int
++    let page: Int
++    let onItem: (String) -> Void
++
++    @Environment(\.metrics) private var metrics
++    @Environment(\.isDarkAppearance) private var isDark
++
++    var body: some View {
++        let perPage = ExtensionWidgetPaging.rowSize(span: span)
++        let items = ExtensionWidgetPaging.slice(gauges.items, perPage: perPage, page: page)
++        HStack(alignment: .top, spacing: metrics.scaled(8)) {
++            ForEach(Array(items.enumerated()), id: \.offset) { _, gauge in
++                VStack(spacing: metrics.scaled(6)) {
++                    WidgetGaugeArc(
++                        fraction: gauge.fraction, value: gauge.value, variant: gauges.variant,
++                        ink: ExtensionImage.color(gauge.color, isDark: isDark) ?? Theme.Colors.textPrimary)
++                    Text(gauge.title)
++                        .font(.system(size: metrics.scaled(ExtensionWidgetStyle.caption)))
++                        .foregroundStyle(
++                            gauge.isStale ? Theme.Colors.textTertiary : Theme.Colors.textSecondary)
++                        .lineLimit(1)
++                }
++                .frame(maxWidth: .infinity, alignment: .top)
++                .modifier(ItemTap(id: gauge.id, action: onItem))
++            }
++        }
++        .frame(maxHeight: .infinity, alignment: .top)
++    }
++}
++
++private struct WidgetGaugeArc: View {
++    let fraction: Double?
++    /// The extension's own value: it wins over the percentage when it gives one.
++    let value: String?
++    let variant: ExtensionWidgetContent.Gauges.Variant
++    let ink: Color
++
++    @Environment(\.metrics) private var metrics
++
++    var body: some View {
++        let side = metrics.scaled(40)
++        let width = metrics.scaled(5)
++        let style = StrokeStyle(lineWidth: width, lineCap: .round)
++        let covered = variant == .dial ? 0.5 : 1
++        let share = Self.clamped(fraction)
++        ZStack {
++            arc(to: covered, side: side).stroke(ExtensionWidgetStyle.track, style: style)
++            if let share, share > 0 {
++                arc(to: covered * share, side: side).stroke(ink, style: style)
++            }
++            if let text = Self.centre(value, share) {
++                Text(verbatim: text)
++                    .font(.system(size: metrics.scaled(10), weight: .semibold))
++                    .foregroundStyle(Theme.Colors.textPrimary)
++                    .offset(y: variant == .dial ? metrics.scaled(6) : 0)
++            }
++        }
++        .frame(width: side, height: side)
++    }
++
++    /// A ring starts at twelve o'clock; a dial is the top half, left to right.
++    private func arc(to end: Double, side: CGFloat) -> Path {
++        Path { path in
++            let start = variant == .dial ? 180.0 : -90
++            path.addArc(
++                center: CGPoint(x: side / 2, y: side / 2), radius: (side - metrics.scaled(5)) / 2,
++                startAngle: .degrees(start), endAngle: .degrees(start + 360 * end),
++                clockwise: false)
++        }
++    }
++
++    private static func clamped(_ fraction: Double?) -> Double? {
++        guard let fraction, fraction.isFinite else { return nil }
++        return max(0, min(1, fraction))
++    }
++
++    /// The extension's value, else the percentage, else nothing at all.
++    private static func centre(_ value: String?, _ fraction: Double?) -> String? {
++        value ?? fraction.map(percent)
++    }
++
++    /// A percentage the way Raycast writes one: whole numbers, no padded digits.
++    private static func percent(_ fraction: Double) -> String {
++        "\(Int((fraction * 100).rounded()))%"
++    }
++}
++
++/// A `Widget.Charts`: a thin line over a gradient that fades out, no axes and no grid.
++struct ExtensionWidgetChartsCard: View {
++    let charts: [ExtensionWidgetContent.Chart]
++    let span: Int
++    let page: Int
++    let onItem: (String) -> Void
++
++    @Environment(\.metrics) private var metrics
++    @Environment(\.isDarkAppearance) private var isDark
++
++    var body: some View {
++        let perPage = ExtensionWidgetPaging.chartSize(span: span)
++        let items = ExtensionWidgetPaging.slice(charts, perPage: perPage, page: page)
++        HStack(alignment: .top, spacing: metrics.scaled(12)) {
++            ForEach(Array(items.enumerated()), id: \.offset) { _, chart in
++                VStack(alignment: .leading, spacing: metrics.scaled(4)) {
++                    title(of: chart)
++                    WidgetChartLine(
++                        points: chart.points, start: chart.start, end: chart.end,
++                        minimum: chart.minimum, maximum: chart.maximum,
++                        referenceLine: chart.referenceLine,
++                        ink: ExtensionImage.color(chart.color, isDark: isDark)
++                            ?? Theme.Colors.textPrimary.opacity(0.85))
++                }
++                .frame(maxWidth: .infinity, alignment: .leading)
++                .modifier(ItemTap(id: chart.id, action: onItem))
++            }
++        }
++        .frame(maxHeight: .infinity, alignment: .top)
++    }
++
++    private func title(of chart: ExtensionWidgetContent.Chart) -> some View {
++        HStack(spacing: metrics.scaled(6)) {
++            Text(chart.title)
++                .font(.system(size: metrics.scaled(ExtensionWidgetStyle.title), weight: .medium))
++                .lineLimit(1)
++            Spacer(minLength: metrics.scaled(4))
++            if let accessory = chart.accessories.first?.text {
++                Text(accessory.value)
++                    .font(.system(size: metrics.scaled(ExtensionWidgetStyle.caption)))
++                    .foregroundStyle(
++                        ExtensionImage.color(accessory.color, isDark: isDark)
++                            ?? Theme.Colors.textSecondary)
++                    .lineLimit(1)
++            }
++        }
++    }
++}
++
++private struct WidgetChartLine: View {
++    let points: [ExtensionWidgetContent.ChartPoint]
++    let start: Date?
++    let end: Date?
++    let minimum: Double?
++    let maximum: Double?
++    let referenceLine: Double?
++    let ink: Color
++
++    var body: some View {
++        GeometryReader { proxy in
++            let scale = Scale(line: self)
++            let runs = Self.segments(samples(in: proxy.size, scale: scale))
++            ZStack {
++                if let reference = scale.referenceY(in: proxy.size.height) {
++                    Path { path in
++                        path.move(to: CGPoint(x: 0, y: reference))
++                        path.addLine(to: CGPoint(x: proxy.size.width, y: reference))
++                    }
++                    .stroke(ink.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
++                }
++                area(runs, height: proxy.size.height).fill(
++                    LinearGradient(
++                        colors: [ink.opacity(0.26), ink.opacity(0)],
++                        startPoint: .top, endPoint: .bottom))
++                line(runs).stroke(ink, style: StrokeStyle(lineWidth: 1.6, lineJoin: .round))
++                ForEach(Array(runs.filter { $0.count == 1 }.enumerated()), id: \.offset) { _, run in
++                    Circle().fill(ink).frame(width: 3.2, height: 3.2).position(run[0])
++                }
++            }
++        }
++    }
++
++    /// Raycast's edge rules: `start`/`end` and `min`/`max` apply only as valid pairs.
++    private struct Scale {
++        let timed: Bool
++        let earliest: Date?
++        let latest: Date?
++        let lowest: Double
++        let highest: Double
++        let reference: Double?
++
++        init(line: WidgetChartLine) {
++            let points = line.points
++            let timed = !points.isEmpty && points.allSatisfy { $0.time != nil }
++            self.timed = timed
++            let times = points.compactMap(\.time)
++            var earliest = line.start ?? times.min()
++            var latest = line.end ?? times.max()
++            if let first = earliest, let last = latest, first >= last {
++                earliest = times.min()
++                latest = times.max()
++            }
++            self.earliest = earliest
++            self.latest = latest
++
++            let shown = points.filter { point in
++                guard timed, let time = point.time, let first = earliest, let last = latest
++                else { return true }
++                return time >= first && time <= last
++            }
++            let finite = shown.compactMap(\.value).filter(\.isFinite)
++            var minimum = line.minimum.flatMap { $0.isFinite ? $0 : nil }
++            var maximum = line.maximum.flatMap { $0.isFinite ? $0 : nil }
++            if (minimum ?? finite.min() ?? 0) >= (maximum ?? finite.max() ?? 1) {
++                minimum = nil
++                maximum = nil
++            }
++            var lowest = minimum ?? finite.min() ?? 0
++            var highest = maximum ?? finite.max() ?? 1
++            let reference = line.referenceLine.flatMap { $0.isFinite ? $0 : nil }
++            if let reference {
++                if minimum == nil { lowest = min(lowest, reference) }
++                if maximum == nil { highest = max(highest, reference) }
++            }
++            self.lowest = lowest
++            self.highest = highest
++            self.reference = reference.flatMap { $0 >= lowest && $0 <= highest ? $0 : nil }
++        }
++
++        func y(_ value: Double, in height: CGFloat) -> CGFloat {
++            let range = highest - lowest
++            let ratio = range > 0 ? (value - lowest) / range : 0.5
++            return height - height * CGFloat(max(0, min(1, ratio)))
++        }
++
++        func referenceY(in height: CGFloat) -> CGFloat? {
++            reference.map { y($0, in: height) }
++        }
++    }
++
++    /// Timed points sit at their time between the edges; plain numbers are equally spaced.
++    private func samples(in size: CGSize, scale: Scale) -> [CGPoint?] {
++        let span = points.count > 1 ? CGFloat(points.count - 1) : 1
++        return points.enumerated().compactMap { index, point -> CGPoint?? in
++            var x = size.width * CGFloat(index) / span
++            if scale.timed, let time = point.time, let first = scale.earliest,
++                let last = scale.latest
++            {
++                guard time >= first, time <= last else { return .none }
++                let width = last.timeIntervalSince(first)
++                x = width > 0 ? size.width * CGFloat(time.timeIntervalSince(first) / width) : 0
++            }
++            guard let value = point.value, value.isFinite else { return .some(nil) }
++            return .some(CGPoint(x: x, y: scale.y(value, in: size.height)))
++        }
++    }
++
++    private func line(_ runs: [[CGPoint]]) -> Path {
++        Path { path in
++            for run in runs where run.count > 1 {
++                path.move(to: run[0])
++                for point in run.dropFirst() { path.addLine(to: point) }
++            }
++        }
++    }
++
++    /// One area per run of drawn points, so a gap leaves the gradient broken with the line.
++    private func area(_ runs: [[CGPoint]], height: CGFloat) -> Path {
++        Path { path in
++            for run in runs where run.count > 1 {
++                guard let first = run.first, let last = run.last else { continue }
++                path.move(to: first)
++                for point in run.dropFirst() { path.addLine(to: point) }
++                path.addLine(to: CGPoint(x: last.x, y: height))
++                path.addLine(to: CGPoint(x: first.x, y: height))
++                path.closeSubpath()
++            }
++        }
++    }
++
++    private static func segments(_ samples: [CGPoint?]) -> [[CGPoint]] {
++        var runs: [[CGPoint]] = []
++        var run: [CGPoint] = []
++        for sample in samples {
++            guard let point = sample else {
++                if !run.isEmpty { runs.append(run) }
++                run = []
++                continue
++            }
++            run.append(point)
++        }
++        if !run.isEmpty { runs.append(run) }
++        return runs
++    }
++}
++
++/// A `Widget.Media`: artwork, track, transport controls and a progress advanced natively.
++struct ExtensionWidgetMediaCard: View {
++    let media: ExtensionWidgetContent.Media
++    let assetsPath: String?
++    let onMedia: (ExtensionWidgetManager.Activation) -> Void
++
++    @Environment(\.metrics) private var metrics
++    @Environment(\.isDarkAppearance) private var isDark
++
++    var body: some View {
++        // Ticks only while the position moves; a paused card draws once and leaves it alone.
++        if media.isPlaying {
++            TimelineView(.periodic(from: .now, by: 1)) { timeline in
++                content(at: timeline.date)
++            }
++        } else {
++            content(at: .now)
++        }
++    }
++
++    private func content(at now: Date) -> some View {
++        HStack(spacing: metrics.scaled(10)) {
++            artwork
++            VStack(alignment: .leading, spacing: metrics.scaled(4)) {
++                Text(media.title ?? String(localized: "Now Playing"))
++                    .font(.system(size: metrics.scaled(ExtensionWidgetStyle.title), weight: .semibold))
++                    .lineLimit(1)
++                if let artist = media.artist {
++                    Text(artist)
++                        .font(.system(size: metrics.scaled(ExtensionWidgetStyle.caption)))
++                        .foregroundStyle(Theme.Colors.textSecondary)
++                        .lineLimit(1)
++                }
++                progress(at: now)
++                controls
++            }
++        }
++    }
++
++    private var artwork: some View {
++        ExtensionIconView(
++            resolved: icon(media.artworkJSON), size: metrics.scaled(ExtensionWidgetStyle.artwork))
++    }
++
++    @ViewBuilder
++    private func progress(at now: Date) -> some View {
++        if let duration = media.duration, duration > 0 {
++            let position = position(at: now)
++            VStack(alignment: .leading, spacing: metrics.scaled(3)) {
++                Capsule()
++                    .fill(ExtensionWidgetStyle.track)
++                    .frame(height: metrics.scaled(ExtensionWidgetStyle.bar))
++                    .overlay(alignment: .leading) {
++                        GeometryReader { proxy in
++                            Capsule()
++                                .fill(Theme.Colors.textSecondary)
++                                .frame(
++                                    width: proxy.size.width
++                                        * min(1, max(0, position / duration)))
++                        }
++                    }
++                HStack {
++                    Text(verbatim: Self.clock(position))
++                    Spacer(minLength: metrics.scaled(4))
++                    Text(verbatim: Self.clock(duration))
++                }
++                .font(.system(size: metrics.scaled(9)))
++                .foregroundStyle(Theme.Colors.textTertiary)
++            }
++        }
++    }
++
++    private var controls: some View {
++        HStack(spacing: metrics.scaled(8)) {
++            if media.hasPrevious {
++                control("backward.fill", activation: .previous,
++                        label: String(localized: "Previous"))
++            }
++            if media.hasTogglePlayback {
++                Button {
++                    onMedia(.togglePlayback)
++                } label: {
++                    Image(systemName: media.isPlaying ? "pause.fill" : "play.fill")
++                        .font(.system(size: metrics.scaled(10), weight: .bold))
++                        .foregroundStyle(ExtensionWidgetStyle.buttonInk)
++                        .frame(
++                            width: metrics.scaled(ExtensionWidgetStyle.mediaButton),
++                            height: metrics.scaled(ExtensionWidgetStyle.mediaButton))
++                        .background(ExtensionWidgetStyle.buttonFill, in: Circle())
++                }
++                .buttonStyle(.plain)
++                .accessibilityLabel(media.isPlaying ? Text("Pause") : Text("Play"))
++            }
++            if media.hasNext {
++                control("forward.fill", activation: .next, label: String(localized: "Next"))
++            }
++        }
++    }
++
++    private func control(
++        _ symbol: String, activation: ExtensionWidgetManager.Activation, label: String
++    ) -> some View {
++        Button {
++            onMedia(activation)
++        } label: {
++            Image(systemName: symbol)
++                .font(.system(size: metrics.scaled(9), weight: .semibold))
++                .foregroundStyle(Theme.Colors.textSecondary)
++                .frame(
++                    width: metrics.scaled(ExtensionWidgetStyle.mediaControl),
++                    height: metrics.scaled(ExtensionWidgetStyle.mediaControl))
++        }
++        .buttonStyle(.plain)
++        .accessibilityLabel(label)
++    }
++
++    /// The frame's observation, plus however long it has been playing since, never past the end.
++    private func position(at now: Date) -> Double {
++        let elapsed: Double =
++            if media.isPlaying, let observedAt = media.observedAt {
++                media.position + max(0, now.timeIntervalSince(observedAt))
++            } else {
++                media.position
++            }
++        let position = elapsed.isFinite ? max(0, elapsed) : 0
++        guard let duration = media.duration, duration > 0 else { return position }
++        return min(position, duration)
++    }
++
++    private func icon(_ json: String?) -> ExtensionImage.Resolved? {
++        ExtensionImage.resolve(json: json, assetsPath: assetsPath, isDark: isDark)
++    }
++
++    private static func clock(_ seconds: Double) -> String {
++        let total = Self.seconds(seconds)
++        let hours = total / 3600
++        let minutes = (total % 3600) / 60
++        let rest = total % 60
++        return hours > 0
++            ? String(format: "%d:%02d:%02d", hours, minutes, rest)
++            : String(format: "%d:%02d", minutes, rest)
++    }
++
++    /// Whole seconds in a range `Int` can hold: a NaN or an infinity would trap the conversion.
++    private static func seconds(_ seconds: Double) -> Int {
++        let finite = seconds.isFinite ? seconds : 0
++        return Int(max(0, min(finite, 359_999)).rounded())
++    }
++}
++
++/// A `Widget.Timer`: a countdown or a stopwatch, ticking natively between samples.
++struct ExtensionWidgetTimerCard: View {
++    let timer: ExtensionWidgetContent.Timer
++
++    @Environment(\.metrics) private var metrics
++    @Environment(\.isDarkAppearance) private var isDark
++
++    var body: some View {
++        // Ticks only while the clock moves: a paused or finished timer draws once and holds.
++        if ticks {
++            TimelineView(ClockSchedule(end: timer.endsAt)) { timeline in
++                content(at: timeline.date)
++            }
++        } else {
++            content(at: .now)
++        }
++    }
++
++    private func content(at now: Date) -> some View {
++        VStack(alignment: .leading, spacing: metrics.scaled(5)) {
++            Text(verbatim: Self.clock(displayed(at: now)))
++                .font(
++                    .system(
++                        size: metrics.scaled(ExtensionWidgetStyle.hero), weight: .semibold)
++                )
++                .monospacedDigit()
++                .foregroundStyle(
++                    ExtensionImage.color(timer.color, isDark: isDark) ?? Theme.Colors.textPrimary)
++                .lineLimit(1)
++            Text(timer.subtitle ?? timer.title)
++                .font(.system(size: metrics.scaled(ExtensionWidgetStyle.title)))
++                .foregroundStyle(Theme.Colors.textSecondary)
++                .lineLimit(1)
++            if let fraction = fraction(at: now) {
++                Capsule()
++                    .fill(ExtensionWidgetStyle.track)
++                    .frame(height: metrics.scaled(ExtensionWidgetStyle.bar))
++                    .overlay(alignment: .leading) {
++                        GeometryReader { proxy in
++                            Capsule()
++                                .fill(Theme.Colors.textSecondary)
++                                .frame(width: proxy.size.width * fraction)
++                        }
++                    }
++            }
++        }
++        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
++    }
++
++    /// Running means unpaused with somewhere to go: a countdown stops once it has reached zero.
++    private var ticks: Bool {
++        guard timer.pausedAt == nil else { return false }
++        if timer.endsAt != nil { return displayed(at: .now) > 0 }
++        return timer.startedAt != nil
++    }
++
++    private func end(at now: Date) -> Date { timer.pausedAt ?? now }
++
++    /// Seconds on the clock: what is left of a countdown, or how long a stopwatch has run.
++    private func displayed(at now: Date) -> Double {
++        let instant = end(at: now)
++        if let endsAt = timer.endsAt {
++            // A countdown counts down to its end and stays at zero after it.
++            return max(0, endsAt.timeIntervalSince(instant))
++        }
++        guard let startedAt = timer.startedAt else { return 0 }
++        return max(0, instant.timeIntervalSince(startedAt))
++    }
++
++    /// A countdown's share of its length, or a stopwatch's share of the same length.
++    private func fraction(at now: Date) -> Double? {
++        guard let duration = timer.duration, duration > 0 else { return nil }
++        let share = displayed(at: now) / (duration / 1000)
++        return max(0, min(1, timer.endsAt == nil ? share : 1 - share))
++    }
++
++    private static func clock(_ seconds: Double) -> String {
++        let total = Self.seconds(seconds)
++        let hours = total / 3600
++        let minutes = (total % 3600) / 60
++        let rest = total % 60
++        return hours > 0
++            ? String(format: "%d:%02d:%02d", hours, minutes, rest)
++            : String(format: "%02d:%02d", minutes, rest)
++    }
++
++    /// Whole seconds in a range `Int` can hold: a NaN or an infinity would trap the conversion.
++    private static func seconds(_ seconds: Double) -> Int {
++        let finite = seconds.isFinite ? seconds : 0
++        return Int(max(0, min(finite, 359_999)).rounded())
++    }
++}
++
++/// A `Widget.Status`: a hero line and its muted second level, nothing else.
++struct ExtensionWidgetStatusCard: View {
++    let status: ExtensionWidgetContent.Status
++
++    @Environment(\.metrics) private var metrics
++
++    var body: some View {
++        VStack(alignment: .leading, spacing: metrics.scaled(4)) {
++            Text(status.title)
++                .font(.system(size: metrics.scaled(ExtensionWidgetStyle.status), weight: .semibold))
++                .lineLimit(2)
++                .minimumScaleFactor(0.8)
++            if let subtitle = status.subtitle {
++                Text(subtitle)
++                    .font(.system(size: metrics.scaled(ExtensionWidgetStyle.caption)))
++                    .foregroundStyle(Theme.Colors.textSecondary)
++                    .lineLimit(2)
++            }
++        }
++        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
++    }
++}
++
++extension ExtensionImage {
++    /// A stored `iconJSON` back into a value, so a card draws the extension's own artwork.
++    static func resolve(json: String?, assetsPath: String?, isDark: Bool) -> Resolved? {
++        guard let json, let data = json.data(using: .utf8),
++            let object = try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)
++        else { return nil }
++        return resolve(RenderValue(json: object), assetsPath: assetsPath, isDark: isDark)
++    }
++
++    /// A stored content colour, in either of the shapes an extension gives one.
++    static func color(_ color: ExtensionWidgetContent.Color?, isDark: Bool) -> Color? {
++        switch color {
++        case .value(let text): return self.color(.string(text), isDark: isDark)
++        case .adaptive(let json):
++            guard let data = json.data(using: .utf8),
++                let object = try? JSONSerialization.jsonObject(
++                    with: data, options: .fragmentsAllowed)
++            else { return nil }
++            return self.color(RenderValue(json: object), isDark: isDark)
++        case nil: return nil
++        }
++    }
++}
++
++/// A tick a second that lands once on `end` and stops, so a finished countdown stops redrawing.
++private struct ClockSchedule: TimelineSchedule {
++    let end: Date?
++
++    func entries(from startDate: Date, mode: TimelineScheduleMode) -> AnyIterator<Date> {
++        var next: Date? = startDate
++        return AnyIterator {
++            guard let current = next else { return nil }
++            guard let end else {
++                next = current.addingTimeInterval(1)
++                return current
++            }
++            if current >= end {
++                next = nil
++                return end
++            }
++            next = min(current.addingTimeInterval(1), end)
++            return current
++        }
++    }
++}
++
++extension EnvironmentValues {
++    /// Item ids with an action of their own; nil for a frame saved before this was recorded.
++    @Entry var extensionWidgetActionableItems: Set<String>?
++}
+diff --git a/Tinycast/Features/Launcher/UI/LauncherScreen.swift b/Tinycast/Features/Launcher/UI/LauncherScreen.swift
+index 5d25afce8bd4eedba9ff8b9277977f176ad98616..0970c87276d695c3372c96c6c04b6f642083b33a 100644
+--- a/Tinycast/Features/Launcher/UI/LauncherScreen.swift
++++ b/Tinycast/Features/Launcher/UI/LauncherScreen.swift
+@@ -527,43 +527,50 @@ struct LauncherScreen: PaletteScreen {
+ 
+     @ViewBuilder
+     private func content(selection: Int, scroll: ScrollIntent) -> some View {
+-        LauncherList(
+-            results: results,
+-            selectedRowID: row(at: selection)?.id,
+-            favorites: pinnedFavorites,
+-            meetingCount: meetingCount,
+-            suggestionCount: suggestionCount,
+-            matchCount: matchCount,
+-            numbersResults: !pinsFavorites,
+-            scroll: scroll,
+-            card: leadCard,
+-            cardSelected: isCardSelected(selection),
+-            onActivateCard: {
+-                vm.selection = 0
+-                activate(at: 0)
+-            },
+-            onCardActions: {
+-                guard hasPrimaryAction(at: 0) else { return }
+-                vm.selection = 0
+-                openActions()
+-            },
+-            onActivate: {
+-                core.launcherCoordinator.launch(
+-                    $0, searchQuery: vm.query, arguments: core.launcherCoordinator.argumentValues(for: $0))
+-            },
+-            onActions: { app in
+-                if let index = rows.firstIndex(of: .entry(app)) { vm.selection = index }
+-                openActions()
+-            },
+-            onActivateFavorite: { _ = launchFavorite(at: $0) },
+-            onFavoriteActions: {
+-                vm.selection = $0 + (leadCard == nil ? 0 : 1)
+-                openActions()
+-            },
+-            onDropped: { core.paletteCoordinator.dragLanded() },
+-            files: fileSection,
+-            fallbacks: fallbackSection
+-        )
++        VStack(spacing: 0) {
++            // Pinned above the list and outside it, so the strip takes no selection index.
++            if WidgetStrip.shows(core) {
++                WidgetStrip(chrome: .panel)
++            }
++            LauncherList(
++                results: results,
++                selectedRowID: row(at: selection)?.id,
++                favorites: pinnedFavorites,
++                meetingCount: meetingCount,
++                suggestionCount: suggestionCount,
++                matchCount: matchCount,
++                numbersResults: !pinsFavorites,
++                scroll: scroll,
++                card: leadCard,
++                cardSelected: isCardSelected(selection),
++                onActivateCard: {
++                    vm.selection = 0
++                    activate(at: 0)
++                },
++                onCardActions: {
++                    guard hasPrimaryAction(at: 0) else { return }
++                    vm.selection = 0
++                    openActions()
++                },
++                onActivate: {
++                    core.launcherCoordinator.launch(
++                        $0, searchQuery: vm.query,
++                        arguments: core.launcherCoordinator.argumentValues(for: $0))
++                },
++                onActions: { app in
++                    if let index = rows.firstIndex(of: .entry(app)) { vm.selection = index }
++                    openActions()
++                },
++                onActivateFavorite: { _ = launchFavorite(at: $0) },
++                onFavoriteActions: {
++                    vm.selection = $0 + (leadCard == nil ? 0 : 1)
++                    openActions()
++                },
++                onDropped: { core.paletteCoordinator.dragLanded() },
++                files: fileSection,
++                fallbacks: fallbackSection
++            )
++        }
+     }
+ 
+     private var fileSection: LauncherList.FileSection? {
+diff --git a/Tinycast/Features/Settings/Service/MainAppStatus.swift b/Tinycast/Features/Settings/Service/MainAppStatus.swift
+index 1f0621e51f0768e1b28959f05dc11e873b0e9089..2db7154974645f0bb3638e717e6c8ab612f0220d 100644
+--- a/Tinycast/Features/Settings/Service/MainAppStatus.swift
++++ b/Tinycast/Features/Settings/Service/MainAppStatus.swift
+@@ -43,6 +43,8 @@ struct MainAppStatus: Codable, Equatable, Sendable {
+         var appearances: [String: ExtensionAppearance] = [:]
+         /// By command entry ID; the menu-bar snapshot stays behind, as no pane draws it.
+         var commands: [String: ExtensionCommandMetadata] = [:]
++        /// The launcher's widget row, in order, so a pane can offer Add or Remove.
++        var widgets: [WidgetSource] = []
+     }
+ 
+     struct Updates: Codable, Equatable, Sendable {
+diff --git a/Tinycast/Features/Settings/Service/SettingsAction.swift b/Tinycast/Features/Settings/Service/SettingsAction.swift
+index a7a67a1ac89f50584d753bf130af333057ade219..065aae035920064a11d9bada892c60c8ba2a28b3 100644
+--- a/Tinycast/Features/Settings/Service/SettingsAction.swift
++++ b/Tinycast/Features/Settings/Service/SettingsAction.swift
+@@ -41,6 +41,7 @@ enum SettingsAction: Codable, Sendable {
+     case setExtensionBackground(ExtensionCommandRef, Bool)
+     case setExtensionMenuBar(ExtensionCommandRef, Bool)
+     case setExtensionPreference(String, key: String, ExtensionPreferenceValue?)
++    case setWidgetInRow(WidgetSource, isInRow: Bool)
+     case discardBackup(UUID)
+     case checkForUpdates
+     case setUpdateTrack(UpdateTrack)  // tinycast-rosebled
+diff --git a/Tinycast/Features/Settings/Service/SettingsProcessController.swift b/Tinycast/Features/Settings/Service/SettingsProcessController.swift
+index 07f84bd644998eb484125e373b5eced51e7ba523..a94d96b5f3dee31fdc39a3763f1c352e1051eaa5 100644
+--- a/Tinycast/Features/Settings/Service/SettingsProcessController.swift
++++ b/Tinycast/Features/Settings/Service/SettingsProcessController.swift
+@@ -231,7 +231,18 @@ final class SettingsProcessController {
+             core.extensionCoordinator.setMenuBarEnabled(enabled, reference: reference)
+             send(makeStatus())
+         case .setExtensionPreference(let name, let key, let value):
+-            core.extensions.storage.setPreference(extension: name, key: key, value: value)
++            let storage = core.extensions.storage
++            // A settings row re-saves its value on appear, which must not rerun every widget.
++            guard storage.preference(extension: name, key: key) != value else { break }
++            storage.setPreference(extension: name, key: key, value: value)
++            core.extensions.widgets?.refresh(extensionName: name)
++        case .setWidgetInRow(let source, let isInRow):
++            if isInRow {
++                core.widgetRow.add(source)
++            } else if let placement = core.widgetRow.placements.first(where: { $0.source == source }) {
++                core.widgetRow.remove(placement.id)
++            }
++            send(makeStatus())
+         case .discardBackup(let id):
+             if stagedBackup?.preview.id == id { discardStagedBackup() }
+         case .checkForUpdates:
+@@ -441,6 +452,7 @@ final class SettingsProcessController {
+         var status = MainAppStatus.Extensions(
+             catalogRevision: extensions.installed.hashValue,
+             updates: extensions.updates.mapValues(\.title), updating: extensions.updating)
++        status.widgets = core.widgetRow.placements.map(\.source)
+         for owner in extensions.installed {
+             let name = owner.manifest.name
+             status.appearances[name] = extensions.appearances.appearance(for: name)
+diff --git a/Tinycast/Features/Widgets/Model/WidgetPlacement.swift b/Tinycast/Features/Widgets/Model/WidgetPlacement.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..ebb424c5ccee8731f579dacdda2d24bce79168b8
+--- /dev/null
++++ b/Tinycast/Features/Widgets/Model/WidgetPlacement.swift
+@@ -0,0 +1,27 @@
++import Foundation
++
++/// One card in the launcher's widget row: what it shows and how many columns it takes.
++struct WidgetPlacement: Codable, Sendable, Hashable, Identifiable {
++    let id: UUID
++    var source: WidgetSource
++    /// Columns out of twelve; `WidgetRowLayout` owns which combinations fill the row.
++    var span: Int
++
++    init(id: UUID = UUID(), source: WidgetSource, span: Int = WidgetRowLayout.columns) {
++        self.id = id
++        self.source = source
++        self.span = span
++    }
++}
++
++/// Where a card's content comes from; built-in cards join the extension one in a later change.
++enum WidgetSource: Codable, Sendable, Hashable {
++    case extensionWidget(extensionName: String, widgetName: String)
++
++    /// The manifest widget behind this card, for the extension manager; nil once built-ins exist.
++    var extensionWidget: (extensionName: String, widgetName: String)? {
++        switch self {
++        case .extensionWidget(let extensionName, let widgetName): (extensionName, widgetName)
++        }
++    }
++}
+diff --git a/Tinycast/Features/Extensions/Model/ExtensionWidgetLayout.swift b/Tinycast/Features/Widgets/Model/WidgetRowLayout.swift
+similarity index 98%
+rename from Tinycast/Features/Extensions/Model/ExtensionWidgetLayout.swift
+rename to Tinycast/Features/Widgets/Model/WidgetRowLayout.swift
+index f2e5f0846e43514e04a452d0eb3f69a8ab6c5087..5e3107312f8c79f4eaeb31439c87ed9f260c15bb 100644
+--- a/Tinycast/Features/Extensions/Model/ExtensionWidgetLayout.swift
++++ b/Tinycast/Features/Widgets/Model/WidgetRowLayout.swift
+@@ -1,7 +1,7 @@
+ import Foundation
+ 
+ /// Raycast's card widths: shares of one twelve-column row that always fill it.
+-enum ExtensionWidgetLayout {
++enum WidgetRowLayout {
+     static let columns = 12
+     static let maximumWidgets = 4
+ 
+diff --git a/Tinycast/Features/Widgets/Service/WidgetRowStore.swift b/Tinycast/Features/Widgets/Service/WidgetRowStore.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..9084ff6411f1aba818bf60fa12d1c2514a744685
+--- /dev/null
++++ b/Tinycast/Features/Widgets/Service/WidgetRowStore.swift
+@@ -0,0 +1,133 @@
++import Foundation
++
++/// The launcher's widget row: its cards, their sizes and whether it shows; never in a backup.
++@MainActor
++@Observable
++final class WidgetRowStore {
++    private struct Contents: Codable {
++        var placements: [WidgetPlacement] = []
++        var isHidden = false
++
++        init() {}
++
++        /// Each key decodes on its own, so a new field cannot take the whole row down with it.
++        init(from decoder: Decoder) throws {
++            let record = try decoder.container(keyedBy: CodingKeys.self)
++            placements = try record.decodeIfPresent(
++                [WidgetPlacement].self, forKey: .placements) ?? []
++            isHidden = try record.decodeIfPresent(Bool.self, forKey: .isHidden) ?? false
++        }
++    }
++
++    @ObservationIgnored private let fileURL: URL
++    @ObservationIgnored private var isDirty = false
++    @ObservationIgnored private var flushTask: Task<Void, Never>?
++
++    private var contents: Contents
++
++    var placements: [WidgetPlacement] { contents.placements }
++    /// "Hide All Widgets": the row keeps its cards and stops drawing, and running, them.
++    var isHidden: Bool { contents.isHidden }
++
++    init(fileURL: URL = AppPaths.applicationSupport().appending(path: "widget-row.json")) {
++        self.fileURL = fileURL
++        try? FileManager.default.createDirectory(
++            at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
++        contents =
++            (try? Data(contentsOf: fileURL))
++            .flatMap { try? JSONDecoder().decode(Contents.self, from: $0) }
++            ?? Contents()
++        if contents.placements.count > WidgetRowLayout.maximumWidgets {
++            contents.placements = Array(contents.placements.prefix(WidgetRowLayout.maximumWidgets))
++        }
++        refill()
++    }
++
++    // MARK: - The row
++
++    /// Appends a card and refills the row; nil once the row holds four, or already holds it.
++    @discardableResult
++    func add(_ source: WidgetSource) -> WidgetPlacement? {
++        guard contents.placements.count < WidgetRowLayout.maximumWidgets,
++            !contents.placements.contains(where: { $0.source == source })
++        else { return nil }
++        contents.placements.append(WidgetPlacement(source: source))
++        refill()
++        scheduleFlush()
++        return contents.placements.last
++    }
++
++    func remove(_ id: UUID) {
++        remove(ids: [id])
++    }
++
++    /// An extension's uninstall or a dropped widget: the manager names the cards the row loses.
++    func remove(ids someIDs: Set<UUID>) {
++        guard contents.placements.contains(where: { someIDs.contains($0.id) }) else { return }
++        contents.placements.removeAll { someIDs.contains($0.id) }
++        refill()
++        scheduleFlush()
++    }
++
++    func move(_ id: UUID, by delta: Int) {
++        guard let index = contents.placements.firstIndex(where: { $0.id == id }),
++            contents.placements.indices.contains(index + delta)
++        else { return }
++        let placement = contents.placements.remove(at: index)
++        contents.placements.insert(placement, at: index + delta)
++        scheduleFlush()
++    }
++
++    func larger(_ id: UUID) {
++        resize(id) { WidgetRowLayout.larger($0, index: $1) }
++    }
++
++    func smaller(_ id: UUID) {
++        resize(id) { WidgetRowLayout.smaller($0, index: $1) }
++    }
++
++    func setHidden(_ isHidden: Bool) {
++        guard isHidden != contents.isHidden else { return }
++        contents.isHidden = isHidden
++        scheduleFlush()
++    }
++
++    // MARK: - Persistence
++
++    func flush() {
++        flushTask?.cancel()
++        flushTask = nil
++        guard isDirty, let data = try? JSONEncoder().encode(contents) else { return }
++        isDirty = false
++        try? data.write(to: fileURL, options: .atomic)
++    }
++
++    /// A row that no longer fills twelve columns takes an equal split, as adding a card does.
++    private func refill() {
++        let spans = WidgetRowLayout.normalised(contents.placements.map(\.span))
++        guard spans.count == contents.placements.count else { return }
++        for index in contents.placements.indices { contents.placements[index].span = spans[index] }
++    }
++
++    /// Writes a row the layout allows; anything else becomes an equal split.
++    private func resize(_ id: UUID, _ arrangement: ([Int], Int) -> [Int]?) {
++        guard let index = contents.placements.firstIndex(where: { $0.id == id }) else { return }
++        let spans = contents.placements.map(\.span)
++        guard let resized = arrangement(spans, index), resized.count == spans.count,
++            resized != spans
++        else { return }
++        for position in contents.placements.indices {
++            contents.placements[position].span = resized[position]
++        }
++        scheduleFlush()
++    }
++
++    private func scheduleFlush() {
++        isDirty = true
++        guard flushTask == nil else { return }
++        flushTask = Task { [weak self] in
++            try? await Task.sleep(for: .milliseconds(250))
++            self?.flush()
++        }
++    }
++}
+diff --git a/Tinycast/Features/Widgets/UI/WidgetCardChrome.swift b/Tinycast/Features/Widgets/UI/WidgetCardChrome.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..9b4626513f8988f88ce6f665be3c06834922321e
+--- /dev/null
++++ b/Tinycast/Features/Widgets/UI/WidgetCardChrome.swift
+@@ -0,0 +1,4 @@
++/// What the row draws a card on: the compact bar's own glass, or the panel's fill.
++enum WidgetCardChrome {
++    case glass, panel
++}
+diff --git a/Tinycast/Features/Widgets/UI/WidgetStrip.swift b/Tinycast/Features/Widgets/UI/WidgetStrip.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..ce1413eb8cf7c014283425026eefae237f9fef6f
+--- /dev/null
++++ b/Tinycast/Features/Widgets/UI/WidgetStrip.swift
+@@ -0,0 +1,99 @@
++import SwiftUI
++
++/// The launcher's widget row: one line of cards above root search, sized by the row's spans.
++struct WidgetStrip: View {
++    let chrome: WidgetCardChrome
++
++    @Environment(\.metrics) private var metrics
++    @Environment(WidgetRowStore.self) private var row
++    @Environment(PaletteState.self) private var palette
++    @Environment(ExtensionManager.self) private var extensions
++
++    /// The card height: the strip owns the row's geometry, whatever draws inside a card.
++    static func cardHeight(metrics: InterfaceMetrics) -> CGFloat {
++        metrics.scaled(Style.cardHeight)
++    }
++
++    /// The strip's own height, which the compact window grows by; the cards keep one size.
++    static func height(metrics: InterfaceMetrics) -> CGFloat {
++        cardHeight(metrics: metrics) + metrics.scaled(Style.inset) * 2
++    }
++
++    /// The one rule the window's height and the strip both read: root search, nothing typed.
++    static func shows(_ core: AppCore) -> Bool {
++        let row = core.widgetRow
++        guard !row.isHidden, !row.placements.isEmpty, core.palette.mode == .launcher else {
++            return false
++        }
++        guard core.palette.query.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
++        let needsExtensions = row.placements.contains { $0.source.extensionWidget != nil }
++        return !needsExtensions || core.extensions.isEnabled
++    }
++
++    var body: some View {
++        let placements = row.placements
++        let cards = extensions.widgets?.cards ?? []
++        let key = VisibilityKey(
++            isVisible: palette.isVisible, placements: placements.map(\.id),
++            hasManager: extensions.widgets != nil)
++        HStack(spacing: metrics.scaled(Style.gap)) {
++            ForEach(placements) { placement in
++                if let card = cards.first(where: { $0.id == placement.id }) {
++                    cardView(card, span: placement.span)
++                        .frame(width: width(of: placement, in: placements.count))
++                }
++            }
++        }
++        .frame(maxWidth: .infinity, alignment: .top)
++        .padding(.horizontal, metrics.scaled(Style.inset))
++        .padding(.vertical, metrics.scaled(Style.inset))
++        .frame(height: Self.height(metrics: metrics), alignment: .top)
++        // Keyed on the appearance and the row: a summoned strip arms the schedule every time.
++        .task(id: key) {
++            guard key.isVisible, extensions.widgets != nil else { return }
++            extensions.widgets?.setVisible(true)
++        }
++    }
++
++    private func cardView(_ card: ExtensionWidgetManager.Card, span: Int) -> some View {
++        ExtensionWidgetCard(
++            card: card, owner: owner(of: card), span: span,
++            height: Self.cardHeight(metrics: metrics), chrome: chrome,
++            onCard: {
++                extensions.widgets?.perform(placementID: card.id, itemID: nil)
++            },
++            onItem: { itemID in
++                extensions.widgets?.perform(placementID: card.id, itemID: itemID)
++            },
++            onMedia: { activation in
++                extensions.widgets?.perform(placementID: card.id, activation: activation)
++            })
++    }
++
++    private func owner(of card: ExtensionWidgetManager.Card) -> ExtensionWidgetCard.Owner? {
++        guard let installed = extensions.extensionNamed(card.extensionName) else { return nil }
++        return ExtensionWidgetCard.Owner(
++            title: installed.title, iconPath: installed.iconPath,
++            assetsPath: installed.assetsPath)
++    }
++
++    /// One twelve-column grid across the panel, gaps taken out before the shares are cut.
++    private func width(of placement: WidgetPlacement, in count: Int) -> CGFloat {
++        let available = metrics.size.panelWidth - metrics.scaled(Style.inset) * 2
++        let gaps = metrics.scaled(Style.gap) * CGFloat(max(count - 1, 0))
++        return (available - gaps) * CGFloat(placement.span) / CGFloat(WidgetRowLayout.columns)
++    }
++
++    /// Everything that must re-arm the schedule: showing the palette, and the row the manager runs.
++    private struct VisibilityKey: Hashable {
++        let isVisible: Bool
++        let placements: [UUID]
++        let hasManager: Bool
++    }
++
++    private enum Style {
++        static let cardHeight: CGFloat = 104
++        static let inset: CGFloat = 8
++        static let gap: CGFloat = 8
++    }
++}
+diff --git a/Tinycast/Palette/PaletteEnvironment.swift b/Tinycast/Palette/PaletteEnvironment.swift
+index 053991220e1c1a0d1aebe4f6a56abadb6797abf0..d5428b554d07d0c8f24c8f626b84f2e4514feae5 100644
+--- a/Tinycast/Palette/PaletteEnvironment.swift
++++ b/Tinycast/Palette/PaletteEnvironment.swift
+@@ -38,6 +38,7 @@ extension View {
+             .environment(core.snippetsStore)
+             .environment(core.extensions)
+             .environment(core.calendarStore)
++            .environment(core.widgetRow)
+             .environment(core.meetingClock)
+             .environment(core.updateCoordinator)
+             .motionScope()
+diff --git a/Tinycast/Palette/PaletteWindowController.swift b/Tinycast/Palette/PaletteWindowController.swift
+index 2a7809d22a854631a04a9f2e703b192c1c2cd81d..35f05d75f9a44736137a05bd85c90129600e3f28 100644
+--- a/Tinycast/Palette/PaletteWindowController.swift
++++ b/Tinycast/Palette/PaletteWindowController.swift
+@@ -512,7 +512,8 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
+     private func positionPanel(_ panel: NSPanel, collapsed: Bool) {
+         guard let anchor = resolveAnchor() else { return }
+         let size = metrics.size
+-        let height = collapsed ? size.compactHeight : size.panelHeight
++        let strip = collapsed && WidgetStrip.shows(core) ? WidgetStrip.height(metrics: metrics) : 0
++        let height = (collapsed ? size.compactHeight : size.panelHeight) + strip
+         renderingOutset = collapsed ? Theme.Size.paletteGlassOutset : 0
+         let frame = PalettePlacement.frame(
+             at: anchor, size: CGSize(width: size.panelWidth, height: height), outset: renderingOutset)
+diff --git a/Tinycast/Palette/RootPaletteView.swift b/Tinycast/Palette/RootPaletteView.swift
+index ba918e152b7952b4c5b932d3a5e3307f060b396b..8f76fbf050469b2981ac5e5576bea8df1a3f2583 100644
+--- a/Tinycast/Palette/RootPaletteView.swift
++++ b/Tinycast/Palette/RootPaletteView.swift
+@@ -48,6 +48,9 @@ struct RootPaletteView: View {
+     /// Compact vs. full; the source of truth is on `AppCore`, so the two can't disagree.
+     private var isCollapsed: Bool { core.paletteCoordinator.paletteIsCollapsed }
+ 
++    /// The compact window grows by the strip, so the view and the controller read one rule.
++    private var showsWidgetStrip: Bool { WidgetStrip.shows(core) }
++
+     private var renderingOutset: CGFloat { isCollapsed ? Theme.Size.paletteGlassOutset : 0 }
+ 
+     private var screen: any PaletteScreen {
+@@ -342,7 +345,11 @@ struct RootPaletteView: View {
+             stateObservers(
+                 Group {
+                     if isCollapsed {
+-                        Color.clear
++                        if showsWidgetStrip {
++                            WidgetStrip(chrome: .glass)
++                        } else {
++                            Color.clear
++                        }
+                     } else {
+                         screen.body(selection: sel, scroll: scroll)
+                     }
+@@ -542,6 +549,8 @@ struct RootPaletteView: View {
+                 resetCompactSelection()
+                 core.paletteCoordinator.syncPaletteSize()
+             }
++            // The strip's own appearance moves the compact window's bottom edge.
++            .onChange(of: showsWidgetStrip) { core.paletteCoordinator.syncPaletteSize() }
+     }
+ 
+     /// Split from `body`: one chain of this length is past what the type-checker will infer.
+diff --git a/Tinycast/Resources/Localizable.xcstrings b/Tinycast/Resources/Localizable.xcstrings
+index 3aa6d9ba590708fcd1cd7fa7f61459d14d7c698c..2da4cba6affad79dbb3740f54d1393bc1f0b095f 100644
+--- a/Tinycast/Resources/Localizable.xcstrings
++++ b/Tinycast/Resources/Localizable.xcstrings
+@@ -21995,6 +21995,58 @@
+         }
+       }
+     },
++    "Add to Row" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Zur Leiste hinzufügen"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Añadir a la fila"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Ajouter à la rangée"
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "行に追加"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "행에 추가"
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Adicionar à linha"
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Добавить в ряд"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "添加到行"
++          }
++        }
++      }
++    },
+     "Add to “%@”" : {
+       "localizations" : {
+         "de" : {
+@@ -91902,6 +91954,58 @@
+         }
+       }
+     },
++    "Now Playing" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Aktuelle Wiedergabe"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Reproduciendo"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Lecture en cours"
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "再生中"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "지금 재생 중"
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Reproduzindo agora"
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Сейчас играет"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "正在播放"
++          }
++        }
++      }
++    },
+     "Number format" : {
+       "localizations" : {
+         "de" : {
+@@ -97943,6 +98047,58 @@
+         }
+       }
+     },
++    "Pause" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Pause"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Pausar"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Pause"
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "一時停止"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "일시 정지"
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Pausar"
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Пауза"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "暂停"
++          }
++        }
++      }
++    },
+     "Paused" : {
+       "comment" : "Hyper Key status",
+       "localizations" : {
+@@ -99145,6 +99301,58 @@
+         }
+       }
+     },
++    "Play" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Wiedergeben"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Reproducir"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Lecture"
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "再生"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "재생"
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Reproduzir"
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Воспроизвести"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "播放"
++          }
++        }
++      }
++    },
+     "Play / Pause" : {
+       "localizations" : {
+         "de" : {
+@@ -100471,6 +100679,58 @@
+         }
+       }
+     },
++    "Previous" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Zurück"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Anterior"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Précédent"
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "前へ"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "이전"
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Anterior"
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Предыдущий"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "上一个"
++          }
++        }
++      }
++    },
+     "Previous Match  ⇧⌘G" : {
+       "localizations" : {
+         "de" : {
+@@ -106273,6 +106533,58 @@
+         }
+       }
+     },
++    "Remove from Row" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Aus der Leiste entfernen"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Quitar de la fila"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Retirer de la rangée"
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "行から削除"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "행에서 제거"
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Remover da linha"
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Убрать из ряда"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "从行中移除"
++          }
++        }
++      }
++    },
+     "Remove from “%@”" : {
+       "localizations" : {
+         "de" : {
+@@ -115776,6 +116088,58 @@
+         }
+       }
+     },
++    "Set Up Extension" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Erweiterung einrichten"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Configurar extensión"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Configurer l’extension"
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "拡張機能を設定"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "확장 설정하기"
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Configurar extensão"
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Настроить расширение"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "设置扩展"
++          }
++        }
++      }
++    },
+     "Set Up Your Launcher" : {
+       "localizations" : {
+         "de" : {
+@@ -130575,6 +130939,58 @@
+         }
+       }
+     },
++    "The row holds four widgets already." : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Die Leiste enthält bereits vier Widgets."
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "La fila ya tiene cuatro widgets."
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "La rangée contient déjà quatre widgets."
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "行にはすでに 4 つのウィジェットがあります。"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "행에 이미 위젯이 4개 있습니다."
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "A linha já tem quatro widgets."
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "В ряду уже четыре виджета."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "该行已有四个小组件。"
++          }
++        }
++      }
++    },
+     "The saved key could not be read from Keychain." : {
+       "localizations" : {
+         "de" : {
+@@ -146949,6 +147365,110 @@
+         }
+       }
+     },
++    "Widget" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Widget"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Widget"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Widget"
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "ウィジェット"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "위젯"
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Widget"
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Виджет"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "小组件"
++          }
++        }
++      }
++    },
++    "Widgets" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Widgets"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Widgets"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Widgets"
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "ウィジェット"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "위젯"
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Widgets"
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Виджеты"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "小组件"
++          }
++        }
++      }
++    },
+     "Widgets support callback actions only." : {
+       "localizations" : {
+         "de" : {
+diff --git a/docs/architecture.md b/docs/architecture.md
+index 6e68fac971e0f53e46c9c69fd571044fe0416cf0..fa6c5389549d7250c92af1aefa16fc9797d0a088 100644
+--- a/docs/architecture.md
++++ b/docs/architecture.md
+@@ -346,7 +346,7 @@ Tinycast/
+     PaletteRowIndex.swift   the flat selection index, palette-owned, so it sits at the top
+     Launcher/ Clipboard/ Calculator/ Calendar/ Emoji/ FileSearch/ MenuSearch/ Notes/
+     Quicklinks/ Snippets/ Uninstall/ SystemActions/ CustomCommands/ HotKeys/ Backup/
+-    WindowManagement/ Onboarding/ Updates/ Support/ AI/ Settings/
++    WindowManagement/ Onboarding/ Updates/ Support/ AI/ Settings/ Widgets/
+     Extensions/
+         Model/      pure: what the suites pin hardest
+         Service/    effects: stores, monitors, runners, AppKit glue
+diff --git a/docs/features/extensions.md b/docs/features/extensions.md
+index 8bd39be0f96e90fcffc50bf417ac1754fc4a1be7..2313d2b79d1931ff784d90cff000ce0142c19797 100644
+--- a/docs/features/extensions.md
++++ b/docs/features/extensions.md
+@@ -141,12 +141,13 @@ than shared-memory coordination. If native shared buffers are available, both gl
+ | `Service/ExtensionMenuBarManager.swift`       | serialized refreshes, short-lived menu sessions and their deadlines                                        |
+ | `Service/ExtensionMenuBarHost.swift`          | immutable per-session namespace and menu-specific host behavior                                            |
+ | `Service/ExtensionWidgetManager.swift`        | widget card sessions: serialized runs, their deadlines, snapshots and schedules                            |
+-| `Service/ExtensionWidgetStore.swift`          | the card row and every card's last frame, in `extension-widgets.json`                                      |
++| `Service/ExtensionWidgetStore.swift`          | every card's last frame, keyed by its row placement, in `extension-widgets.json`                           |
+ | `Service/ExtensionWidgetHost.swift`           | a widget session's namespace: storage and preferences with no surface to drive                              |
+ | `Model/ExtensionWidget.swift`                 | a manifest `widgets` entry: name, title, icon, interval and its own preferences                            |
+ | `Model/ExtensionWidgetContent.swift`          | one settled render flattened by template, shared by a live card and its snapshot                           |
+ | `Model/ExtensionWidgetActions.swift`          | the click handlers a render offered; session-scoped, never persisted                                       |
+-| `Model/ExtensionWidgetLayout.swift`           | Raycast's twelve-column span rules and every allowed arrangement                                           |
++| `UI/Widgets/ExtensionWidgetCard.swift`        | one card at a row width: template dispatch, paging and the states that name their extension                |
++| `UI/Widgets/ExtensionWidgetTemplateViews.swift` | one view per template, drawing only the flattened content                                               |
+ | `UI/ExtensionMenuBarController.swift`         | native `NSStatusItem` and `NSMenu` rendering and dispatch                                                  |
+ | `UI/ExtensionMenuBarImage.swift`              | small native icons with light/dark variants                                                                |
+ | `Model/ExtensionManifest.swift`               | `package.json` → commands, preferences, arguments                                                          |
+@@ -869,9 +870,10 @@ extensions / 114 of 147 view commands** boot and render. `Scripts/raycast-runtim
+ ## Widgets
+ 
+ A widget is a card an extension draws above root search: one of Raycast's fixed templates, refreshing on
+-a schedule of its own. **This half runs them** — manifest, install, the JS components, the content model
+-and the host lifecycle; the palette strip, its host menu and the Settings pane come next, so nothing
+-draws a card yet.
++a schedule of its own. **This half runs and draws them** — manifest, install, the JS components, the
++content model, the host lifecycle and the cards a palette strip lays out. The card's host menu (refresh,
++resize, move, remove, Hide All Widgets, Manage Widgets), the Manage Widgets command and its Settings pane
++come next; the row is added to from an extension's own settings page (see [palette.md](palette.md#widget-strip)).
+ 
+ A manifest carries a top-level `widgets` array beside `commands`, and an extension with widgets but no
+ commands is a valid extension (`ExtensionManifest` still refuses one with neither). Each entry is
+@@ -895,7 +897,7 @@ and run; an action that needs a surface a card lacks (push, a form submit, open-
+ snippet or quicklink form) is marked `nonCallback` by the runtime and refused with "Widgets support
+ callback actions only." Handler ids are session-scoped and stay out of the snapshot.
+ 
+-`ExtensionWidgetManager` owns the row, modelled on the menu-bar manager: one serial queue of runs, each
++`ExtensionWidgetManager` runs the cards, modelled on the menu-bar manager: one serial queue of runs, each
+ booting a fresh `JSContext` for `widgets/<name>.js` with `launchType` background and mode `view` (so a
+ widget mounts like a view command), settling on the first render whose `isLoading` is false — or an empty
+ one — then recording the frame and discarding the context. A root that is not a `Widget.*` template fails
+@@ -906,15 +908,62 @@ on its widget's `interval` (ten-second floor); a widget with no interval runs on
+ a click asks. A click starts a fresh session, waits for its first settled render, dispatches the matching
+ handler, waits for the handler to finish and its last state to commit, and snapshots that, with host
+ alerts, HUDs and dialogs enabled for the run (the widget still sees `launchType` background). System
+-sleep ends any run and clears the queue; waking re-arms the schedule.
+-
+-`ExtensionWidgetLayout` holds Raycast's size rule: one row on twelve columns, so one card is 12 wide, two
+-are 3+9, 4+8, 6+6 or the mirror of the first two, three split 4/4/4 or 6/3/3, and four are 3 each. A
+-stored row that no longer fills the board falls back to an equal split, and a larger or smaller step takes
+-the nearest arrangement where that one card changes size.
+-
+-The row and every card's last frame live in `extension-widgets.json`, beside `extension-commands.json`:
+-channel-local Application Support data, outside the settings file and never in a settings backup. Each
++sleep ends any run and clears the queue; waking re-arms the schedule. "Hide All Widgets" pauses the
++manager the same way sleep suspends it: `setPaused(_:)` ends the run, empties the queue and refuses every
++enqueue and schedule, and every frame and placement is kept for the moment it is unpaused.
++
++Pruning waits for both halves of a launch. `synchronize(_:)` marks the scan and `setPlacements(_:)` marks
++the row, and only once a scan **and** a row have landed does the manager drop cards whose extension or
++widget is gone (through `onDropPlacements`) and frames whose build no longer matches; either can land
++first, and the one still to come needs the frames. An empty installed list after a real scan is a real
++result and prunes everything.
++
++**The manager owns no row.** The row belongs to `Features/Widgets/` (its cards, order, sizes and Hide All
++Widgets), because Tinycast's own built-in cards use the same row. `AppCore` pushes the extension cards
++into the manager with `setPlacements(_:)` whenever the row changes, and the manager treats that list
++exactly as it treated the store's placements before: runs, schedules, due dates and pruned requests all
++follow it. An uninstall, or an update that drops a widget, is reported back through
++`onDropPlacements`, and `AppCore` removes those cards from the row. `cards` reads per placement, and a
++card whose required preferences are unset says so (`needsSetup`), rather than reporting a failure to run.
++`AppCore` also pushes the row as soon as `extensions.widgets` exists, since the manager is built on the
++feature switch, after `widget-row.json` has loaded; it sets `onDropPlacements` before `setPlacements(_:)`,
++and calls `setPaused(widgetRow.isHidden)` first, so a hidden row runs nothing while its frames stay put.
++
++`WidgetRowLayout` (in `Features/Widgets/Model/`) holds Raycast's size rule: one row on twelve columns, so
++one card is 12 wide, two are 3+9, 4+8, 6+6 or the mirror of the first two, three split 4/4/4 or 6/3/3,
++and four are 3 each. A stored row that no longer fills the board falls back to an equal split, and a
++larger or smaller step takes the nearest arrangement where that one card changes size.
++
++The cards are `Features/Extensions/UI/Widgets/` and nothing outside that folder reaches inside them:
++`ExtensionWidgetCard` draws one card at a given width, height and chrome, `ExtensionWidgetTemplateViews`
++holds one view per template. The row owns that geometry: `WidgetStrip.cardHeight(metrics:)` is the one
++card height, and `WidgetCardChrome` says whether a card sits on the compact bar's glass or the panel's
++fill; both are plain inputs to the card, so palette code never names an extension type. A card is a fill
++one step lighter than the panel, no border, a 16-point corner concentric with the panel's 26, and a
++104-point height; two levels of type (one hero value, muted secondaries), text leading and one graphic
++trailing, colour only where it means something. Charts are a thin line over a gradient that fades to
++clear with no axes, and a gap in the points breaks both line and gradient rather than bridging them,
++leaving a lone point as a dot. Timed points sit at their time between `start` and `end` (points outside
++are left out), plain numbers are evenly spaced, `min`/`max` and `start`/`end` apply only as valid pairs,
++and `referenceLine` is a faint dashed line the range stretches to include unless `min`/`max` exclude it;
++gauges are round-capped arcs on a grey track (a dial is the top half) that draw no value arc at zero and
++show the extension's own `value` in the centre when it gives one, else the percentage, and paging is a
++column of small dots on the trailing edge, up to four pages. `Media` and `Timer` advance natively from
++`position`/`observedAt`/`isPlaying` and `endsAt`/`startedAt` through a `TimelineView` that ticks only
++while something moves; JavaScript is never ticked. A countdown counts down to `endsAt` and stays at
++`00:00` after it. Loading with no frame draws a quiet placeholder, a failure with no frame names the
++extension and its reason, and a missing required preference asks to be set up. A click on a card with a
++primary action runs it (a display-only card, or one with no frame yet, ignores clicks), a click on an
++item with an action of its own runs that item's, and any other item falls through to the card's; the
++media buttons run their own, and a card takes no keyboard selection in this change. Each frame records
++which of these exist (`hasCardAction`, `actionableItemIDs`), so a saved card knows before any JavaScript
++runs. Changing an extension's preference in Settings reruns each of its cards at once. A widget's own
++preferences are listed under it on the extension's settings page, and a widgets-only extension shows
++no launcher row there.
++
++The row and every card's last frame live beside `extension-commands.json`, as channel-local Application
++Support data outside the settings file and never in a settings backup: `widget-row.json` holds the cards,
++their order, their spans and Hide All Widgets, and `extension-widgets.json` holds one frame per card. Each
+ frame records the extension build it came from, so an update discards the frame it replaced.
+ 
+ ## What isn't supported yet
+@@ -928,7 +977,7 @@ frame records the extension build it came from, so an update discards the frame
+ | **`net` / `tls`**                                            | Resolve but throw on use. Nothing bridges a raw socket; a bundled `ws` reaches the network through the WebSocket bridge instead. `tls.TLSSocket` is the one exception: `http2-wrapper`, inside `got`, derives a class from one at import time, so it constructs as an inert duplex.                                                         |
+ | **Streaming HTTP**                                           | The bridge answers a request with the whole body at once, so `http.request` delivers one chunk and `Response.body` replays bytes that already arrived. Server-sent events, network-level progress and backpressure onto the socket are all out of reach; `stream` itself is real enough to carry them the day the bridge is.                |
+ | **Tool/AI-extension entry points (`tools/`)**                | Not surfaced.                                                                                                                                                                                                                                                                                                                               |
+-| **Widget cards in the palette**                              | A widget's manifest, bundle, content and refresh schedule all run, but nothing draws the row, offers its host menu or lets one be added from Settings yet; that surface is the next change.                                                                                                                                                  |
++| **A widget card's host menu, and keyboard access to the row** | Cards draw and answer clicks, but the host menu (refresh, resize, move, remove, Hide All Widgets, Manage Widgets) and keyboard access (Raycast's ↑ into the row, ←/→, ⌘⌥1…9) are the next change; adding one is the extension's settings page for now.                                                                                  |
+ 
+ ## Working on the runtime
+ 
+@@ -979,7 +1028,8 @@ never shares with an installed copy.
+ | Installed store version                            | `extension-versions.json`                             | yes               |
+ | `environment.supportPath`                          | `extension-support/<safe name>/`                      | yes               |
+ | Menu-bar activation and snapshot                   | `extension-commands.json`                             | yes               |
+-| Widget row and card frames                         | `extension-widgets.json`                              | yes               |
++| Widget row, Hide All Widgets                       | `widget-row.json`                                     | yes               |
++| Widget card frames                                 | `extension-widgets.json`                              | yes               |
+ | Icon override                                      | `UserDefaults` → `extensionAppearances`               | yes               |
+ | Command shortcuts                                  | `UserDefaults` → `hotkey.extensionCommand.<entry id>` | yes               |
+ | Favorites, hidden items                            | `UserDefaults` → `favoriteApps`, `hiddenItemKeys`     | yes               |
+diff --git a/docs/features/palette.md b/docs/features/palette.md
+index 39b745b57ed6580f9852318b083a6de628f58c74..8835de306ebee625ff768ed57170d6b49e4e907b 100644
+--- a/docs/features/palette.md
++++ b/docs/features/palette.md
+@@ -305,6 +305,34 @@ narrowed to the capsule, and so is the top drag strip, so neither reaches under
+ dimming is skipped while compact, since the window between the shapes is transparent and a dimming
+ layer would fill it. See [ui.md](../ui.md#panel-structure) for the shapes and the reveal.
+ 
++## Widget strip
++
++Source: `Features/Widgets/UI/WidgetStrip.swift`, `Features/Extensions/UI/Widgets/`.
++
++The widget row draws above root search, and only there: `WidgetStrip.shows(_:)` is the one rule the
++window's height and the view both read — launcher mode, an empty query, at least one card, "Hide All
++Widgets" off, and extensions enabled while any card is an extension's. Typing anything takes it away, as
++does every screen but the launcher.
++
++- **Compact** (the default): the cards sit below the bar, one glass shape each, in the space the collapsed
++  body leaves under the header. `PaletteWindowController.positionPanel` adds
++  `WidgetStrip.height(metrics:)` to `compactHeight` while the strip shows, keeping the top edge and
++  growing downward, and `RootPaletteView` re-runs `syncPaletteSize()` when `showsWidgetStrip` flips, the
++  way `paletteIsCollapsed` does.
++- **Expanded** with an empty query: the strip is pinned at the top of `LauncherScreen`'s content, above
++  Favorites and outside the scrolling list, so it costs the list height and never its scroll position.
++  Cards there sit on the panel's own glass and take a fill one step lighter than it.
++- **The strip owns the row's geometry.** It takes exactly `WidgetStrip.height(metrics:)` — the card
++  height plus its own insets, never a share of the panel — and hands each card `WidgetCardChrome` and
++  `WidgetStrip.cardHeight(metrics:)` as plain inputs, so the strip, not the extension card, decides how
++  tall a row is and what it is drawn on.
++- **It takes no selection index.** `PaletteRowIndex`, `LauncherScreen.rows` and the flat `selection` are
++  untouched: the strip is mouse only in this change, so a card click runs the widget's own primary action
++  and never moves the highlight. Keyboard access (↑ into the row, ←/→, ⌘⌥1…9) is a later change.
++- **"Hide All Widgets" hides the strip and pauses its manager.** `WidgetRowStore.isHidden` is tracked by
++  `AppCore`, which calls `ExtensionWidgetManager.setPaused(_:)`: no card runs or is scheduled while the row
++  is hidden, and every frame survives for when it is shown again.
++
+ ## Window placement
+ 
+ `PaletteWindowController` resolves the visible content anchor (left edge + top edge) **once per summon** and reuses it
