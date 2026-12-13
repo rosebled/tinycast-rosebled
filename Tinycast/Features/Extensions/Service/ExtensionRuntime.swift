@@ -103,11 +103,13 @@ final class ExtensionRuntime: @unchecked Sendable {
             .invokeMethod("boot", withArguments: [payload])
     }
 
-    /// Load and mount one command. `code` is its prebuilt CommonJS bundle.
+    /// Load and mount one command. `code` is its prebuilt CommonJS bundle; `root`, the extension's
+    /// folder when the bundle is not in it, bounds where its packages resolve.
     func start(
-        session: String, code: String, file: URL, mode: ExtensionCommandMode,
+        session: String, code: String, file: URL, root: URL? = nil, mode: ExtensionCommandMode,
         context launchContext: ExtensionLaunchContext
     ) async {
+        let root = (root ?? file.deletingLastPathComponent()).path
         let payload = launchContext.jsonString()
         await onQueue { context in
             let compiled = context.objectForKeyedSubscript("__tinycast")
@@ -115,7 +117,7 @@ final class ExtensionRuntime: @unchecked Sendable {
                 "start",
                 withArguments: [
                     session, code, file.path, file.deletingLastPathComponent().path,
-                    mode.rawValue, payload
+                    mode.rawValue, payload, root,
                 ])
         }
     }
