@@ -64,11 +64,16 @@ function collectEnums(source) {
 const publicPath = (path) => path.replace(/_\d+(\.|$)/g, "$1");
 
 const { enums: rawEnums, aliases } = collectEnums(dts);
-const supportedNamespaces = new Set(["Alert", "Image", "OAuth", "Toast", "WindowManagement"]);
+const supportedNamespaces = new Set(["Alert", "Image", "OAuth", "Toast", "Widget", "WindowManagement"]);
+// The widget templates' enums are declared at the top level; extensions reach them on the template.
+const renamed = new Map([
+  ["WidgetListLayout", "Widget.List.Layout"],
+  ["WidgetGaugesVariant", "Widget.Gauges.Variant"],
+]);
 const enums = new Map();
 for (const [path, members] of rawEnums) {
   if (!members.length) continue;
-  const clean = publicPath(path);
+  const clean = renamed.get(publicPath(path)) ?? publicPath(path);
   if (clean.includes(".") && !supportedNamespaces.has(clean.split(".")[0])) continue;
   if (!enums.has(clean)) enums.set(clean, members);
 }

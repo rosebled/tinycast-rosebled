@@ -1738,6 +1738,77 @@ export async function runFixtures() {
     check("null commits an empty screen", harness.state.trees.length > 0 && !findNode(harness.state.trees.at(-1), "MenuBarExtra"));
   });
 
+  await run("Widget list mounts its template with actions", `
+    import { Action, ActionPanel, Widget } from "@raycast/api";
+    import { useEffect, useState } from "react";
+    export default function Command() {
+      const [loading, setLoading] = useState(true);
+      useEffect(() => { setLoading(false); }, []);
+      return <Widget.List isLoading={loading} layout={Widget.List.Layout.Rows}
+        actions={<ActionPanel><Action title="Open" onAction={() => {}} /></ActionPanel>}>
+        <Widget.List.Item title="First" subtitle={{ value: "2h ago", color: "secondaryText" }}
+          actions={<ActionPanel><Action title="Act" onAction={() => { globalThis.clicked = "first"; }} /></ActionPanel>} />
+        <Widget.List.Item title="Second" accessories={[{ text: "3" }]} />
+      </Widget.List>;
+    }
+  `, "view", async (harness) => {
+    const root = findNode(harness.state.trees.at(-1), "Widget.List");
+    check("root is a Widget.List", root !== undefined);
+    check("settles on isLoading false", root?.props.isLoading === false);
+    check("carries the layout", root?.props.layout === "rows");
+    check("card actions hoist into a slot", typeof root?.props?.actions?.children?.[0]?.props?.onAction?.$fn === "string");
+    const items = (root?.children ?? []).filter((node) => node.type === "Widget.List.Item");
+    check("mounts both items", items.length === 2, String(items.length));
+    check(
+      "an extension callback is not marked",
+      items[0]?.props?.actions?.children?.[0]?.props?.nonCallback === undefined,
+    );
+    check("keeps the subtitle's colour", items[0]?.props.subtitle?.color === "secondaryText");
+    check("keeps accessories", items[1]?.props.accessories?.[0]?.text === "3");
+    const handler = items[0]?.props?.actions?.children?.[0]?.props?.onAction?.$fn;
+    harness.call(`__tinycast.dispatch("s1", ${JSON.stringify(handler)}, "[]", true)`);
+    check("item action dispatches", harness.call("globalThis.clicked") === "first");
+  });
+
+  await run("Widget actions: copy stays a callback, quick look does not", `
+    import { Action, ActionPanel, Widget } from "@raycast/api";
+    export default function Command() {
+      return <Widget.List isLoading={false}
+        actions={<ActionPanel><Action.CopyToClipboard content="x" /><Action.ToggleQuickLook /></ActionPanel>} />;
+    }
+  `, "view", async (harness) => {
+    const actions = findAll(harness.state.trees.at(-1), "Action");
+    check("copy is a plain callback", actions[0]?.props.nonCallback === undefined);
+    check("quick look is marked non-callback", actions[1]?.props.nonCallback === true);
+  });
+
+  await run("Widget timers and charts send epoch milliseconds", `
+    import { Widget } from "@raycast/api";
+    const start = new Date("2026-12-11T10:00:00Z");
+    export default function Command() {
+      return <Widget.Charts isLoading={false}>
+        <Widget.Charts.Item title="Price" points={[{ time: start, value: 3 }, { time: start.getTime() + 60000, value: 4 }]}
+          start={start} end={start.getTime() + 120000} />
+      </Widget.Charts>;
+    }
+  `, "view", async (harness) => {
+    const item = findNode(harness.state.trees.at(-1), "Widget.Charts.Item");
+    const start = Date.parse("2026-12-11T10:00:00Z");
+    check("points carry millisecond times", item?.props.points?.[0]?.time === start);
+    check("the end is milliseconds too", item?.props.end === start + 120000);
+  });
+
+  await run("Widget timer dates become milliseconds", `
+    import { Widget } from "@raycast/api";
+    const endsAt = new Date("2026-12-11T10:10:00Z");
+    export default function Command() {
+      return <Widget.Timer title="Pasta" endsAt={endsAt} duration={600000} />;
+    }
+  `, "view", async (harness) => {
+    const root = findNode(harness.state.trees.at(-1), "Widget.Timer");
+    check("endsAt is epoch milliseconds", typeof root?.props.endsAt === "number" && root.props.endsAt === Date.parse("2026-12-11T10:10:00Z"));
+  });
+
   console.log("\n▶ Errors surface instead of crashing");
   const harness = createHarness();
   harness.boot(bootConfig());
@@ -1755,10 +1826,15 @@ export async function runFixtures() {
 }
 
 function findNode(tree, type) {
+  return findAll(tree, type)[0];
+}
+
+function findAll(tree, type) {
+  const found = [];
   const stack = [...(tree?.children ?? [])];
   while (stack.length) {
     const node = stack.shift();
-    if (node.type === type) return node;
+    if (node.type === type) found.push(node);
     stack.push(...(node.children ?? []));
     // Slot props hold real nodes too (actions, metadata, detail).
     for (const value of Object.values(node.props ?? {})) {
@@ -1766,7 +1842,7 @@ function findNode(tree, type) {
       else if (Array.isArray(value)) stack.push(...value.filter((entry) => entry && entry.type));
     }
   }
-  return undefined;
+  return found;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) await runFixtures();
