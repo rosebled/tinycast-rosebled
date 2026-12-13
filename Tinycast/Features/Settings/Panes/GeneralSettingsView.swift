@@ -95,6 +95,7 @@ struct GeneralSettingsView: View {
                     SettingsRowTitle(.generalAppearance, "Show animations")
                 }
                 InterfaceSizeRow()
+                SearchBarIconRow()  // tinycast-rosebled
                 WindowModeRow()
                     .background {
                         if !settings.compactMode {
