@@ -138,3 +138,30 @@ capitalization adaptation on and off,
 model switching and idle release/reload. Check both processes in Activity Monitor, and validate
 Debug and Release helper names, signatures and architecture slices. Model conversions and their
 source licences must be reviewed before distribution; swapping one requires real-audio validation.
+
+## Apple recognizer and live transcript (tinycast-rosebled)
+
+Settings → Dictation → Recognizer picks *Apple SpeechAnalyzer* (`SpeechTranscriber` through
+`SpeechAnalyzer`) instead of the downloaded models; the Model section is then disabled.
+
+- It runs in the app, not the helper: the analyzer is a system service, and the helper's pipe is one
+  request, one result. Nothing is downloaded by Tinycast; *Install* asks `AssetInventory` for the
+  system language's assets, which macOS manages. The locale follows the system language.
+- `DictationCapture.onSamples` hands every accepted sample to the recognizer on the capture queue.
+  An `AsyncStream` holds samples until the analyzer reports its format; conversion runs off-main.
+  Without Apple selected, the tap is nil.
+- The engine is read when a session begins. The token, cues, ducking, the five-minute limit,
+  Return/Escape and delivery are the chunked path's; finishing ends the input, waits for every pending
+  result to settle, then delivers what live insertion has not.
+- Live insertion pastes only finalized results. Volatile text is shown, never pasted.
+- *Show live transcript* (on by default) draws the last three lines above the capsule in a separate
+  nonactivating panel that never becomes key, so Return and Escape still reach the capsule. Settled
+  text is primary, volatile text secondary. The bubble and its toggle exist only with Apple
+  SpeechAnalyzer; Parakeet and Qwen show no live text, though Insert while recording still pastes
+  their chunks.
+- Both preferences are plain `UserDefaults` keys (`rosebledDictationEngine`, `rosebledDictationLiveTranscript`),
+  as the fork's patches keep them, so they are outside `settings.json` and backups.
+
+`DictationTranscriptTests` checks settled and volatile assembly, delivery bookkeeping and the
+bubble's word-boundary tail. `DictationFieldTests` leaves the recognizer unset, so its sessions take
+the chunked path.
