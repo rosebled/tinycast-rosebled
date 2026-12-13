@@ -238,11 +238,15 @@ final class SettingsProcessController {
             core.extensions.widgets?.refresh(extensionName: name)
         case .setWidgetInRow(let source, let isInRow):
             if isInRow {
-                core.widgetRow.add(source)
+                core.widgetRow.add(source, id: core.widgetManager.rowID(for: source))
             } else if let placement = core.widgetRow.placements.first(where: { $0.source == source }) {
                 core.widgetRow.remove(placement.id)
             }
             send(makeStatus())
+        case .changeWidgetRow(let change):
+            core.widgetRow.apply(change)
+        case .showWidgetManager:
+            core.widgetManager.show()
         case .discardBackup(let id):
             if stagedBackup?.preview.id == id { discardStagedBackup() }
         case .checkForUpdates:
@@ -452,7 +456,8 @@ final class SettingsProcessController {
         var status = MainAppStatus.Extensions(
             catalogRevision: extensions.installed.hashValue,
             updates: extensions.updates.mapValues(\.title), updating: extensions.updating)
-        status.widgets = core.widgetRow.placements.map(\.source)
+        status.widgetPlacements = core.widgetRow.placements
+        status.widgetsHidden = core.widgetRow.isHidden
         for owner in extensions.installed {
             let name = owner.manifest.name
             status.appearances[name] = extensions.appearances.appearance(for: name)

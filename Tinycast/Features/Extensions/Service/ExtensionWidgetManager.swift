@@ -190,6 +190,12 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
         runNext()
     }
 
+    /// The card menu's Refresh Widget: that card alone reruns, its siblings untouched.
+    func refresh(placementID: UUID) {
+        guard !isPaused, placements.contains(where: { $0.id == placementID }) else { return }
+        enqueue(Request(placementID: placementID))
+    }
+
     func setVisible(_ visible: Bool) {
         guard visible, !isPaused else { return }
         let now = Date()

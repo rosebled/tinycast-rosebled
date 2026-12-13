@@ -84,7 +84,8 @@ A stable run then fans out to a second job, `universal`, which rebuilds the same
 `ARCHS="arm64 x86_64"` and attaches `Tinycast-Universal-<version>.dmg` / `.zip` to the release the
 first job created, then bumps `tinycast-universal`. macOS 26 is the last release that boots on Intel,
 and those Macs need both slices. Both jobs pin `ARCHS` explicitly and assert the slices on _every_
-shipping binary (the app, `ClipboardTextHelper`, `FileIndexHelper` and `Tinycast Dictation`):
+shipping binary (the app, `ClipboardTextHelper`, `FileIndexHelper`, `libNowPlayingBridge.dylib` and
+`Tinycast Dictation`):
 trusting `ARCHS_STANDARD` is what shipped a thin arm64 build to Intel users once already, and it
 also keeps the Apple silicon download from silently gaining a slice it never needs. A thin helper
 inside a universal app is the quiet form of the same bug: the app boots on Intel and only clipboard

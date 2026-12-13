@@ -20,6 +20,8 @@ enum CommandID: String, CaseIterable, Codable, Sendable {
     case openInBrowser = "command:open-in-browser"
     case runShellCommand = "command:run-shell-command"
     case runInTerminal = "command:run-in-terminal"  // tinycast-rosebled
+    case manageWidgets = "command:manage-widgets"  // tinycast-rosebled
+    case toggleWidgetVisibility = "command:toggle-widget-visibility"  // tinycast-rosebled
     case createCustomCommand = "command:create-custom-command"
     case searchCustomCommands = "command:search-custom-commands"
     case define = "command:define"
@@ -98,6 +100,8 @@ enum CommandID: String, CaseIterable, Codable, Sendable {
         case .openInBrowser: return "Open in Browser"
         case .runShellCommand: return "Run Shell Command"
         case .runInTerminal: return "Run in Terminal"  // tinycast-rosebled
+        case .manageWidgets: return "Manage Widgets"  // tinycast-rosebled
+        case .toggleWidgetVisibility: return "Toggle Widget Visibility"  // tinycast-rosebled
         case .createCustomCommand: return "Create Custom Command"
         case .searchCustomCommands: return "Search Custom Commands"
         case .define: return "Define Word"
@@ -152,6 +156,7 @@ enum CommandID: String, CaseIterable, Codable, Sendable {
         case .runShellCommand, .runInTerminal, .createCustomCommand, .searchCustomCommands:
             return "terminal.fill"
         case .define: return "book.closed.fill"
+        case .manageWidgets, .toggleWidgetVisibility: return "rectangle.3.group.fill"  // tinycast-rosebled
         case .joinNextMeeting: return "video.fill"
         case .mySchedule: return "calendar"
         case .createEvent: return "calendar.badge.plus"
@@ -202,7 +207,7 @@ enum CommandID: String, CaseIterable, Codable, Sendable {
             return .red
         case .showNotes, .createNote, .searchNotes: return .yellow
         case .createWindowLayout, .captureWindowLayout, .switchRoom, .createRoom,
-            .switchToPreviousRoom, .tidyCurrentRoom:
+            .switchToPreviousRoom, .tidyCurrentRoom, .manageWidgets, .toggleWidgetVisibility:
             return .mint
         case .exportSettings, .importSettings, .importFromRaycast: return .cyan
         case .support: return .pink

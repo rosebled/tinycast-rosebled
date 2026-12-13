@@ -869,11 +869,13 @@ extensions / 114 of 147 view commands** boot and render. `Scripts/raycast-runtim
 
 ## Widgets
 
-A widget is a card an extension draws above root search: one of Raycast's fixed templates, refreshing on
-a schedule of its own. **This half runs and draws them** — manifest, install, the JS components, the
-content model, the host lifecycle and the cards a palette strip lays out. The card's host menu (refresh,
-resize, move, remove, Hide All Widgets, Manage Widgets), the Manage Widgets command and its Settings pane
-come next; the row is added to from an extension's own settings page (see [palette.md](palette.md#widget-strip)).
+A widget is a card drawn above root search: either one an extension supplies — one of Raycast's fixed
+templates, refreshing on a schedule of its own — or one of Tinycast's own built-in cards, which live
+in `Features/Widgets/` and are no extension's business. **This half runs and draws the extension
+ones** — manifest, install, the JS components, the content model, the host lifecycle and the cards a
+palette strip lays out. The card's host menu (refresh, resize, move, remove, Hide All Widgets, Manage
+Widgets), the Manage Widgets command and its Settings pane come next; an extension's widget is added
+to the row from that extension's own settings page (see [palette.md](palette.md#widget-strip)).
 
 A manifest carries a top-level `widgets` array beside `commands`, and an extension with widgets but no
 commands is a valid extension (`ExtensionManifest` still refuses one with neither). Each entry is
@@ -935,12 +937,12 @@ and four are 3 each. A stored row that no longer fills the board falls back to a
 larger or smaller step takes the nearest arrangement where that one card changes size.
 
 The cards are `Features/Extensions/UI/Widgets/` and nothing outside that folder reaches inside them:
-`ExtensionWidgetCard` draws one card at a given width, height and chrome, `ExtensionWidgetTemplateViews`
+`ExtensionWidgetCard` draws one card at a given width and height, `ExtensionWidgetTemplateViews`
 holds one view per template. The row owns that geometry: `WidgetStrip.cardHeight(metrics:)` is the one
-card height, and `WidgetCardChrome` says whether a card sits on the compact bar's glass or the panel's
-fill; both are plain inputs to the card, so palette code never names an extension type. A card is a fill
-one step lighter than the panel, no border, a 16-point corner concentric with the panel's 26, and a
-104-point height; two levels of type (one hero value, muted secondaries), text leading and one graphic
+card height, a plain input to the card, so palette code never names an extension type. A card is tinted
+glass drawn past its edge and clipped to an 18-point corner (concentric with the panel's 26 across the
+row's 8-point inset), so a one-point hairline at the window edge's brightness is its only border, and a
+64-point height; two levels of type (one hero value, muted secondaries), text leading and one graphic
 trailing, colour only where it means something. Charts are a thin line over a gradient that fades to
 clear with no axes, and a gap in the points breaks both line and gradient rather than bridging them,
 leaving a lone point as a dot. Timed points sit at their time between `start` and `end` (points outside

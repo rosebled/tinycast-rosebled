@@ -123,6 +123,7 @@ enum SettingsFileSchema {
         case .snippetsFolder: return bind(settings, \.snippetsFolder, accept: folder)
         case .snippetDefaultAction: return bind(settings, \.snippetDefaultAction)
         case .snippetsCommands: return launcher.commandsBinding(for: key, owner: .snippets)
+        case .widgetsCommands: return launcher.commandsBinding(for: key, owner: .widgets)  // tinycast-rosebled
         case .navigationEnabled: return bind(settings, \.navigationEnabled)
         case .menuSearchShowsAppleMenu: return bind(settings, \.menuSearchShowsAppleMenu)
         case .menuSearchDisabledApps: return bind(settings, \.menuSearchDisabledApps)

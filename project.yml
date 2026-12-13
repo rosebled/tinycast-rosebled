@@ -64,6 +64,7 @@ targets:
           - Features/Clipboard/Service/ClipboardTextHelper.swift
           - Features/Dictation/Helper
           - Features/FileSearch/Helper
+          - Features/Widgets/Helper
           - Resources/EmojiKeywords
       # A folder reference keeps the packs in their own directory, which `EmojiIndex` lists.
       - path: Tinycast/Resources/EmojiKeywords
@@ -94,6 +95,14 @@ targets:
           subpath: Contents/Helpers
       # The crawl runs out of process, so its memory is returned when the helper exits.
       - target: FileIndexHelper
+        link: false
+        embed: true
+        codeSign: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers
+      # Loaded by /usr/bin/perl, never by the app: macOS lets perl read Now Playing.
+      - target: NowPlayingBridge
         link: false
         embed: true
         codeSign: true
@@ -184,6 +193,23 @@ targets:
         PRODUCT_MODULE_NAME: FileIndexHelper
         SKIP_INSTALL: YES
         SWIFT_OPTIMIZATION_LEVEL: -O
+
+  NowPlayingBridge:
+    type: library.dynamic
+    platform: macOS
+    sources:
+      - Tinycast/Features/Widgets/Helper/NowPlayingBridge.swift
+    configFiles:
+      Debug: Config/Tinycast.xcconfig
+    settings:
+      base:
+        # Pinned: release.yml's PRODUCT_NAME would rename the dylib NowPlayingBridgeClient loads.
+        PRODUCT_NAME: NowPlayingBridge
+        EXECUTABLE_PREFIX: lib
+        EXECUTABLE_NAME: libNowPlayingBridge.dylib
+        PRODUCT_MODULE_NAME: NowPlayingBridge
+        SKIP_INSTALL: YES
+        DYLIB_INSTALL_NAME_BASE: "@rpath"
 
   DictationHelper:
     type: application

@@ -307,31 +307,127 @@ layer would fill it. See [ui.md](../ui.md#panel-structure) for the shapes and th
 
 ## Widget strip
 
-Source: `Features/Widgets/UI/WidgetStrip.swift`, `Features/Extensions/UI/Widgets/`.
+Source: `Features/Widgets/UI/WidgetStrip.swift`, `Features/Widgets/UI/BuiltIn/`,
+`Features/Widgets/Service/WidgetFeedCoordinator.swift`, `Features/Extensions/UI/Widgets/`.
 
 The widget row draws above root search, and only there: `WidgetStrip.shows(_:)` is the one rule the
 window's height and the view both read — launcher mode, an empty query, at least one card, "Hide All
 Widgets" off, and extensions enabled while any card is an extension's. Typing anything takes it away, as
 does every screen but the launcher.
 
-- **Compact** (the default): the cards sit below the bar, one glass shape each, in the space the collapsed
-  body leaves under the header. `PaletteWindowController.positionPanel` adds
-  `WidgetStrip.height(metrics:)` to `compactHeight` while the strip shows, keeping the top edge and
-  growing downward, and `RootPaletteView` re-runs `syncPaletteSize()` when `showsWidgetStrip` flips, the
-  way `paletteIsCollapsed` does.
+- **Compact** (the default): the bar becomes one panel holding the search row and the cards, as Raycast
+  draws it. `CompactWidgetPanel` replaces `CompactBar` while the strip shows: square glass under
+  `panelScrim` and the theme backdrop, clipped to the `panel` corner (rounded glass feathers its own
+  edge, as the expanded panel's does), with the bar's shortcuts as inset `frosted` circles at the row's
+  trailing end instead of beads off a capsule; `CompactWidgetPanel.rowWidth` narrows the header to stop
+  short of them. It asks the window to re-trace its outline a moment after it draws, or macOS outlines the
+  default window shape. The row keeps its `headerPadding` above and below and the strip drops its own top
+  inset (`WidgetStrip(compact: true)`), so the row sits centred over the cards. The Quick AI hint skips
+  `CompactBarRevealFade`, which only waits for the capsule's buttons to bead out.
+  `PaletteWindowController.positionPanel` adds `WidgetStrip.height(metrics:)` to `compactHeight` while
+  the strip shows, keeping the top edge and growing downward, and `RootPaletteView` re-runs
+  `syncPaletteSize()` when `showsWidgetStrip` flips, the way `paletteIsCollapsed` does.
 - **Expanded** with an empty query: the strip is pinned at the top of `LauncherScreen`'s content, above
   Favorites and outside the scrolling list, so it costs the list height and never its scroll position.
-  Cards there sit on the panel's own glass and take a fill one step lighter than it.
-- **The strip owns the row's geometry.** It takes exactly `WidgetStrip.height(metrics:)` — the card
-  height plus its own insets, never a share of the panel — and hands each card `WidgetCardChrome` and
-  `WidgetStrip.cardHeight(metrics:)` as plain inputs, so the strip, not the extension card, decides how
-  tall a row is and what it is drawn on.
+  Cards there sit on the panel's own glass.
+- **The strip owns the row's geometry.** It takes the card height plus its own insets, never a share of
+  the panel, and hands each card `WidgetStrip.cardHeight(metrics:)` (64 points, a compact row's height
+  give or take) as a plain input, so the strip, not the extension card, decides how tall a row is.
+- **Every card is the same surface.** `SpaceTheme.tinted(.regular)` glass, drawn past the card on every
+  side and clipped to an 18-point corner (concentric with the panel's 26 across the strip's 8-point
+  inset), so the glass's own rim is cut away and a one-point hairline at 12 % white, the brightness of the
+  window's edge, is the card's only edge.
 - **It takes no selection index.** `PaletteRowIndex`, `LauncherScreen.rows` and the flat `selection` are
   untouched: the strip is mouse only in this change, so a card click runs the widget's own primary action
   and never moves the highlight. Keyboard access (↑ into the row, ←/→, ⌘⌥1…9) is a later change.
+- **A card is Tinycast's own or an extension's.** `WidgetSource` is `.builtIn(BuiltInWidget)` or
+  `.extensionWidget(name:widget:)`. The strip draws the first from `Features/Widgets/UI/BuiltIn/` and
+  hands the second to `ExtensionWidgetManager`, so only extension placements reach the manager and a
+  built-in card never starts a JavaScript session. With Extensions off, `WidgetStrip.shown(_:)` drops
+  the extension cards and keeps the built-ins, and the strip hides only when nothing is left. **The two kinds share the row's geometry and
+  no view code**: a built-in card duplicates the surface it draws instead of reaching into
+  `Features/Extensions/`.
+- **The five built-in cards**, each fixed at `WidgetStrip.cardHeight(metrics:)` and adapting its
+  content to its span (3, 4, 6, 8, 9 or 12 of twelve columns; narrow shows one fact, wide shows more):
+  - **Calendar** (`BuiltInWidget.schedule`) reads `CalendarStore` while `calendarEnabled`. `ScheduleAgenda`
+    picks the rest of today (ongoing, all-day and still to come, declined left out) or, once that is
+    empty, the next day with events inside the span Settings › Calendar fetches. A header names the day
+    ("Today", "Tomorrow" or the weekday) and its date, held still while the rows under it page two at a
+    time (`ScheduleRowPager`: while the pointer is over it, a local scroll monitor turns one trackpad swipe or
+    one wheel notch into one page via `PageFlipGesture`, ignores momentum and consumes the events so the
+    list beneath stays put; one dot per page on the trailing edge): a bar in the
+    calendar's colour, the title, and its start time, "Now" or "All day" at the trailing edge. A card at
+    least half the row adds a second column past a hairline: the next day with events after the first
+    (`ScheduleAgenda.days`), or nothing extra when the span holds none. Each column pages on its own. With nothing
+    left in the span it reads "No upcoming events", and with Calendar off or no access it says so.
+    A click opens `CalendarCoordinator.showSchedule()`, or Settings › Calendar while the feature or its
+    access is off.
+  - **Note** reads `NotesStore` while `notesEnabled`; `NotePreview` strips Markdown markers and shows
+    one line under the title. Its click opens the notes window, or Settings › Notes while Notes is
+    off.
+  - **Currency** reads `CurrencyRateStore`; `CurrencyQuotes` takes the reader's own currency as the
+    base (USD when the locale has none) and quotes two of USD, EUR, GBP, JPY and BTC against
+    one unit of it, below one to three significant digits. No snapshot, or no quote for the base, is a
+    quiet placeholder, and a card click does nothing.
+  - **Weather** reads `WeatherStore`: the city its time zone names, geocoded through Open-Meteo once per city
+    and labelled by `WeatherPlace` ("Chicago, IL" in the US, the city alone elsewhere). The reading is the
+    temperature over the place on the left and the condition symbol over its word from
+    `WeatherCode.condition` on the right, with today's high and low under it. Once the card is at least
+    half the row the reading shares it, past a hairline, with three to seven hour columns: "Now", then the
+    next hours, each its time over its symbol over its temperature. Symbols draw in one ink, and a clear or
+    partly cloudy sky after dark (Open-Meteo's `is_day`) draws the moon. Fahrenheit follows the reader's
+    measurement system; no snapshot is a quiet placeholder.
+  - **Now Playing** reads `NowPlayingStore`: play/pause (with previous and next once the card is half
+    the row), the artist over the title, and the artwork at the trailing edge with the playing app's icon
+    (`NowPlayingStore.sourceIcon`) badged on its corner; a track with no artwork shows that icon instead. It reads macOS's own Now Playing, so
+    any app's media shows. macOS refuses that to Tinycast's process, so `NowPlayingBridgeClient` runs
+    the bundled `libNowPlayingBridge.dylib` inside `/usr/bin/perl`, which it still allows (the
+    approach of ungive/mediaremote-adapter, credited in NOTICE.md). A track that reports playing long
+    past its end counts as paused. When the bridge cannot answer, or answers nothing while Spotify or
+    Music runs, the card falls back to those two over AppleScript, preferring a playing app, and says
+    "Nothing playing" when neither is.
+- **One owner feeds them.** `WidgetFeedCoordinator` on `AppCore` holds `WeatherStore` and
+  `NowPlayingStore`. `AppCore.synchronizeWidgetFeed()` tracks the palette, the row and the Extensions
+  switch, not the strip, so swapping the compact strip for the expanded one never stops a feed; every
+  state but a visible palette showing the strip stops all polling. Weather refetches at most every 30
+  minutes into `weather.json` in Caches; now playing polls every two seconds (each read is one short
+  `perl` process). Both use a private `.ephemeral` session with `urlCache = nil`, as
+  every networked feature does, and neither ever launches the app it reads: Spotify and Music are
+  checked through `NSRunningApplication` and their AppleScripts run behind
+  `if application "…" is running`, one at a time on a private serial queue (`NSAppleScript` is unsafe
+  on two threads at once), with stale reads discarded and a stopped feed dropping every task it ran.
 - **"Hide All Widgets" hides the strip and pauses its manager.** `WidgetRowStore.isHidden` is tracked by
   `AppCore`, which calls `ExtensionWidgetManager.setPaused(_:)`: no card runs or is scheduled while the row
   is hidden, and every frame survives for when it is shown again.
+- **Right-click a card for its menu**, Raycast's host-owned one (`WidgetCardMenu`, items from
+  `WidgetCardMenuBuilder`, read at the click so they match the row then): Open, Refresh Widget and
+  Configure Widget… on an extension's card (Configure opens Settings › Extensions), Configure Widget… on
+  Now Playing (Settings › Widgets), then Make Larger / Make Smaller, Move Left / Move Right, Remove
+  Widget, Hide All Widgets and Manage Widgets… (the manager window). An item the row cannot take is disabled. It is a native
+  `NSMenu` popped from a right-mouse-only catcher, so a left click still reaches the card.
+- **Manage Widgets is a main-app window** (`WidgetManagerCoordinator`, `WidgetManagerView`), opened by
+  the *Manage Widgets* command, the card menu's Manage Widgets… and Settings › Widgets' Manage button
+  (`SettingsAction.showWidgetManager`). Settings cannot draw it: only the main app has the cards' live
+  content. On top, the search row over the row as it will look (`WidgetRowEditor`, the strip's own
+  geometry, every card included, even one hidden while Extensions is off). Below, every widget, built-in
+  and from extensions, as a live preview at a third of the row. It is all drag and drop
+  (`WidgetDragPayload`): a drop on the row lands in a gap, before a card when over its left half and after it
+  when over its right half (empty space is the end), marked by a line while dragging
+  (`WidgetRowDropDelegate`). A widget from below is inserted there; a card is moved there
+  (`WidgetRowStore.move(_:toGap:)`); a card dragged down into the gallery is removed. Right-click a row card to resize, move or remove it,
+  and a gallery widget to add it or take it out. Cards in the row carry a green edge, and at four cards
+  the rest are dimmed and every add is refused with "Your row is full". While the window is open
+  every built-in feed runs (`synchronizeWidgetFeed`), and each extension widget outside the row runs
+  as a preview placement appended to the row's (`previewPlacements`), on open and then on its own interval, even with Hide All Widgets on;
+  closing drops them and their frames. A preview keeps one id while the window is open, so adding it
+  keeps its frame and removing a card turns it back into the same preview.
+- **Settings › Widgets is one page:** *Show Widgets* (undoes Hide All Widgets), *Manage Widgets*, Now
+  Playing's *Source* (Any App, the bridge then the AppleScript fallback, or pinned to Spotify or Music:
+  `NowPlayingSourceChoice`, a plain `rosebledNowPlayingSource` default the store reads each poll), and
+  the two commands, *Manage Widgets* and *Toggle Widget Visibility*, with alias and hotkey. Extensions
+  keep their widgets' Add/Remove on their own page. Settings changes the row only through
+  `SettingsAction.setWidgetInRow` and `.changeWidgetRow` (`WidgetRowChange`, applied by
+  `WidgetRowStore.apply`) and reads it from `MainAppStatus.Extensions.widgetPlacements`.
 
 ## Window placement
 
