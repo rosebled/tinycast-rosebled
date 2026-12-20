@@ -45,6 +45,8 @@ struct MainAppStatus: Codable, Equatable, Sendable {
         var appearances: [String: ExtensionAppearance] = [:]
         /// By command entry ID; the menu-bar snapshot stays behind, as no pane draws it.
         var commands: [String: ExtensionCommandMetadata] = [:]
+        /// The launcher's widget row, in order, so a pane can offer Add or Remove.
+        var widgets: [WidgetSource] = []
     }
 
     struct Updates: Codable, Equatable, Sendable {

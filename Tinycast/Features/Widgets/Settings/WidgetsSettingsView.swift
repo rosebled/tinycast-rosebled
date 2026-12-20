@@ -34,7 +34,7 @@ struct WidgetsSettingsView: View {
                     }
                 }
                 if !layout.slots.isEmpty {
-                    WidgetStrip(slots: layout.slots) { slot in
+                    WidgetSlotStrip(slots: layout.slots) { slot in
                         WidgetSample(
                             kind: slot.kind, compact: layout.slots.count > 2 && slot.span < 6, span: slot.span
                         )

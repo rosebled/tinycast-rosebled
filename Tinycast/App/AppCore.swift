@@ -49,6 +49,8 @@ final class AppCore {
     let currencyRates = CurrencyRateStore()
     let regionNumberFormat = RegionNumberFormatMonitor()
     let calendarStore = CalendarStore()
+    /// The launcher's widget row: what shows above root search, whether extension or built-in.
+    let widgetRow = WidgetRowStore()
     let meetingClock = MeetingClock()
     let updateChecker = UpdateCheckStore()
     let supportReminders: SupportReminderStore
@@ -353,6 +355,13 @@ final class AppCore {
             clipboardCoordinator.applyEnabled()
             extensions.start(appIndex: appIndex, coordinator: extensionCoordinator)
             extensionCoordinator.applyEnabled()
+            // The row is the only source of widget cards; the manager runs what it names.
+            track(widgetRow, { _ = $0.placements }) { $0.synchronizeWidgetRow() }
+            track(widgetRow, { _ = $0.isHidden }) { $0.synchronizeWidgetRow() }
+            track(extensions, { _ = $0.installed }) { $0.synchronizeWidgetRow() }
+            // The manager is built on the feature switch, after the row is already loaded.
+            track(extensions, { _ = $0.widgets }) { $0.synchronizeWidgetRow() }
+            synchronizeWidgetRow()
             fileSearchCoordinator.applyEnabled()
             windowSwitchCoordinator.applyEnabled()
             menuSearchCoordinator.applyEnabled()
@@ -738,6 +747,8 @@ final class AppCore {
         textInjector.prepareForTermination()
         snippetListener.stop()
         snippetsStore.stop()
+        widgetRow.flush()
+        extensions.flushWidgetFrames()
         aiChats.reset()
         chatGPTSubscription.stop()
         mcpOAuth.stop()
@@ -796,6 +807,24 @@ final class AppCore {
             selection: selection, settings: aiSettings, subscription: chatGPTSubscription,
             installedAI: installedAI,
             guardrails: .permissiveContentTransformations)
+    }
+
+    // MARK: - Widget row
+
+    /// Pushes the row's extension cards into the manager, which schedules, runs and drops them.
+    func synchronizeWidgetRow() {
+        guard let widgets = extensions.widgets else { return }
+        // Hidden first, so the push neither schedules nor runs anything for a hidden row.
+        widgets.setPaused(widgetRow.isHidden)
+        widgets.onDropPlacements = { [weak self] ids in self?.widgetRow.remove(ids: ids) }
+        widgets.setPlacements(
+            widgetRow.placements.compactMap { placement in
+                placement.source.extensionWidget.map {
+                    ExtensionWidgetManager.Placement(
+                        id: placement.id, extensionName: $0.extensionName,
+                        widgetName: $0.widgetName)
+                }
+            })
     }
 
     // MARK: - Feature switches

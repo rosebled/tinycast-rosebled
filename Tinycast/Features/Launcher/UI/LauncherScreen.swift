@@ -558,50 +558,56 @@ struct LauncherScreen: PaletteScreen {
 
     @ViewBuilder
     private func content(selection: Int, scroll: ScrollIntent) -> some View {
-        LauncherList(
-            results: results,
-            selectedRowID: row(at: selection)?.id,
-            favorites: pinnedFavorites,
-            meetingCount: meetingCount,
-            suggestionCount: suggestionCount,
-            matchCount: matchCount,
-            numbersResults: !pinsFavorites,
-            scroll: scroll,
-            widgetSlots: widgetSlots,
-            selectedWidget: selection == 0 ? selectedWidget : nil,
-            onWidgetActions: { kind in
-                vm.selectedWidget = kind
-                vm.selection = 0
-                openActions()
-            },
-            card: leadCard,
-            cardSelected: isCardSelected(selection),
-            onActivateCard: {
-                vm.selection = cardIndex
-                activate(at: cardIndex)
-            },
-            onCardActions: {
-                guard hasPrimaryAction(at: cardIndex) else { return }
-                vm.selection = cardIndex
-                openActions()
-            },
-            onActivate: {
-                core.launcherCoordinator.launch(
-                    $0, searchQuery: vm.query, arguments: core.launcherCoordinator.argumentValues(for: $0))
-            },
-            onActions: { app in
-                if let index = rows.firstIndex(of: .entry(app)) { vm.selection = index }
-                openActions()
-            },
-            onActivateFavorite: { _ = launchFavorite(at: $0) },
-            onFavoriteActions: {
-                vm.selection = $0 + entryStart
-                openActions()
-            },
-            onDropped: { core.paletteCoordinator.dragLanded() },
-            files: fileSection,
-            fallbacks: fallbackSection
-        )
+        VStack(spacing: 0) {
+            // Pinned above the list and outside it, so the strip takes no selection index.
+            if WidgetStrip.shows(core) {
+                WidgetStrip(chrome: .panel)
+            }
+            LauncherList(
+                results: results,
+                selectedRowID: row(at: selection)?.id,
+                favorites: pinnedFavorites,
+                meetingCount: meetingCount,
+                suggestionCount: suggestionCount,
+                matchCount: matchCount,
+                numbersResults: !pinsFavorites,
+                scroll: scroll,
+                widgetSlots: widgetSlots,
+                selectedWidget: selection == 0 ? selectedWidget : nil,
+                onWidgetActions: { kind in
+                    vm.selectedWidget = kind
+                    vm.selection = 0
+                    openActions()
+                },
+                card: leadCard,
+                cardSelected: isCardSelected(selection),
+                onActivateCard: {
+                    vm.selection = cardIndex
+                    activate(at: cardIndex)
+                },
+                onCardActions: {
+                    guard hasPrimaryAction(at: cardIndex) else { return }
+                    vm.selection = cardIndex
+                    openActions()
+                },
+                onActivate: {
+                    core.launcherCoordinator.launch(
+                        $0, searchQuery: vm.query, arguments: core.launcherCoordinator.argumentValues(for: $0))
+                },
+                onActions: { app in
+                    if let index = rows.firstIndex(of: .entry(app)) { vm.selection = index }
+                    openActions()
+                },
+                onActivateFavorite: { _ = launchFavorite(at: $0) },
+                onFavoriteActions: {
+                    vm.selection = $0 + entryStart
+                    openActions()
+                },
+                onDropped: { core.paletteCoordinator.dragLanded() },
+                files: fileSection,
+                fallbacks: fallbackSection
+            )
+        }
     }
 
     private var fileSection: LauncherList.FileSection? {

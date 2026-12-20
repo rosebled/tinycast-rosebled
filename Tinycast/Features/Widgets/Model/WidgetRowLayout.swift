@@ -1,7 +1,7 @@
 import Foundation
 
 /// Raycast's card widths: shares of one twelve-column row that always fill it.
-enum ExtensionWidgetLayout {
+enum WidgetRowLayout {
     static let columns = 12
     static let maximumWidgets = 4
 
