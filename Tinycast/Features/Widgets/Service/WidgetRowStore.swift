@@ -29,6 +29,16 @@ final class WidgetRowStore {
     /// "Hide All Widgets": the row keeps its cards and stops drawing, and running, them.
     var isHidden: Bool { contents.isHidden }
 
+    /// The card the keyboard last selected (`WidgetRowKeyboard`), never saved: nil selects the first.
+    var keyboardCard: UUID?
+    /// Where that card stood, so a card removed under the selection hands it to the one now there.
+    @ObservationIgnored var keyboardIndex = 0
+
+    /// Whether the row draws this built-in card.
+    func shows(_ widget: BuiltInWidget) -> Bool {
+        !isHidden && placements.contains { $0.source.builtInWidget == widget }
+    }
+
     init(fileURL: URL = AppPaths.applicationSupport().appending(path: "widget-row.json")) {
         self.fileURL = fileURL
         try? FileManager.default.createDirectory(

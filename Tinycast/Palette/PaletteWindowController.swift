@@ -451,7 +451,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
                 return true
             }
             if core.palette.mode == .launcher, let zoom = Self.emojiGridZoom(from: event),
-                zoom != .actualSize, core.widgets.resizeSelected(by: zoom == .zoomIn ? 1 : -1)
+                zoom != .actualSize, WidgetRowKeyboard(core: core).resize(by: zoom == .zoomIn ? 1 : -1)  // tinycast-rosebled
             {
                 return true
             }

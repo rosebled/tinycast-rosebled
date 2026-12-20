@@ -34,7 +34,7 @@ struct LauncherScreen: PaletteScreen {
     /// Resolved in `init`: the palette indexes this several times per event, so it can't recompute.
     let rows: [Row]
     let widgetSlots: [WidgetLayout.Slot]
-    var hasWidgets: Bool { !widgetSlots.isEmpty }
+    var hasWidgets: Bool { !widgetSlots.isEmpty || WidgetStrip.shows(core) }  // tinycast-rosebled
     private var cardIndex: Int { hasWidgets ? 1 : 0 }
     var widgetNavigation: WidgetNavigation {
         WidgetNavigation(slots: widgetSlots, meetingID: meeting?.id, isPoppedToRoot: vm.isPoppedToRoot)
@@ -50,8 +50,8 @@ struct LauncherScreen: PaletteScreen {
     }
 
     func move(_ delta: Int, axis: PaletteAxis, from selection: Int) -> Int? {
-        guard axis == .horizontal, selection == 0, let selectedWidget else { return nil }
-        vm.selectedWidget = core.settings.widgetLayout.adjacent(to: selectedWidget, by: delta)
+        guard axis == .horizontal, selection == 0, hasWidgets else { return nil }
+        WidgetRowKeyboard(core: core).move(by: delta)  // tinycast-rosebled
         return 0
     }
 
@@ -118,7 +118,7 @@ struct LauncherScreen: PaletteScreen {
         self.suggestionCount = pinsFavorites ? ordered.suggestionCount : 0
         self.matchCount = matchCount
         widgetSlots = vm.query.isEmpty ? core.settings.widgetLayout.visible : []
-        var prefix: [Row] = widgetSlots.isEmpty ? [] : [.widgets]
+        var prefix: [Row] = widgetSlots.isEmpty && !WidgetStrip.shows(core) ? [] : [.widgets]  // tinycast-rosebled
         if let calc {
             prefix.append(.calc(calc))
         } else if let color {
@@ -179,7 +179,7 @@ struct LauncherScreen: PaletteScreen {
 
     var primaryActionTitle: String {
         switch row(at: clampedSelection) {
-        case .widgets: return selectedWidget.map(core.widgets.primaryTitle) ?? CommandID.manageWidgets.name
+        case .widgets: return WidgetRowKeyboard(core: core).primaryTitle  // tinycast-rosebled
         case .calc: return String(localized: "Copy Answer")
         case .color: return String(localized: "Copy Color")
         case .meeting(let meeting):
@@ -265,7 +265,7 @@ struct LauncherScreen: PaletteScreen {
 
     func actions(at selection: Int) -> PopoverMenuContent? {
         switch row(at: selection) {
-        case .widgets: return selectedWidget.map(core.widgets.actions)
+        case .widgets: return WidgetRowKeyboard(core: core).actions  // tinycast-rosebled
         case .calc(let result):
             return result.isActionable ? CalcActionsMenu.content(result: result, core: core) : nil
         case .color(let color):
@@ -297,7 +297,7 @@ struct LauncherScreen: PaletteScreen {
     func activate(at selection: Int) {
         switch row(at: selection) {
         case .widgets:
-            if let selectedWidget { core.widgets.activate(selectedWidget) }
+            WidgetRowKeyboard(core: core).activate()  // tinycast-rosebled
         // Error cards no-op — copyCalculatorResult only acts on value payloads.
         case .calc(let result): core.calculatorCoordinator.copyCalculatorResult(result)
         case .color(let color):

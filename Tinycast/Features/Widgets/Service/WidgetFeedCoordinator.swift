@@ -6,6 +6,7 @@ import Foundation
 final class WidgetFeedCoordinator {
     let weather = WeatherStore()
     let nowPlaying = NowPlayingStore()
+    @ObservationIgnored let upstream = UpstreamWidgetFeed()
 
     private var active: Set<BuiltInWidget> = []
     private var isVisible = false
@@ -20,6 +21,7 @@ final class WidgetFeedCoordinator {
     }
 
     func stop() {
+        upstream.stop()
         isVisible = false
         active = []
         apply()

@@ -25,7 +25,8 @@ struct WidgetStrip: View {
     static func shows(_ core: AppCore) -> Bool {
         let row = core.widgetRow
         guard !row.isHidden, core.palette.mode == .launcher else { return false }
-        guard core.palette.query.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
+        // Any character, a space included, takes the row away, as upstream's keyboard model expects.
+        guard core.palette.query.isEmpty else { return false }
         return !shown(row.placements, extensionsEnabled: core.extensions.isEnabled).isEmpty
     }
 
@@ -36,12 +37,15 @@ struct WidgetStrip: View {
 
     var body: some View {
         let placements = Self.shown(row.placements, extensionsEnabled: extensions.isEnabled)
+        // Only the expanded launcher's row takes the keyboard's selection.
+        let selected = compact ? nil : WidgetRowKeyboard(core: core).highlighted
         let key = VisibilityKey(
             isVisible: palette.isVisible, placements: placements.map(\.id),
             hasManager: extensions.widgets != nil)
         HStack(spacing: metrics.scaled(Style.gap)) {
             ForEach(placements) { placement in
                 WidgetCardView(id: placement.id, source: placement.source, span: placement.span)
+                    .widgetSelection(placement.id == selected)
                     .frame(width: Self.width(of: placement.span, count: placements.count, metrics: metrics))
                     .widgetCardMenu { [core] in WidgetCardMenuBuilder(core: core).items(for: placement) }
             }
@@ -56,6 +60,7 @@ struct WidgetStrip: View {
             guard key.isVisible, extensions.widgets != nil else { return }
             extensions.widgets?.setVisible(true)
         }
+        .modifier(UpstreamWidgetFlightFeed(placements: placements))
     }
 
     private var ownHeight: CGFloat {

@@ -27,7 +27,11 @@ struct WidgetSourceDecodingTests {
 
     @Test func everyBuiltInCardHasItsOwnStableName() {
         let names = BuiltInWidget.allCases.map(\.rawValue)
-        #expect(names == ["schedule", "note", "currency", "weather", "nowPlaying"])
+        #expect(
+            names == [
+                "schedule", "note", "currency", "weather", "nowPlaying", "worldClocks", "flightTracker",
+                "aiUsage", "chatSessions", "cpu", "memory", "network",
+            ])
     }
 
     @Test @MainActor func anOldRowFileOpensWithItsExtensionCards() throws {

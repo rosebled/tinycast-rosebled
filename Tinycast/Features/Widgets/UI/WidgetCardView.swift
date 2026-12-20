@@ -41,6 +41,8 @@ struct WidgetCardView: View {
             WeatherWidgetCard(span: span, height: height)
         case .nowPlaying:
             NowPlayingWidgetCard(span: span, height: height)
+        case .worldClocks, .flightTracker, .aiUsage, .chatSessions, .cpu, .memory, .network:
+            UpstreamWidgetCard(widget: widget, span: span, height: height)
         }
     }
 

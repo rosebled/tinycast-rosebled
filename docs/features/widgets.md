@@ -1,5 +1,9 @@
 # Launcher widgets
 
+> **tinycast-rosebled:** this fork draws its own widget row instead (see
+> [palette.md](palette.md#widget-strip)). Upstream's row, Settings pane and gallery never show, and its
+> layout is kept empty; its sources and seven of its cards are reused there.
+
 ## Invariants
 
 - The expanded launcher shows one optional row only for an empty query. An empty or hidden layout

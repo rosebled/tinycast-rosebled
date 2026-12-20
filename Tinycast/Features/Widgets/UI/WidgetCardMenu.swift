@@ -5,6 +5,9 @@ import SwiftUI
 struct WidgetCardMenuItem {
     var title = ""
     var isEnabled = true
+    /// What ⌘K's menu draws beside it and the chord it names; the right-click menu shows neither.
+    var symbol: String?
+    var shortcut: String?
     var action: (@MainActor @Sendable () -> Void)?
 
     static var separator: WidgetCardMenuItem { WidgetCardMenuItem() }

@@ -337,9 +337,20 @@ does every screen but the launcher.
   side and clipped to an 18-point corner (concentric with the panel's 26 across the strip's 8-point
   inset), so the glass's own rim is cut away and a one-point hairline at 12 % white, the brightness of the
   window's edge, is the card's only edge.
-- **It takes no selection index.** `PaletteRowIndex`, `LauncherScreen.rows` and the flat `selection` are
-  untouched: the strip is mouse only in this change, so a card click runs the widget's own primary action
-  and never moves the highlight. Keyboard access (↑ into the row, ←/→, ⌘⌥1…9) is a later change.
+- **The keyboard reaches it as upstream's widget row is reached** (`WidgetRowKeyboard`, behind
+  one-line hooks in `LauncherScreen`, `RootPaletteView` and `PaletteWindowController`): the row is
+  upstream's `.widgets` row at flat index 0, and the selected card is `WidgetRowStore.keyboardCard`,
+  never `PaletteState.selectedWidget`. The list lands on the first result; a fresh ↑ from it (or from
+  compact search, which expands) selects a card, drawn with the row's selection fill
+  (`widgetSelection`); ← and → move between the shown cards and stop at the ends; Return runs the
+  card's action, named in the footer; ⌘K searches its actions; ⇧⌘↑/↓ page upstream's cards; ⌘+ / ⌘−
+  make it larger or smaller. A card's ⌘K menu is its own actions, then the right-click menu's row
+  edits. A fresh launcher or a ↑ from compact search starts on the first card; a moved card keeps
+  the selection, and a card removed under it hands it to the one now in its place. When the row or the meeting card comes or goes
+  under an open launcher, the selection stays on the same row (`WidgetRowNavigation`, as upstream's
+  `WidgetNavigation`). Upstream's own layout is kept empty (`AppCore.startWidgetRowGlue()`), so
+  `LauncherList` never draws upstream's `WidgetRow` and upstream's keys never act. A click still
+  runs the card's own action without moving the selection.
 - **A card is Tinycast's own or an extension's.** `WidgetSource` is `.builtIn(BuiltInWidget)` or
   `.extensionWidget(name:widget:)`. The strip draws the first from `Features/Widgets/UI/BuiltIn/` and
   hands the second to `ExtensionWidgetManager`, so only extension placements reach the manager and a
@@ -386,6 +397,19 @@ does every screen but the launcher.
     past its end counts as paused. When the bridge cannot answer, or answers nothing while Spotify or
     Music runs, the card falls back to those two over AppleScript, preferring a playing app, and says
     "Nothing playing" when neither is.
+- **Upstream's cards join the row** as `BuiltInWidget` cases with a `launcherWidget`: World Clocks,
+  Flight Tracker, AI Usage, AI Chat Sessions, CPU, Memory and Network, drawn in this row's style
+  (`UpstreamWidgetCard`) from upstream's services on `WidgetCoordinator` (clock zones and title
+  privacy from settings, flights, plan usage, chats, the system sampler). Upstream acts only on cards
+  in its own layout, which stays empty, so `UpstreamWidgetCards` runs the row's: their pages at the
+  row's spans, Return, and ⌘K items, as upstream's. Upstream's flight follows the row's card (a hook
+  in `WidgetCoordinator.flightNumber`), and the plan monitor tracks providers while the row holds AI
+  Usage (one in `PlanUsageCoordinator.applyEnabled`). `UpstreamWidgetFeed` runs the
+  shared CPU/memory/network sampler and the plan monitor while a shown strip (or the manager) holds
+  those cards, and the strip polls the flight (`UpstreamWidgetFlightFeed`). Upstream's Weather,
+  Agenda, Notes and Now Playing are left out: this row has its own. Settings › Widgets (in the
+  sidebar's Launcher group, where upstream put it) adds upstream's World Clocks and Flight Number
+  sections and its chat-title privacy toggle.
 - **One owner feeds them.** `WidgetFeedCoordinator` on `AppCore` holds `WeatherStore` and
   `NowPlayingStore`. `AppCore.synchronizeWidgetFeed()` tracks the palette, the row and the Extensions
   switch, not the strip, so swapping the compact strip for the expanded one never stops a feed; every
