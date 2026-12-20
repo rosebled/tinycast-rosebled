@@ -1,0 +1,130 @@
+diff --git a/Scripts/raycast-runtime/modules-fixtures.mjs b/Scripts/raycast-runtime/modules-fixtures.mjs
+index 146dc91cb6bbf2eff4696b39577f0157725a673f..ed08ba5b411ef71046d96e26cd926e92ba473f9f 100644
+--- a/Scripts/raycast-runtime/modules-fixtures.mjs
++++ b/Scripts/raycast-runtime/modules-fixtures.mjs
+@@ -12,12 +12,12 @@ export async function runModuleFixtures(check) {
+     mkdirSync(dirname(file), { recursive: true });
+     writeFileSync(file, typeof content === "string" ? content : JSON.stringify(content));
+   };
+-  const command = async (label, body, expected) => {
++  const command = async (label, body, expected, folder = extension) => {
+     const harness = createHarness();
+     harness.boot(bootConfig());
+     try {
+       harness.start("modules", `module.exports.default = () => { ${body} };`,
+-        join(extension, "cmd.js"), extension, "no-view", {});
++        join(folder, "cmd.js"), folder, "no-view", {}, extension);
+       await new Promise((resolve) => setTimeout(resolve, 20));
+       const result = harness.call("globalThis.result");
+       check(label, harness.state.failures.length === 0 && JSON.stringify(result) === JSON.stringify(expected),
+@@ -82,6 +82,9 @@ export async function runModuleFixtures(check) {
+       try { require("outside"); globalThis.result = false; }
+       catch { globalThis.result = true; }`, true);
+ 
++    await command("a bundle below the root still finds the extension's packages",
++      'globalThis.result = require("subpkg");', 42, join(extension, "widgets"));
++
+     write("node_modules/cycle/index.js", 'exports.first = true; exports.peer = require("./peer").first;');
+     write("node_modules/cycle/peer.js", 'exports.first = require("./index").first;');
+     await command("cycles see partial exports", 'globalThis.result = require("cycle");', { first: true, peer: true });
+diff --git a/Scripts/raycast-runtime/src/index.js b/Scripts/raycast-runtime/src/index.js
+index 794e8221f08d3b9ce01f3ada17c92747dd145109..79123157f00d147cc568a9976d705d81a7ce98c9 100644
+--- a/Scripts/raycast-runtime/src/index.js
++++ b/Scripts/raycast-runtime/src/index.js
+@@ -118,7 +118,7 @@ globalThis.__tinycast = {
+   },
+ 
+   // Menu-bar and view commands mount components; no-view commands await their default export.
+-  start(sessionId, code, filename, dirname, mode, contextJson) {
++  start(sessionId, code, filename, dirname, mode, contextJson, root) {
+     const context = JSON.parse(contextJson || "{}");
+     configureSystem(context);
+     const session = new Session(sessionId, hostCalls);
+@@ -130,7 +130,7 @@ globalThis.__tinycast = {
+       ...(context.launchProps ?? {}),
+     };
+     try {
+-      const exports = evaluateCommonJS(code, filename, dirname);
++      const exports = evaluateCommonJS(code, filename, dirname, root || dirname);
+       const entry = exports?.default ?? exports;
+       if (mode !== "no-view") {
+         if (typeof entry !== "function") {
+diff --git a/Scripts/raycast-runtime/src/modules.js b/Scripts/raycast-runtime/src/modules.js
+index 44296e0cabde64d651bc0906bb0fdd5e8ab4432a..9d55fa576bbe91007f08d7d83dd1531a1061cf24 100644
+--- a/Scripts/raycast-runtime/src/modules.js
++++ b/Scripts/raycast-runtime/src/modules.js
+@@ -177,11 +177,12 @@ nodeModules["module"].createRequire = () => nodeRequire;
+ 
+ /// Evaluate one CJS bundle. `filename`/`dirname` matter: extensions resolve bundled assets relative
+ /// to `__dirname`, and `environment.assetsPath` points at the same directory.
+-export function evaluateCommonJS(code, filename, dirname) {
++/// `root` is the extension's folder: a widget's bundle sits a level below it, its packages do not.
++export function evaluateCommonJS(code, filename, dirname, root = dirname) {
+   const module = { exports: {}, id: filename, filename, loaded: false, children: [], paths: [] };
+   const factory = globalThis.__tinycastCompile(code, filename);
+-  // The command's folder is the extension root; packages above it belong to the user, not to it.
+-  factory(module.exports, (request) => requireFrom(request, dirname, dirname), module, filename, dirname);
++  // Packages above the extension root belong to the user, not to it.
++  factory(module.exports, (request) => requireFrom(request, dirname, root), module, filename, dirname);
+   module.loaded = true;
+   return module.exports;
+ }
+diff --git a/Scripts/raycast-runtime/test.mjs b/Scripts/raycast-runtime/test.mjs
+index 46f5169c4c5d0de1a375e881f775b22ef8124bd7..768891ffd105c23ee3c190ea2768bc2bf1285537 100644
+--- a/Scripts/raycast-runtime/test.mjs
++++ b/Scripts/raycast-runtime/test.mjs
+@@ -121,9 +121,9 @@ export function createHarness({ onRender, onFail, verbose = false, stubs = {} }
+     boot(config) {
+       return runInContext(`__tinycast.boot(${JSON.stringify(JSON.stringify(config))})`, context);
+     },
+-    start(sessionId, code, filename, dirname, mode, ctx) {
++    start(sessionId, code, filename, dirname, mode, ctx, root = dirname) {
+       return runInContext(
+-        `__tinycast.start(${JSON.stringify(sessionId)}, ${JSON.stringify(code)}, ${JSON.stringify(filename)}, ${JSON.stringify(dirname)}, ${JSON.stringify(mode)}, ${JSON.stringify(JSON.stringify(ctx))})`,
++        `__tinycast.start(${JSON.stringify(sessionId)}, ${JSON.stringify(code)}, ${JSON.stringify(filename)}, ${JSON.stringify(dirname)}, ${JSON.stringify(mode)}, ${JSON.stringify(JSON.stringify(ctx))}, ${JSON.stringify(root)})`,
+         context,
+       );
+     },
+diff --git a/Tinycast/Features/Extensions/Service/ExtensionRuntime.swift b/Tinycast/Features/Extensions/Service/ExtensionRuntime.swift
+index 281e48c2e8458734896d3a0af7b4a5a49c049de9..0bae787e1ae2ad0b056dee8294664679245adbee 100644
+--- a/Tinycast/Features/Extensions/Service/ExtensionRuntime.swift
++++ b/Tinycast/Features/Extensions/Service/ExtensionRuntime.swift
+@@ -103,11 +103,13 @@ final class ExtensionRuntime: @unchecked Sendable {
+             .invokeMethod("boot", withArguments: [payload])
+     }
+ 
+-    /// Load and mount one command. `code` is its prebuilt CommonJS bundle.
++    /// Load and mount one command. `code` is its prebuilt CommonJS bundle; `root`, the extension's
++    /// folder when the bundle is not in it, bounds where its packages resolve.
+     func start(
+-        session: String, code: String, file: URL, mode: ExtensionCommandMode,
++        session: String, code: String, file: URL, root: URL? = nil, mode: ExtensionCommandMode,
+         context launchContext: ExtensionLaunchContext
+     ) async {
++        let root = (root ?? file.deletingLastPathComponent()).path
+         let payload = launchContext.jsonString()
+         await onQueue { context in
+             let compiled = context.objectForKeyedSubscript("__tinycast")
+@@ -115,7 +117,7 @@ final class ExtensionRuntime: @unchecked Sendable {
+                 "start",
+                 withArguments: [
+                     session, code, file.path, file.deletingLastPathComponent().path,
+-                    mode.rawValue, payload
++                    mode.rawValue, payload, root,
+                 ])
+         }
+     }
+diff --git a/Tinycast/Features/Extensions/Service/ExtensionWidgetManager.swift b/Tinycast/Features/Extensions/Service/ExtensionWidgetManager.swift
+index 1ba04748f9a317c74f4c4ce03b2dd8eba6253d7b..7d10dda92469ada991816635efb138717106a1b8 100644
+--- a/Tinycast/Features/Extensions/Service/ExtensionWidgetManager.swift
++++ b/Tinycast/Features/Extensions/Service/ExtensionWidgetManager.swift
+@@ -334,7 +334,8 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
+             try await session.runtime.boot(config: .current(supportDirectory: support))
+             guard isCurrent(session) else { return }
+             await session.runtime.start(
+-                session: session.id, code: code, file: session.bundle, mode: .view,
++                session: session.id, code: code, file: session.bundle,
++                root: session.owner.directory, mode: .view,
+                 context: launchContext(session, support: support))
+         } catch {
+             end(session, error: error.localizedDescription)

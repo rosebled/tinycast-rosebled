@@ -1,0 +1,3713 @@
+diff --git a/Scripts/raycast-runtime/fixtures.mjs b/Scripts/raycast-runtime/fixtures.mjs
+index d38d1efac50f9d749fb9012abea6ef6b0f87c58b..d1f46e92eced6d06bee2cb8958bcad37650a1a99 100644
+--- a/Scripts/raycast-runtime/fixtures.mjs
++++ b/Scripts/raycast-runtime/fixtures.mjs
+@@ -1738,6 +1738,77 @@ export async function runFixtures() {
+     check("null commits an empty screen", harness.state.trees.length > 0 && !findNode(harness.state.trees.at(-1), "MenuBarExtra"));
+   });
+ 
++  await run("Widget list mounts its template with actions", `
++    import { Action, ActionPanel, Widget } from "@raycast/api";
++    import { useEffect, useState } from "react";
++    export default function Command() {
++      const [loading, setLoading] = useState(true);
++      useEffect(() => { setLoading(false); }, []);
++      return <Widget.List isLoading={loading} layout={Widget.List.Layout.Rows}
++        actions={<ActionPanel><Action title="Open" onAction={() => {}} /></ActionPanel>}>
++        <Widget.List.Item title="First" subtitle={{ value: "2h ago", color: "secondaryText" }}
++          actions={<ActionPanel><Action title="Act" onAction={() => { globalThis.clicked = "first"; }} /></ActionPanel>} />
++        <Widget.List.Item title="Second" accessories={[{ text: "3" }]} />
++      </Widget.List>;
++    }
++  `, "view", async (harness) => {
++    const root = findNode(harness.state.trees.at(-1), "Widget.List");
++    check("root is a Widget.List", root !== undefined);
++    check("settles on isLoading false", root?.props.isLoading === false);
++    check("carries the layout", root?.props.layout === "rows");
++    check("card actions hoist into a slot", typeof root?.props?.actions?.children?.[0]?.props?.onAction?.$fn === "string");
++    const items = (root?.children ?? []).filter((node) => node.type === "Widget.List.Item");
++    check("mounts both items", items.length === 2, String(items.length));
++    check(
++      "an extension callback is not marked",
++      items[0]?.props?.actions?.children?.[0]?.props?.nonCallback === undefined,
++    );
++    check("keeps the subtitle's colour", items[0]?.props.subtitle?.color === "secondaryText");
++    check("keeps accessories", items[1]?.props.accessories?.[0]?.text === "3");
++    const handler = items[0]?.props?.actions?.children?.[0]?.props?.onAction?.$fn;
++    harness.call(`__tinycast.dispatch("s1", ${JSON.stringify(handler)}, "[]", true)`);
++    check("item action dispatches", harness.call("globalThis.clicked") === "first");
++  });
++
++  await run("Widget actions: copy stays a callback, quick look does not", `
++    import { Action, ActionPanel, Widget } from "@raycast/api";
++    export default function Command() {
++      return <Widget.List isLoading={false}
++        actions={<ActionPanel><Action.CopyToClipboard content="x" /><Action.ToggleQuickLook /></ActionPanel>} />;
++    }
++  `, "view", async (harness) => {
++    const actions = findAll(harness.state.trees.at(-1), "Action");
++    check("copy is a plain callback", actions[0]?.props.nonCallback === undefined);
++    check("quick look is marked non-callback", actions[1]?.props.nonCallback === true);
++  });
++
++  await run("Widget timers and charts send epoch milliseconds", `
++    import { Widget } from "@raycast/api";
++    const start = new Date("2026-12-11T10:00:00Z");
++    export default function Command() {
++      return <Widget.Charts isLoading={false}>
++        <Widget.Charts.Item title="Price" points={[{ time: start, value: 3 }, { time: start.getTime() + 60000, value: 4 }]}
++          start={start} end={start.getTime() + 120000} />
++      </Widget.Charts>;
++    }
++  `, "view", async (harness) => {
++    const item = findNode(harness.state.trees.at(-1), "Widget.Charts.Item");
++    const start = Date.parse("2026-12-11T10:00:00Z");
++    check("points carry millisecond times", item?.props.points?.[0]?.time === start);
++    check("the end is milliseconds too", item?.props.end === start + 120000);
++  });
++
++  await run("Widget timer dates become milliseconds", `
++    import { Widget } from "@raycast/api";
++    const endsAt = new Date("2026-12-11T10:10:00Z");
++    export default function Command() {
++      return <Widget.Timer title="Pasta" endsAt={endsAt} duration={600000} />;
++    }
++  `, "view", async (harness) => {
++    const root = findNode(harness.state.trees.at(-1), "Widget.Timer");
++    check("endsAt is epoch milliseconds", typeof root?.props.endsAt === "number" && root.props.endsAt === Date.parse("2026-12-11T10:10:00Z"));
++  });
++
+   console.log("\n▶ Errors surface instead of crashing");
+   const harness = createHarness();
+   harness.boot(bootConfig());
+@@ -1755,10 +1826,15 @@ export async function runFixtures() {
+ }
+ 
+ function findNode(tree, type) {
++  return findAll(tree, type)[0];
++}
++
++function findAll(tree, type) {
++  const found = [];
+   const stack = [...(tree?.children ?? [])];
+   while (stack.length) {
+     const node = stack.shift();
+-    if (node.type === type) return node;
++    if (node.type === type) found.push(node);
+     stack.push(...(node.children ?? []));
+     // Slot props hold real nodes too (actions, metadata, detail).
+     for (const value of Object.values(node.props ?? {})) {
+@@ -1766,7 +1842,7 @@ function findNode(tree, type) {
+       else if (Array.isArray(value)) stack.push(...value.filter((entry) => entry && entry.type));
+     }
+   }
+-  return undefined;
++  return found;
+ }
+ 
+ if (import.meta.url === `file://${process.argv[1]}`) await runFixtures();
+diff --git a/Scripts/raycast-runtime/gen-enums.mjs b/Scripts/raycast-runtime/gen-enums.mjs
+index b4d69c1cfb6cb096e69a6a2a041598cf3727e8e3..5628d983c07299411396092d1485c2981c1dcaf7 100644
+--- a/Scripts/raycast-runtime/gen-enums.mjs
++++ b/Scripts/raycast-runtime/gen-enums.mjs
+@@ -64,11 +64,16 @@ function collectEnums(source) {
+ const publicPath = (path) => path.replace(/_\d+(\.|$)/g, "$1");
+ 
+ const { enums: rawEnums, aliases } = collectEnums(dts);
+-const supportedNamespaces = new Set(["Alert", "Image", "OAuth", "Toast", "WindowManagement"]);
++const supportedNamespaces = new Set(["Alert", "Image", "OAuth", "Toast", "Widget", "WindowManagement"]);
++// The widget templates' enums are declared at the top level; extensions reach them on the template.
++const renamed = new Map([
++  ["WidgetListLayout", "Widget.List.Layout"],
++  ["WidgetGaugesVariant", "Widget.Gauges.Variant"],
++]);
+ const enums = new Map();
+ for (const [path, members] of rawEnums) {
+   if (!members.length) continue;
+-  const clean = publicPath(path);
++  const clean = renamed.get(publicPath(path)) ?? publicPath(path);
+   if (clean.includes(".") && !supportedNamespaces.has(clean.split(".")[0])) continue;
+   if (!enums.has(clean)) enums.set(clean, members);
+ }
+diff --git a/Scripts/raycast-runtime/package.json b/Scripts/raycast-runtime/package.json
+index 74471971952370bafcbaea1eb290e62e2816935f..413988f5b40df175c15fa3423ad7dc3d0965ea3a 100644
+--- a/Scripts/raycast-runtime/package.json
++++ b/Scripts/raycast-runtime/package.json
+@@ -8,7 +8,7 @@
+     "build": "node build.mjs"
+   },
+   "devDependencies": {
+-    "@raycast/api": "^2.8.2",
++    "@raycast/api": "2.16.2",
+     "esbuild": "^0.25.0",
+     "react": "^19.2.0",
+     "react-reconciler": "^0.33.0"
+diff --git a/Scripts/raycast-runtime/pnpm-lock.yaml b/Scripts/raycast-runtime/pnpm-lock.yaml
+index b59f803e463dd536027386a38c7fcaa4ac46aa99..dcaf353f7f1226821b599c06bfaf226a0f41b537 100644
+--- a/Scripts/raycast-runtime/pnpm-lock.yaml
++++ b/Scripts/raycast-runtime/pnpm-lock.yaml
+@@ -9,8 +9,8 @@ importers:
+   .:
+     devDependencies:
+       '@raycast/api':
+-        specifier: ^2.8.2
+-        version: 2.8.2
++        specifier: 2.16.2
++        version: 2.16.2
+       esbuild:
+         specifier: ^0.25.0
+         version: 0.25.12
+@@ -469,30 +469,33 @@ packages:
+       '@types/node':
+         optional: true
+ 
+-  '@oclif/core@4.13.2':
+-    resolution: {integrity: sha512-YWQs0JvESCliWopKtCZqPLgEB1e3oqR+KYecMReseYWbo7E73Rz2tFwQDFQtAp48VLMiAsiTPKKQaZAo+ghzLw==}
+-    engines: {node: '>=18.0.0'}
++  '@isaacs/nonrecursive-glob-match@1.1.0':
++    resolution: {integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==}
+ 
+-  '@oclif/plugin-autocomplete@3.2.54':
+-    resolution: {integrity: sha512-1FsvWR/T4UAcydM7JJgl1tn697Z51S+jLNL7Y/R8FXsU6HI/i9Ib+iSf0Vn+5Kjzm3iE1A6KzB5uz72Ic62ivg==}
+-    engines: {node: '>=18.0.0'}
++  '@oclif/core@5.1.17':
++    resolution: {integrity: sha512-1uljF/F9RWNe1ZM+KKTUzIGmLmfhrfMFw39ZV6OFKKGRIil9HavTlbknhyOw63lGWxdwgEnlcVJlJqF/g9CJ0Q==}
++    engines: {node: '>=22.0.0'}
+ 
+-  '@oclif/plugin-help@6.2.55':
+-    resolution: {integrity: sha512-IamFqLPoD8KTZbGSAu24EFe2kNibMrL/WA8+4EvnbdkYqZGUcizVqeXUIxzns3SES99wgqOtsK3DtLB3V3kIJQ==}
+-    engines: {node: '>=18.0.0'}
++  '@oclif/plugin-autocomplete@4.0.6':
++    resolution: {integrity: sha512-TCdtU3jMG2OJPTIUu9a4qpG/CW6t0ymbk4/GdLfc/o2455AhdYJphIaIpNe772xFhcqceVDg1kWUB5lacDaw2w==}
++    engines: {node: '>=22.0.0'}
+ 
+-  '@oclif/plugin-not-found@3.2.90':
+-    resolution: {integrity: sha512-fkt81o7n2ciXTWxx/rfgO2rbZehHMfs5evLJgSOYF8ziEx+mTOz8Ci/kPfytYOwTbMe57qIbGpPbQeYMjQGEKQ==}
+-    engines: {node: '>=18.0.0'}
++  '@oclif/plugin-help@7.0.12':
++    resolution: {integrity: sha512-7yCVyj58hBbqiZWXnUBu3PoIKTSZc7rD7941+nqxZiRnrbPcb1hWaTZ/KjtlH6cFhp5SxUtoWjC/AmU3gIBCBg==}
++    engines: {node: '>=22.0.0'}
+ 
+-  '@raycast/api@2.8.2':
+-    resolution: {integrity: sha512-lJ9586eWj0z+DRi9BiiR9d7FDuB1FhMwblfIl/yHl1hKwg8gZz+HtSPzw9XqnG7qytHULy2EqqweJRLvCQdzJA==}
++  '@oclif/plugin-not-found@4.0.7':
++    resolution: {integrity: sha512-i1SKG/rnCx/uy2YYzo3mthouiV5sFC+LXbudwRbjDgHEY87uSGPQG02kRYuge5s5XDmn0c8FOqzu6IVbx1aV5w==}
++    engines: {node: '>=22.0.0'}
++
++  '@raycast/api@2.16.2':
++    resolution: {integrity: sha512-EWgJBT17ynsoYxqw+W3f24luQf8clG7o0YE7/Pg5V0pEyMoMz7CG/eFxGtRMXfflcjPKUrodMrtAfUn5+te4OQ==}
+     engines: {node: '>=22.22.2'}
+     hasBin: true
+     peerDependencies:
+-      '@types/node': 22.19.17
+-      '@types/react': 19.0.10
+-      react-devtools: 6.1.1
++      '@types/node': 26.6.5
++      '@types/react': 19.3.0
++      react-devtools: 8.0.0
+     peerDependenciesMeta:
+       '@types/node':
+         optional: true
+@@ -501,6 +504,13 @@ packages:
+       react-devtools:
+         optional: true
+ 
++  '@sec-ant/readable-stream@0.4.1':
++    resolution: {integrity: sha512-831qok9r2t8AlxLko40y2ebgSDhenenCatLVeW/uBtnHPyhHOvG0C7TvfgecV+wHzIm5KUICgzmVpWS+IMEAeg==}
++
++  '@sindresorhus/merge-streams@4.0.0':
++    resolution: {integrity: sha512-tlqY9xq5ukxTUZBmoOp+m61cqwQD5pHJtFY3Mn8CA8ps6yghLH/Hw8UPdqg4OLmFW3IFlcXnQNmo/dh8HzXYIQ==}
++    engines: {node: '>=18'}
++
+   ansi-escapes@4.3.2:
+     resolution: {integrity: sha512-gKXj5ALrKWQLsYG9jlTRmR/xKluxHV+Z9QEwNIgCfM1/uwPMCuzVVnh5mwTd+OuBZcwSIMbqssNWRm1lE51QaQ==}
+     engines: {node: '>=8'}
+@@ -530,10 +540,14 @@ packages:
+   brace-expansion@2.1.2:
+     resolution: {integrity: sha512-w5JZcKgdhDOgOwm8H+KgbosopHMuGcl6qbulwjtz3SM7I7P3yW1eAjzMPLrIE+NQ9vjgANKHWeMHnrT0OXW1oA==}
+ 
+-  brace-expansion@5.0.8:
+-    resolution: {integrity: sha512-JZyDyq3D4AUifKTPOB7DELf6XsB3WdPuNxCtob1vFXPsSXhdAiHBWJ/tJ8HAc9aH84BK+5JFZLNkJKx3G9kzQg==}
++  brace-expansion@5.1.4:
++    resolution: {integrity: sha512-67xbBmHsLUybwUsV3GakzDq/IcaE7bdwqj3BVasf47RkxthHS8jWUTDVydoODGiIUJbsgqDlII9SAIA83YlfHQ==}
+     engines: {node: 20 || >=22}
+ 
++  bundle-name@4.1.1:
++    resolution: {integrity: sha512-DdH81/zPLVS11EUgWq3tEu/xn+EzljlMYooDNdzWEnFha3R3NBMpMV1UqYIpjYHV/SgpFKMIX1Oh7o06SjM/oA==}
++    engines: {node: '>=18'}
++
+   chardet@2.2.0:
+     resolution: {integrity: sha512-rddelWYNPRrXq6PtNEN2S3f6t9ILzvqaN5pVgi4kqt9jHQaXIial9PznB5iSPVlQSLNaaH22ItWz3EJtQ10+OA==}
+ 
+@@ -549,6 +563,15 @@ packages:
+     resolution: {integrity: sha512-ouuZd4/dm2Sw5Gmqy6bGyNNNe1qt9RpmxveLSO7KcgsTnU7RXfsw+/bukWGo1abgBiMAic068rclZsO4IWmmxQ==}
+     engines: {node: '>= 12'}
+ 
++  clipboard-image@0.1.0:
++    resolution: {integrity: sha512-SWk7FgaXLNFld19peQ/rTe0n97lwR1WbkqxV6JKCAOh7U52AKV/PeMFCyt/8IhBdqyDA8rdyewQMKZqvWT5Akg==}
++    engines: {node: '>=20'}
++    hasBin: true
++
++  clipboardy@5.3.2:
++    resolution: {integrity: sha512-R35PENCHFCw6lsd5SjYPuAVV3Zawr74mKc7ogFNzoDPoQsmWDoJgUNNnWCk/czeqdZGZs8Y0M8zkOlVoySfHEQ==}
++    engines: {node: '>=20'}
++
+   color-convert@2.0.1:
+     resolution: {integrity: sha512-RRECPsj7iu/xb5oKYcsFHSppFNnsj/52OVTRKb4zP5onXwVF3zVmmToNcOfGC+CRDpfK/U584fMg38ZHCaElKQ==}
+     engines: {node: '>=7.0.0'}
+@@ -556,6 +579,14 @@ packages:
+   color-name@1.1.4:
+     resolution: {integrity: sha512-dOy+3AuW3a2wNbZHIuMZpTcgjGuLU/uBL/ubcZF9OXbDo8ff4O8yVp5Bf0efS8uEoYo5q4Fx7dY9OgQGXgAsQA==}
+ 
++  cross-spawn@7.1.2:
++    resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
++    engines: {node: '>= 8'}
++
++  crypto-random-string@4.0.0:
++    resolution: {integrity: sha512-x8dy3RnvYdlUcPOjkEHqozhiwzKNSq7GcPuXFbnyMOCHxX8V3OgIg/pYuabl2sbUPfIJaeAQB7PMOK8DFIdoRA==}
++    engines: {node: '>=12'}
++
+   debug@4.4.3:
+     resolution: {integrity: sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA==}
+     engines: {node: '>=6.0'}
+@@ -565,11 +596,28 @@ packages:
+       supports-color:
+         optional: true
+ 
++  default-browser-id@5.0.1:
++    resolution: {integrity: sha512-x1VCxdX4t+8wVfd1so/9w+vQ4vx7lKd2Qp5tDRutErwmR85OgmfX7RlLRMWafRMY7hbEiXIbudNrjOAPa/hL8Q==}
++    engines: {node: '>=18'}
++
++  default-browser@5.5.1:
++    resolution: {integrity: sha512-m1pAzaJgZ/gssEqlOhJkPJp8Xly7QyW6xcrkUa2KKcDeDSEMP7X8xipU3snUcfisTQx0w1AGae+9UtJSfVnXGw==}
++    engines: {node: '>=18'}
++
++  define-lazy-prop@3.0.0:
++    resolution: {integrity: sha512-N+MeXYoqr3pOgn8xfyRPREN7gHakLYjhsHhWGT3fWAiL4IkAt0iDw14QiiEm2bE30c5XX5q0FtAA3CK5f9/BUg==}
++    engines: {node: '>=12'}
++
+   ejs@3.1.10:
+     resolution: {integrity: sha512-UeJmFfOrAQS8OJWPZ4qtgHyWExa088/MtK5UEyoJGFH67cDEXkZSviOiKRCZ4Xij0zxI3JECgYs3oKx+AizQBA==}
+     engines: {node: '>=0.10.0'}
+     hasBin: true
+ 
++  ejs@6.0.1:
++    resolution: {integrity: sha512-UaaM14yby8U3k02ihS1Bmj5Kz2d7CCQM1scxpgs4Mhkq8F1wR2gl3+Ts4h5Ne4Mnt7M9m4Dw7jsuMr3+xO4vZA==}
++    engines: {node: '>=0.12.18'}
++    hasBin: true
++
+   emoji-regex@8.0.0:
+     resolution: {integrity: sha512-MSjYzcWNOA0ewAHpz0MxpYFvwg6yjy1NG3xteoqz644VCo/RPgnr1/GGt+ic3iJTzQ8Eu3TdM14SawnVUmGE6A==}
+ 
+@@ -587,6 +635,18 @@ packages:
+     resolution: {integrity: sha512-TtpcNJ3XAzx3Gq8sWRzJaVajRs0uVxA2YAkdb1jm2YkPz4G6egUFAyA3n5vtEIZefPk5Wa4UXbKuS5fKkJWdgA==}
+     engines: {node: '>=10'}
+ 
++  escape-string-regexp@5.0.0:
++    resolution: {integrity: sha512-/veY75JbMK4j1yjvuUxuVsiS/hr/4iHs9FTT6cgTexxdE0Ly/glccBAkloH/DofkjRbZU3bnoj38mOmhkZ0lHw==}
++    engines: {node: '>=12'}
++
++  execa@5.1.1:
++    resolution: {integrity: sha512-8uSpZZocAZRBAPIEINJj3Lo9HyGitllczc27Eh5YYojjMFMn8yHMDMaUHE2Jqfq05D/wucwI4JGURyXt1vchyg==}
++    engines: {node: '>=10'}
++
++  execa@9.6.1:
++    resolution: {integrity: sha512-9Be3ZoN4LmYR90tUoVu2te2BsbzHfhJyfEiAVfz7N5/zv+jduIfLrV2xdQXOHbaD6KgpGdO9PRPM1Y4Q9QkPkA==}
++    engines: {node: ^18.19.0 || >=20.5.0}
++
+   fast-levenshtein@3.0.0:
+     resolution: {integrity: sha512-hKKNajm46uNmTlhHSyZkmToAc56uZJwYq7yrciZjqOxnlfQwERDQJmHPUp7m1m9wx8vgOe8IaCKZ5Kv2k1DdCQ==}
+ 
+@@ -603,6 +663,10 @@ packages:
+       picomatch:
+         optional: true
+ 
++  figures@6.1.0:
++    resolution: {integrity: sha512-d+l3qxjSesT4V7v2fh+QnmFnUWv9lSpjarhShNTgBOfA0ttejbQUAlHLitbjkoRiDulW0OPoQPYIGhIC8ohejg==}
++    engines: {node: '>=18'}
++
+   filelist@1.0.6:
+     resolution: {integrity: sha512-5giy2PkLYY1cP39p17Ech+2xlpTRL9HLspOfEgm0L6CwBXBTgsK5ou0JtzYuepxkaQ/tvhCFIJ5uXo0OrM2DxA==}
+ 
+@@ -610,10 +674,26 @@ packages:
+     resolution: {integrity: sha512-pjzuKtY64GYfWizNAJ0fr9VqttZkNiK2iS430LtIHzjBEr6bX8Am2zm4sW4Ro5wjWW5cAlRL1qAMTcXbjNAO2Q==}
+     engines: {node: '>=8.0.0'}
+ 
++  get-stream@6.0.1:
++    resolution: {integrity: sha512-ts6Wi+2j3jQjqi70w5AlN8DFnkSwC+MqmxEzdEALB2qXZYV3X/b1CTfgPLGJNMeAWxdPfU8FO1ms3NUfaHCPYg==}
++    engines: {node: '>=10'}
++
++  get-stream@9.0.1:
++    resolution: {integrity: sha512-kVCxPF3vQM/N0B1PmoqVUqgHP+EeVjmZSQn+1oCRPxd2P21P2F19lIgbR3HBosbB1PUhOAoctJnfEn2GbN2eZA==}
++    engines: {node: '>=18'}
++
+   has-flag@4.0.0:
+     resolution: {integrity: sha512-EykJT/Q1KjTWctppgIAgfSO0tKVuZUjhgMr17kqTumMl6Afv3EISleU7qZUzoXDFTAHTDC4NOoG/ZxU3EvlMPQ==}
+     engines: {node: '>=8'}
+ 
++  human-signals@2.1.0:
++    resolution: {integrity: sha512-B4FFZ6q/T2jhhksgkbEW3HBvWIfDW85snkQgawt07S7J5QXTk6BkNV+0yAeZrM5QpMAdYlocGoljn0sJ/WQkFw==}
++    engines: {node: '>=10.17.0'}
++
++  human-signals@8.0.1:
++    resolution: {integrity: sha512-eKCa6bwnJhvxj14kZk5NCPc6Hb6BdsU9DZcOnmQKSnO1VKrfV0zCvtttPZUsBvjmNDn8rpcJfpwSYnHBjc95MQ==}
++    engines: {node: '>=18.18.0'}
++
+   iconv-lite@0.7.3:
+     resolution: {integrity: sha512-IKXpvIzjnC9XTAUbVBcMfGS0EPaIXtW6v+zr+RRp+hqULEpo0owZax6wyRwPOJbWbzjYspQwusTsfVr0ifh4uQ==}
+     engines: {node: '>=0.10.0'}
+@@ -622,19 +702,55 @@ packages:
+     resolution: {integrity: sha512-EdDDZu4A2OyIK7Lr/2zG+w5jmbuk1DVBnEwREQvBzspBJkCEbRa8GxU1lghYcaGJCnRWibjDXlq779X1/y5xwg==}
+     engines: {node: '>=8'}
+ 
+-  is-docker@2.2.1:
+-    resolution: {integrity: sha512-F+i2BKsFrH66iaUFc0woD8sLy8getkwTwtOBjvs56Cx4CgJDeKQeqfz8wAYiSb8JOprWhHH5p77PbmYCvvUuXQ==}
+-    engines: {node: '>=8'}
++  is-docker@3.0.0:
++    resolution: {integrity: sha512-eljcgEDlEns/7AXFosB5K/2nCM4P7FQPkGc/DWLy5rmFEWvZayGrik1d9/QIY5nJ4f9YsVvBkA6kJpHn9rISdQ==}
++    engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
+     hasBin: true
+ 
+   is-fullwidth-code-point@3.0.0:
+     resolution: {integrity: sha512-zymm5+u+sCsSWyD9qNaejV3DFvhCKclKdizYaJUuHA83RLjb7nSuGnddCHGv0hk+KY7BMAlsWeK4Ueg6EV6XQg==}
+     engines: {node: '>=8'}
+ 
+-  is-wsl@2.2.0:
+-    resolution: {integrity: sha512-fKzAra0rGJUUBwGBgNkHZuToZcn+TtXHpeCgmkMJMMYx1sQDYaCSyjJBSCa2nH1DGm7s3n1oBnohoVTBaN7Lww==}
++  is-in-ssh@1.0.0:
++    resolution: {integrity: sha512-jYa6Q9rH90kR1vKB6NM7qqd1mge3Fx4Dhw5TVlK1MUBqhEOuCagrEHMevNuCcbECmXZ0ThXkRm+Ymr51HwEPAw==}
++    engines: {node: '>=20'}
++
++  is-inside-container@1.0.0:
++    resolution: {integrity: sha512-KIYLCCJghfHZxqjYBE7rEy0OBuTd5xCHS7tHVgvCLkx7StIoaxwNW3hCALgEUjFfeRk+MG/Qxmp/vtETEF3tRA==}
++    engines: {node: '>=14.16'}
++    hasBin: true
++
++  is-plain-obj@4.1.0:
++    resolution: {integrity: sha512-+Pgi+vMuUNkJyExiMBt5IlFoMyKnr5zhJ4Uspz58WOhBF5QoIZkFyNHIbBAtHwzVAgk5RtndVNsDRN61/mmDqg==}
++    engines: {node: '>=12'}
++
++  is-stream@2.0.1:
++    resolution: {integrity: sha512-hFoiJiTl63nn+kstHGBtewWSKnQLpyb155KHheA1l39uvtO9nWIop1p3udqPcUd/xbF1VLMO4n7OI6p7RbngDg==}
+     engines: {node: '>=8'}
+ 
++  is-stream@4.0.1:
++    resolution: {integrity: sha512-Dnz92NInDqYckGEUJv689RbRiTSEHCQ7wOVeALbkOz999YpqT46yMRIGtSNl2iCL1waAZSx40+h59NV/EwzV/A==}
++    engines: {node: '>=18'}
++
++  is-unicode-supported@2.1.0:
++    resolution: {integrity: sha512-mE00Gnza5EEB3Ds0HfMyllZzbBrmLOX3vfWoj9A9PEnTfratQ/BcaJOuMhnkhjXvb2+FkY3VuHqtAGpTPmglFQ==}
++    engines: {node: '>=18'}
++
++  is-wayland@0.1.0:
++    resolution: {integrity: sha512-QkbMsWkIfkrzOPxenwye0h56iAXirZYHG9eHVPb22fO9y+wPbaX/CHacOWBa/I++4ohTcByimhM1/nyCsH8KNA==}
++    engines: {node: '>=20'}
++
++  is-wsl@3.1.1:
++    resolution: {integrity: sha512-e6rvdUCiQCAuumZslxRJWR/Doq4VpPR82kqclvcS0efgt430SlGIk05vdCN58+VrzgtIcfNODjozVielycD4Sw==}
++    engines: {node: '>=16'}
++
++  is64bit@2.0.0:
++    resolution: {integrity: sha512-jv+8jaWCl0g2lSBkNSVXdzfBA0npK1HGC2KtWM9FumFRoGS94g3NbCCLVnCYHLjp4GrW2KZeeSTMo5ddtznmGw==}
++    engines: {node: '>=18'}
++
++  isexe@2.0.0:
++    resolution: {integrity: sha512-RHxMLp9lnKHGHRng9QFhRCMbYAcVpn69smSGcq3f36xjgVVWThj4qqLbTLlq7Ssj8B+fIQ1EuCEGI2lKsyQeIw==}
++
+   jake@10.9.4:
+     resolution: {integrity: sha512-wpHYzhxiVQL+IV05BLE2Xn34zW1S223hvjtqk0+gsPrwd/8JNLXJgZZM/iPFsYc1xyphF+6M6EvdE5E9MBGkDA==}
+     engines: {node: '>=10'}
+@@ -644,9 +760,20 @@ packages:
+     resolution: {integrity: sha512-/vlFKAoH5Cgt3Ie+JLhRbwOsCQePABiU3tJ1egGvyQ+33R/vcwM2Zl2QR/LzjsBeItPt3oSVXapn+m4nQDvpzw==}
+     engines: {node: '>=14'}
+ 
+-  minimatch@10.2.5:
+-    resolution: {integrity: sha512-MULkVLfKGYDFYejP07QOurDLLQpcjk7Fw+7jXS2R2czRQzR56yHRveU5NDJEOviH+hETZKSkIk5c+T23GjFUMg==}
+-    engines: {node: 18 || 20 || >=22}
++  macos-version@6.0.0:
++    resolution: {integrity: sha512-O2S8voA+pMfCHhBn/TIYDXzJ1qNHpPDU32oFxglKnVdJABiYYITt45oLkV9yhwA3E2FDwn3tQqUFrTsr1p3sBQ==}
++    engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
++
++  merge-stream@2.0.0:
++    resolution: {integrity: sha512-abv/qOcuPfk3URPfDzmZU1LKmuw8kT+0nIHvKrKgFrwifol/doWcdA4ZqsWQ8ENrFKkd67Mfpo/LovbIUsbt3w==}
++
++  mimic-fn@2.1.0:
++    resolution: {integrity: sha512-OqbOk5oEQeAZ8WXWydlu9HJjz9WVdEIvamMCcXmuqUYjTknH/sqsWvhQ3vgwKFRR1HpjvNBKQ37nbJgYzGqGcg==}
++    engines: {node: '>=6'}
++
++  minimatch@11.0.12:
++    resolution: {integrity: sha512-dGyog28vhmnAFXZovYZ1g2HRZoWBXiVSkNSttBGkPU/1u33JN7ZX/iY+xsXbrDcTkkFfeG9kLrJ89IuHZvoxRg==}
++    engines: {node: 20 || >=22}
+ 
+   minimatch@5.1.9:
+     resolution: {integrity: sha512-7o1wEA2RyMP7Iu7GNba9vc0RWWGACJOCZBJX2GJWip0ikV+wcOsgVuY9uE8CPiyQhkGFSlhuSkZPavN7u1c2Fw==}
+@@ -659,6 +786,34 @@ packages:
+     resolution: {integrity: sha512-WWdIxpyjEn+FhQJQQv9aQAYlHoNVdzIzUySNV1gHUPDSdZJ3yZn7pAAbQcV7B56Mvu881q9FZV+0Vx2xC44VWA==}
+     engines: {node: ^18.17.0 || >=20.5.0}
+ 
++  npm-run-path@4.0.1:
++    resolution: {integrity: sha512-S48WzZW777zhNIrn7gxOlISNAqi9ZC/uQFnRdbeIHhZhCA6UqpkOT8T1G7BvfdgP4Er8gF4sUbaS0i7QvIfCWw==}
++    engines: {node: '>=8'}
++
++  npm-run-path@6.0.0:
++    resolution: {integrity: sha512-9qny7Z9DsQU8Ou39ERsPU4OZQlSTP47ShQzuKZ6PRXpYLtIFgl/DEBYEXKlvcEa+9tHVcK8CF81Y2V72qaZhWA==}
++    engines: {node: '>=18'}
++
++  onetime@5.1.2:
++    resolution: {integrity: sha512-kbpaSSGJTWdAY5KPVeMOKXSrPtr8C8C7wodJbcsd51jRnmD+GZu8Y0VoU6Dm5Z4vWr0Ig/1NKuWRKf7j5aaYSg==}
++    engines: {node: '>=6'}
++
++  open@11.0.4:
++    resolution: {integrity: sha512-++Zlftm0kVLPmzC06t6epuWmcRMDbI4z5P3NNX979WA/k23+NtSOynEGzsVfZwguKw2mi5umVgnBlJQMwRz4Pg==}
++    engines: {node: '>=20'}
++
++  parse-ms@4.0.0:
++    resolution: {integrity: sha512-TXfryirbmq34y8QBwgqCVLi+8oA3oWx2eAnSn62ITyEhEYaWRlVZ2DvMM9eZbMs/RfxPu/PK/aBLyGj4IrqMHw==}
++    engines: {node: '>=18'}
++
++  path-key@3.1.1:
++    resolution: {integrity: sha512-ojmeN0qd+y0jszEtoY48r0Peq5dwMEkIlCOu6Q5f41lfkswXuKtYrhgoTpLnyIcHm24Uhqx+5Tqm2InSwLhE6Q==}
++    engines: {node: '>=8'}
++
++  path-key@4.0.0:
++    resolution: {integrity: sha512-haREypq7xkM7ErfgIyA0z+Bj4AGKlMSdlQE2jvJo6huWD1EdkKYV+G/T4nq0YEF2vgTT8kqMFKo1uHn950r4SQ==}
++    engines: {node: '>=12'}
++
+   picocolors@1.1.1:
+     resolution: {integrity: sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==}
+ 
+@@ -666,20 +821,40 @@ packages:
+     resolution: {integrity: sha512-RvwwcruNjI1ncT5xRakeyS9Lf8lcItv34KD+aif+VH9kduAyfYBipGh12274xtenIPZ119/R9BdTBa8gAwSh0A==}
+     engines: {node: '>=12'}
+ 
++  powershell-utils@0.1.0:
++    resolution: {integrity: sha512-dM0jVuXJPsDN6DvRpea484tCUaMiXWjuCn++HGTqUWzGDjv5tZkEZldAJ/UMlqRYGFrD/etByo4/xOuC/snX2A==}
++    engines: {node: '>=20'}
++
++  powershell-utils@0.2.1:
++    resolution: {integrity: sha512-C+y9x90UElAddDZmV4qOx9W53B61PO7cIqWz2dQsWlwswuq4mr8NEwytdGKboYbQlGZ3awrkTeNvcZiZNHnQ8A==}
++    engines: {node: '>=20'}
++
++  pretty-ms@9.3.1:
++    resolution: {integrity: sha512-HzMy3Geq23nVALD/M2LliU+F+M+gVNsvkQWWqeBZ8HDiCgzo6YPJ/Omrmtq24EFrIsk0a3EkQGEd7bDOo+IhGA==}
++    engines: {node: '>=18'}
++
+   react-reconciler@0.33.0:
+     resolution: {integrity: sha512-KetWRytFv1epdpJc3J4G75I4WrplZE5jOL7Yq0p34+OVOKF4Se7WrdIdVC45XsSSmUTlht2FM/fM1FZb1mfQeA==}
+     engines: {node: '>=0.10.0'}
+     peerDependencies:
+       react: ^19.2.0
+ 
+-  react@19.0.0:
+-    resolution: {integrity: sha512-V8AVnmPIICiWpGfm6GLzCR/W5FXLchHop40W4nXBmdlEceh16rCN8O8LNWm5bh5XUX91fh7KpA+W0TgMKmgTpQ==}
+-    engines: {node: '>=0.10.0'}
+-
+   react@19.2.8:
+     resolution: {integrity: sha512-PWaYA1L/q9u2u7xYQi+Y3L3Yfnie7XyLeaJICV1MGD6LprsBxcAqGjYyr0eY3p+QdsA+x/Irkt4Qif8D63+Sbw==}
+     engines: {node: '>=0.10.0'}
+ 
++  react@19.3.1:
++    resolution: {integrity: sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw==}
++    engines: {node: '>=0.10.0'}
++
++  run-applescript@7.1.0:
++    resolution: {integrity: sha512-DPe5pVFaAsinSaV6QjQ6gdiedWDcRCbUuiQfQa2wmWV7+xC9bGulGI8+TdRmoFkAPaBXk8CrAbnlY2ISniJ47Q==}
++    engines: {node: '>=18'}
++
++  run-jxa@3.0.0:
++    resolution: {integrity: sha512-4f2CrY7H+sXkKXJn/cE6qRA3z+NMVO7zvlZ/nUV0e62yWftpiLAfw5eV9ZdomzWd2TXWwEIiGjAT57+lWIzzvA==}
++    engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
++
+   safer-buffer@2.1.2:
+     resolution: {integrity: sha512-YZo3K82SD7Riyi0E1EQPojLz7kpepnSQI9IyPbHHg1XXXevb5dJI7tpyN2ADxGcQbHG7vcyRHk0cbwqcQriUtg==}
+ 
+@@ -691,6 +866,17 @@ packages:
+     engines: {node: '>=10'}
+     hasBin: true
+ 
++  shebang-command@2.0.0:
++    resolution: {integrity: sha512-kHxr2zZpYtdmrN1qDjrrX/Z1rR1kG8Dx+gkpK1G4eXmvXswmcE1hTWBWYUzlraYw1/yZp6YuDY77YtvbN0dmDA==}
++    engines: {node: '>=8'}
++
++  shebang-regex@3.0.0:
++    resolution: {integrity: sha512-7++dFhtcx3353uBaq8DDR4NuxBetBzC7ZQOhmTQInHEd6bSrXdiEyzCvG07Z44UYdLShWUyXt5M/yhz8ekcb1A==}
++    engines: {node: '>=8'}
++
++  signal-exit@3.0.7:
++    resolution: {integrity: sha512-wnD2ZE+l+SPC/uoS0vXeE9L1+0wuaMqKlfz9AMUo38JsyLSBWSFcHR1Rri62LZc12vLr1gb3jl7iwQhgwpAbGQ==}
++
+   signal-exit@4.1.0:
+     resolution: {integrity: sha512-bzyZ1e88w9O1iNJbKnOlvYTrWPDl46O1bG0D3XInv+9tkPrxrN8jUUTiFlDkkmKWgn1M6CfIA13SuGqOa9Korw==}
+     engines: {node: '>=14'}
+@@ -703,10 +889,26 @@ packages:
+     resolution: {integrity: sha512-Y38VPSHcqkFrCpFnQ9vuSXmquuv5oXOKpGeT6aGrr3o3Gc9AlVa6JBfUSOCnbxGGZF+/0ooI7KrPuUSztUdU5A==}
+     engines: {node: '>=8'}
+ 
++  strip-final-newline@2.0.0:
++    resolution: {integrity: sha512-BrpvfNAE3dcvq7ll3xVumzjKjZQ5tI1sEUIKr3Uoks0XUl45St3FlatVqef9prk4jRDzhW6WZg+3bk93y6pLjA==}
++    engines: {node: '>=6'}
++
++  strip-final-newline@4.0.0:
++    resolution: {integrity: sha512-aulFJcD6YK8V1G7iRB5tigAP4TsHBZZrOV8pjV++zdUwmeV8uzbY7yn6h9MswN62adStNZFuCIx4haBnRuMDaw==}
++    engines: {node: '>=18'}
++
++  subsume@4.0.0:
++    resolution: {integrity: sha512-BWnYJElmHbYZ/zKevy+TG+SsyoFCmRPDHJbR1MzLxkPOv1Jp/4hGhVUtP98s+wZBsBsHwCXvPTP0x287/WMjGg==}
++    engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
++
+   supports-color@8.1.1:
+     resolution: {integrity: sha512-MpUEN2OodtUzxvKQl72cUF7RQ5EiHsGvSsVG0ia9c5RbWGL2CI4C7EpPS8UTBIplnlzZiNuV56w+FuNxy3ty2Q==}
+     engines: {node: '>=10'}
+ 
++  system-architecture@0.1.0:
++    resolution: {integrity: sha512-ulAk51I9UVUyJgxlv9M6lFot2WP3e7t8Kz9+IS6D4rVba1tR9kON+Ey69f+1R4Q8cd45Lod6a4IcJIxnzGc/zA==}
++    engines: {node: '>=18'}
++
+   tinyglobby@0.2.17:
+     resolution: {integrity: sha512-wXR/dYpcqKmfWpEdZjiKJOwCNFndD0DMnrW/cYjVGttEkBfVgcLFHoNrlj47mjOVic9yyNu65alsgF4NQyTa2g==}
+     engines: {node: '>=12.0.0'}
+@@ -715,6 +917,27 @@ packages:
+     resolution: {integrity: sha512-t0rzBq87m3fVcduHDUFhKmyyX+9eo6WQjZvf51Ea/M0Q7+T374Jp1aUiyUl0GKxp8M/OETVHSDvmkyPgvX+X2w==}
+     engines: {node: '>=10'}
+ 
++  type-fest@1.4.0:
++    resolution: {integrity: sha512-yGSza74xk0UG8k+pLh5oeoYirvIiWo5t0/o3zHHAO2tRDiZcxWP7fywNlXhqb6/r6sWvwi+RsyQMWhVLe4BVuA==}
++    engines: {node: '>=10'}
++
++  type-fest@2.19.0:
++    resolution: {integrity: sha512-RAH822pAdBgcNMAfWnCBU3CFZcfZ/i1eZjwFU/dsLKumyuuP3niueg2UAukXYF0E2AAoc82ZSSf9J0WQBinzHA==}
++    engines: {node: '>=12.20'}
++
++  unicorn-magic@0.3.0:
++    resolution: {integrity: sha512-+QBBXBCvifc56fsbuxZQ6Sic3wqqc3WWaqxs58gvJrcOuN83HGTCwz3oS5phzU9LthRNE9VrJCFCLUgHeeFnfA==}
++    engines: {node: '>=18'}
++
++  unique-string@3.0.0:
++    resolution: {integrity: sha512-VGXBUVwxKMBUznyffQweQABPRRW1vHZAbadFZud4pLFAqRGvv/96vafgjWFqzourzr8YonlQiPgH0YCJfawoGQ==}
++    engines: {node: '>=12'}
++
++  which@2.0.2:
++    resolution: {integrity: sha512-BLI3Tl1TW3Pvl70l3yq3Y64i+awpwXqsGBYWkkqMtnbXgrMD+yj7rhW0kuEDxzJaYXGjEW5ogapKNMEKNMjibA==}
++    engines: {node: '>= 8'}
++    hasBin: true
++
+   widest-line@3.1.0:
+     resolution: {integrity: sha512-NsmoXalsWVDMGupxZ5R08ka9flZjjiLvHVAWYOKtiKM8ujtZWr9cRffak+uSE48+Ob8ObalXpwyeUiyDD6QFgg==}
+     engines: {node: '>=8'}
+@@ -730,10 +953,22 @@ packages:
+     resolution: {integrity: sha512-YVGIj2kamLSTxw6NsZjoBxfSwsn0ycdesmc4p+Q21c5zPuZ1pl+NfxVdxPtdHvmNVOQ6XSYG4AUtyt/Fi7D16Q==}
+     engines: {node: '>=10'}
+ 
++  wsl-utils@0.4.0:
++    resolution: {integrity: sha512-9YmF+2sFEd+T7TkwlmE337F0IVzfDvDknhtpBQxxXzEOfgPphGlFYpyx0cTuCIFj8/p+sqwBYAeGxOMNSzPPDA==}
++    engines: {node: '>=20'}
++
++  wsl-utils@1.0.1:
++    resolution: {integrity: sha512-c16PKLIRxBYpR3jSWsdS7SFp0COm5SOQdiFjY818dYFHJbMGuLBszpF07LBWmOS1uzrHa9VGdynsEgoeKy0oOQ==}
++    engines: {node: '>=20'}
++
+   yoctocolors-cjs@2.1.3:
+     resolution: {integrity: sha512-U/PBtDf35ff0D8X8D0jfdzHYEPFxAI7jJlxZXwCSez5M3190m+QobIfh+sWDWSHMCWWJN2AWamkegn6vr6YBTw==}
+     engines: {node: '>=18'}
+ 
++  yoctocolors@2.2.0:
++    resolution: {integrity: sha512-xYqdZFUK/VYazNl/oCDYN+3WloWQwMfZxBoiNt6qNyk+xfOdi598muWE42rNZFp1kNOiqW936q5RhUdnpqElSg==}
++    engines: {node: '>=18'}
++
+ snapshots:
+ 
+   '@esbuild/aix-ppc64@0.25.12':
+@@ -989,19 +1224,20 @@ snapshots:
+ 
+   '@inquirer/type@3.0.10': {}
+ 
+-  '@oclif/core@4.13.2':
++  '@isaacs/nonrecursive-glob-match@1.1.0': {}
++
++  '@oclif/core@5.1.17':
+     dependencies:
+       ansi-escapes: 4.3.2
+       ansis: 3.17.0
+       clean-stack: 3.0.1
+       cli-spinners: 2.9.2
+       debug: 4.4.3(supports-color@8.1.1)
+-      ejs: 3.1.10
++      ejs: 6.0.1
+       get-package-type: 0.1.0
+       indent-string: 4.0.0
+-      is-wsl: 2.2.0
+       lilconfig: 3.1.3
+-      minimatch: 10.2.5
++      minimatch: 11.0.12
+       semver: 7.8.5
+       string-width: 4.2.3
+       supports-color: 8.1.1
+@@ -1009,40 +1245,47 @@ snapshots:
+       widest-line: 3.1.0
+       wordwrap: 1.0.0
+       wrap-ansi: 7.0.0
++      wsl-utils: 0.4.0
+ 
+-  '@oclif/plugin-autocomplete@3.2.54':
++  '@oclif/plugin-autocomplete@4.0.6':
+     dependencies:
+-      '@oclif/core': 4.13.2
++      '@oclif/core': 5.1.17
+       ansis: 3.17.0
+       debug: 4.4.3(supports-color@8.1.1)
+       ejs: 3.1.10
+     transitivePeerDependencies:
+       - supports-color
+ 
+-  '@oclif/plugin-help@6.2.55':
++  '@oclif/plugin-help@7.0.12':
+     dependencies:
+-      '@oclif/core': 4.13.2
++      '@oclif/core': 5.1.17
+ 
+-  '@oclif/plugin-not-found@3.2.90':
++  '@oclif/plugin-not-found@4.0.7':
+     dependencies:
+       '@inquirer/prompts': 7.10.1
+-      '@oclif/core': 4.13.2
++      '@oclif/core': 5.1.17
+       ansis: 3.17.0
+       fast-levenshtein: 3.0.0
+     transitivePeerDependencies:
+       - '@types/node'
+ 
+-  '@raycast/api@2.8.2':
++  '@raycast/api@2.16.2':
+     dependencies:
+-      '@oclif/core': 4.13.2
+-      '@oclif/plugin-autocomplete': 3.2.54
+-      '@oclif/plugin-help': 6.2.55
+-      '@oclif/plugin-not-found': 3.2.90
++      '@oclif/core': 5.1.17
++      '@oclif/plugin-autocomplete': 4.0.6
++      '@oclif/plugin-help': 7.0.12
++      '@oclif/plugin-not-found': 4.0.7
++      clipboardy: 5.3.2
+       esbuild: 0.28.2
+-      react: 19.0.0
++      open: 11.0.4
++      react: 19.3.1
+     transitivePeerDependencies:
+       - supports-color
+ 
++  '@sec-ant/readable-stream@0.4.1': {}
++
++  '@sindresorhus/merge-streams@4.0.0': {}
++
+   ansi-escapes@4.3.2:
+     dependencies:
+       type-fest: 0.21.3
+@@ -1065,10 +1308,14 @@ snapshots:
+     dependencies:
+       balanced-match: 1.0.2
+ 
+-  brace-expansion@5.0.8:
++  brace-expansion@5.1.4:
+     dependencies:
+       balanced-match: 4.0.4
+ 
++  bundle-name@4.1.1:
++    dependencies:
++      run-applescript: 7.1.0
++
+   chardet@2.2.0: {}
+ 
+   clean-stack@3.0.1:
+@@ -1079,22 +1326,56 @@ snapshots:
+ 
+   cli-width@4.1.0: {}
+ 
++  clipboard-image@0.1.0:
++    dependencies:
++      run-jxa: 3.0.0
++
++  clipboardy@5.3.2:
++    dependencies:
++      clipboard-image: 0.1.0
++      execa: 9.6.1
++      is-wayland: 0.1.0
++      is-wsl: 3.1.1
++      is64bit: 2.0.0
++      powershell-utils: 0.2.1
++
+   color-convert@2.0.1:
+     dependencies:
+       color-name: 1.1.4
+ 
+   color-name@1.1.4: {}
+ 
++  cross-spawn@7.1.2:
++    dependencies:
++      path-key: 3.1.1
++      shebang-command: 2.0.0
++      which: 2.0.2
++
++  crypto-random-string@4.0.0:
++    dependencies:
++      type-fest: 1.4.0
++
+   debug@4.4.3(supports-color@8.1.1):
+     dependencies:
+       ms: 2.1.3
+     optionalDependencies:
+       supports-color: 8.1.1
+ 
++  default-browser-id@5.0.1: {}
++
++  default-browser@5.5.1:
++    dependencies:
++      bundle-name: 4.1.1
++      default-browser-id: 5.0.1
++
++  define-lazy-prop@3.0.0: {}
++
+   ejs@3.1.10:
+     dependencies:
+       jake: 10.9.4
+ 
++  ejs@6.0.1: {}
++
+   emoji-regex@8.0.0: {}
+ 
+   esbuild@0.25.12:
+@@ -1157,6 +1438,35 @@ snapshots:
+ 
+   escape-string-regexp@4.0.0: {}
+ 
++  escape-string-regexp@5.0.0: {}
++
++  execa@5.1.1:
++    dependencies:
++      cross-spawn: 7.1.2
++      get-stream: 6.0.1
++      human-signals: 2.1.0
++      is-stream: 2.0.1
++      merge-stream: 2.0.0
++      npm-run-path: 4.0.1
++      onetime: 5.1.2
++      signal-exit: 3.0.7
++      strip-final-newline: 2.0.0
++
++  execa@9.6.1:
++    dependencies:
++      '@sindresorhus/merge-streams': 4.0.0
++      cross-spawn: 7.1.2
++      figures: 6.1.0
++      get-stream: 9.0.1
++      human-signals: 8.0.1
++      is-plain-obj: 4.1.0
++      is-stream: 4.0.1
++      npm-run-path: 6.0.0
++      pretty-ms: 9.3.1
++      signal-exit: 4.1.0
++      strip-final-newline: 4.0.0
++      yoctocolors: 2.2.0
++
+   fast-levenshtein@3.0.0:
+     dependencies:
+       fastest-levenshtein: 1.0.16
+@@ -1167,27 +1477,64 @@ snapshots:
+     optionalDependencies:
+       picomatch: 4.0.5
+ 
++  figures@6.1.0:
++    dependencies:
++      is-unicode-supported: 2.1.0
++
+   filelist@1.0.6:
+     dependencies:
+       minimatch: 5.1.9
+ 
+   get-package-type@0.1.0: {}
+ 
++  get-stream@6.0.1: {}
++
++  get-stream@9.0.1:
++    dependencies:
++      '@sec-ant/readable-stream': 0.4.1
++      is-stream: 4.0.1
++
+   has-flag@4.0.0: {}
+ 
++  human-signals@2.1.0: {}
++
++  human-signals@8.0.1: {}
++
+   iconv-lite@0.7.3:
+     dependencies:
+       safer-buffer: 2.1.2
+ 
+   indent-string@4.0.0: {}
+ 
+-  is-docker@2.2.1: {}
++  is-docker@3.0.0: {}
+ 
+   is-fullwidth-code-point@3.0.0: {}
+ 
+-  is-wsl@2.2.0:
++  is-in-ssh@1.0.0: {}
++
++  is-inside-container@1.0.0:
++    dependencies:
++      is-docker: 3.0.0
++
++  is-plain-obj@4.1.0: {}
++
++  is-stream@2.0.1: {}
++
++  is-stream@4.0.1: {}
++
++  is-unicode-supported@2.1.0: {}
++
++  is-wayland@0.1.0: {}
++
++  is-wsl@3.1.1:
++    dependencies:
++      is-inside-container: 1.0.0
++
++  is64bit@2.0.0:
+     dependencies:
+-      is-docker: 2.2.1
++      system-architecture: 0.1.0
++
++  isexe@2.0.0: {}
+ 
+   jake@10.9.4:
+     dependencies:
+@@ -1197,9 +1544,18 @@ snapshots:
+ 
+   lilconfig@3.1.3: {}
+ 
+-  minimatch@10.2.5:
++  macos-version@6.0.0:
++    dependencies:
++      semver: 7.8.5
++
++  merge-stream@2.0.0: {}
++
++  mimic-fn@2.1.0: {}
++
++  minimatch@11.0.12:
+     dependencies:
+-      brace-expansion: 5.0.8
++      '@isaacs/nonrecursive-glob-match': 1.1.0
++      brace-expansion: 5.1.4
+ 
+   minimatch@5.1.9:
+     dependencies:
+@@ -1209,25 +1565,78 @@ snapshots:
+ 
+   mute-stream@2.0.0: {}
+ 
++  npm-run-path@4.0.1:
++    dependencies:
++      path-key: 3.1.1
++
++  npm-run-path@6.0.0:
++    dependencies:
++      path-key: 4.0.0
++      unicorn-magic: 0.3.0
++
++  onetime@5.1.2:
++    dependencies:
++      mimic-fn: 2.1.0
++
++  open@11.0.4:
++    dependencies:
++      default-browser: 5.5.1
++      define-lazy-prop: 3.0.0
++      is-in-ssh: 1.0.0
++      is-inside-container: 1.0.0
++      powershell-utils: 0.2.1
++      wsl-utils: 1.0.1
++
++  parse-ms@4.0.0: {}
++
++  path-key@3.1.1: {}
++
++  path-key@4.0.0: {}
++
+   picocolors@1.1.1: {}
+ 
+   picomatch@4.0.5: {}
+ 
++  powershell-utils@0.1.0: {}
++
++  powershell-utils@0.2.1: {}
++
++  pretty-ms@9.3.1:
++    dependencies:
++      parse-ms: 4.0.0
++
+   react-reconciler@0.33.0(react@19.2.8):
+     dependencies:
+       react: 19.2.8
+       scheduler: 0.27.0
+ 
+-  react@19.0.0: {}
+-
+   react@19.2.8: {}
+ 
++  react@19.3.1: {}
++
++  run-applescript@7.1.0: {}
++
++  run-jxa@3.0.0:
++    dependencies:
++      execa: 5.1.1
++      macos-version: 6.0.0
++      subsume: 4.0.0
++      type-fest: 2.19.0
++
+   safer-buffer@2.1.2: {}
+ 
+   scheduler@0.27.0: {}
+ 
+   semver@7.8.5: {}
+ 
++  shebang-command@2.0.0:
++    dependencies:
++      shebang-regex: 3.0.0
++
++  shebang-regex@3.0.0: {}
++
++  signal-exit@3.0.7: {}
++
+   signal-exit@4.1.0: {}
+ 
+   string-width@4.2.3:
+@@ -1240,10 +1649,21 @@ snapshots:
+     dependencies:
+       ansi-regex: 5.0.1
+ 
++  strip-final-newline@2.0.0: {}
++
++  strip-final-newline@4.0.0: {}
++
++  subsume@4.0.0:
++    dependencies:
++      escape-string-regexp: 5.0.0
++      unique-string: 3.0.0
++
+   supports-color@8.1.1:
+     dependencies:
+       has-flag: 4.0.0
+ 
++  system-architecture@0.1.0: {}
++
+   tinyglobby@0.2.17:
+     dependencies:
+       fdir: 6.5.0(picomatch@4.0.5)
+@@ -1251,6 +1671,20 @@ snapshots:
+ 
+   type-fest@0.21.3: {}
+ 
++  type-fest@1.4.0: {}
++
++  type-fest@2.19.0: {}
++
++  unicorn-magic@0.3.0: {}
++
++  unique-string@3.0.0:
++    dependencies:
++      crypto-random-string: 4.0.0
++
++  which@2.0.2:
++    dependencies:
++      isexe: 2.0.0
++
+   widest-line@3.1.0:
+     dependencies:
+       string-width: 4.2.3
+@@ -1269,4 +1703,16 @@ snapshots:
+       string-width: 4.2.3
+       strip-ansi: 6.0.1
+ 
++  wsl-utils@0.4.0:
++    dependencies:
++      is-wsl: 3.1.1
++      powershell-utils: 0.1.0
++
++  wsl-utils@1.0.1:
++    dependencies:
++      is-wsl: 3.1.1
++      powershell-utils: 0.2.1
++
+   yoctocolors-cjs@2.1.3: {}
++
++  yoctocolors@2.2.0: {}
+diff --git a/Scripts/raycast-runtime/src/api/components.js b/Scripts/raycast-runtime/src/api/components.js
+index 53e1a0424b700e929593a47b921030cea2ca3b9b..66890cff9315776f67cb714f71f0877f65abd069 100644
+--- a/Scripts/raycast-runtime/src/api/components.js
++++ b/Scripts/raycast-runtime/src/api/components.js
+@@ -14,7 +14,7 @@ import {
+   useState,
+ } from "react";
+ import { SLOT_TYPE } from "../reconciler.js";
+-import { Icon, ActionStyle } from "./enums.generated.js";
++import { Icon, ActionStyle, nestedEnums } from "./enums.generated.js";
+ 
+ /// `single: true` marks a slot whose parent expects one node rather than a list.
+ function slot(name, element, single = true) {
+@@ -363,9 +363,10 @@ export function setActionEffects(next) {
+   effects = next;
+ }
+ 
+-function convenience(displayName, build) {
++/// `nonCallback` marks an action that needs a surface (picker, form, navigation) a widget card lacks.
++function convenience(displayName, build, nonCallback = false) {
+   const Component = function ConvenienceAction(props) {
+-    return h(Action, build(props));
++    return h(Action, nonCallback ? { ...build(props), nonCallback } : build(props));
+   };
+   Component.displayName = displayName;
+   return Component;
+@@ -429,7 +430,7 @@ Action.OpenWith = convenience("Action.OpenWith", (props) => ({
+     await effects.openWith({ path: props.path });
+     props.onOpen?.(props.path);
+   },
+-}));
++}), true);
+ 
+ Action.ShowInFinder = convenience("Action.ShowInFinder", (props) => ({
+   title: props.title ?? "Show in Finder",
+@@ -455,6 +456,7 @@ Action.Trash = convenience("Action.Trash", (props) => ({
+ Action.Push = function ActionPush(props) {
+   const { push } = useNavigation();
+   return h(Action, {
++    nonCallback: true,
+     title: props.title,
+     icon: props.icon,
+     shortcut: props.shortcut,
+@@ -470,6 +472,7 @@ Action.Push = function ActionPush(props) {
+ Action.SubmitForm = function ActionSubmitForm(props) {
+   const form = useContext(FormContext);
+   return h(Action, {
++    nonCallback: true,
+     title: props.title ?? "Submit Form",
+     icon: props.icon,
+     shortcut: props.shortcut,
+@@ -488,24 +491,25 @@ Action.CreateSnippet = convenience("Action.CreateSnippet", (props) => ({
+   icon: props.icon ?? Icon.Snippets,
+   shortcut: props.shortcut,
+   onAction: () => effects.createSnippet(props.snippet),
+-}));
++}), true);
+ 
+ Action.CreateQuicklink = convenience("Action.CreateQuicklink", (props) => ({
+   title: props.title ?? "Create Quicklink",
+   icon: props.icon ?? Icon.Link,
+   shortcut: props.shortcut,
+   onAction: () => effects.createQuicklink(props.quicklink),
+-}));
++}), true);
+ 
+ Action.ToggleQuickLook = convenience("Action.ToggleQuickLook", (props) => ({
+   title: props.title ?? "Quick Look",
+   icon: props.icon ?? Icon.Eye,
+   shortcut: props.shortcut,
+   onAction: () => effects.quickLook(props.target),
+-}));
++}), true);
+ 
+ Action.PickDate = function ActionPickDate(props) {
+   return h(Action, {
++    nonCallback: true,
+     title: props.title,
+     icon: props.icon ?? Icon.Calendar,
+     shortcut: props.shortcut,
+@@ -522,7 +526,7 @@ Action.InstallMCPServer = convenience("Action.InstallMCPServer", (props) => ({
+   icon: props.icon ?? Icon.Plug,
+   shortcut: props.shortcut,
+   onAction: () => effects.unsupported("Action.InstallMCPServer"),
+-}));
++}), true);
+ 
+ // ─── Menu bar ───────────────────────────────────────────────────────
+ 
+@@ -535,4 +539,94 @@ MenuBarExtra.Submenu = Section("MenuBarExtra.Submenu");
+ MenuBarExtra.Section = Section("MenuBarExtra.Section");
+ MenuBarExtra.Separator = Section("MenuBarExtra.Separator");
+ 
+-export { List, Grid, Detail, Form, ActionPanel, Action, MenuBarExtra, FormContext };
++// ─── Widget ─────────────────────────────────────────────────────────
++
++/// Instants cross to Swift as epoch milliseconds, so a card reads them without parsing ISO.
++function instant(value) {
++  return value instanceof Date ? value.getTime() : value;
++}
++
++/// A chart point's `time` is the only nested instant, and a point may be a bare number or gap.
++function chartPoint(point) {
++  if (!point || typeof point !== "object") return point;
++  return { ...point, time: instant(point.time) };
++}
++
++function widgetCard(type, props, items) {
++  return h(type, omit(props, ["children", "actions"]), slot("actions", props.actions), items);
++}
++
++function widgetItem(type, props) {
++  return h(
++    type,
++    omit(props, ["children", "actions"]),
++    slot("actions", props.actions),
++    props.children,
++  );
++}
++
++function WidgetList(props) {
++  return widgetCard("Widget.List", props, props.children);
++}
++WidgetList.Item = (props) => widgetItem("Widget.List.Item", props);
++WidgetList.Layout = nestedEnums.Widget["List.Layout"];
++
++function WidgetStats(props) {
++  return widgetCard("Widget.Stats", props, props.children);
++}
++WidgetStats.Item = (props) => widgetItem("Widget.Stats.Item", props);
++
++function WidgetGauges(props) {
++  return widgetCard("Widget.Gauges", props, props.children);
++}
++WidgetGauges.Item = (props) => widgetItem("Widget.Gauges.Item", props);
++WidgetGauges.Variant = nestedEnums.Widget["Gauges.Variant"];
++
++function WidgetCharts(props) {
++  return widgetCard("Widget.Charts", props, props.children);
++}
++WidgetCharts.Item = (props) =>
++  widgetItem("Widget.Charts.Item", {
++    ...props,
++    points: (props.points ?? []).map(chartPoint),
++    start: instant(props.start),
++    end: instant(props.end),
++  });
++
++function WidgetMedia(props) {
++  return widgetCard("Widget.Media", props, props.children);
++}
++
++function WidgetTimer(props) {
++  return widgetCard(
++    "Widget.Timer",
++    {
++      ...props,
++      endsAt: instant(props.endsAt),
++      startedAt: instant(props.startedAt),
++      pausedAt: instant(props.pausedAt),
++    },
++    props.children,
++  );
++}
++
++function WidgetStatus(props) {
++  return widgetCard("Widget.Status", props, props.children);
++}
++
++function WidgetEmptyState(props) {
++  return h("Widget.EmptyState", omit(props, ["children"]), props.children);
++}
++
++const Widget = {
++  List: WidgetList,
++  Stats: WidgetStats,
++  Gauges: WidgetGauges,
++  Charts: WidgetCharts,
++  Media: WidgetMedia,
++  Timer: WidgetTimer,
++  Status: WidgetStatus,
++  EmptyState: WidgetEmptyState,
++};
++
++export { List, Grid, Detail, Form, ActionPanel, Action, MenuBarExtra, Widget, FormContext };
+diff --git a/Scripts/raycast-runtime/src/api/enums.generated.js b/Scripts/raycast-runtime/src/api/enums.generated.js
+index 5a6224433a28ba8c4a185cd2a914c41124860d8c..d4b0e928d74448abcaa34b3223ecca9f61f7d05e 100644
+--- a/Scripts/raycast-runtime/src/api/enums.generated.js
++++ b/Scripts/raycast-runtime/src/api/enums.generated.js
+@@ -583,6 +583,16 @@ export const nestedEnums = {
+       "Animated": "ANIMATED",
+     }),
+   },
++  "Widget": {
++    "Gauges.Variant": Object.freeze({
++      "Ring": "ring",
++      "Dial": "dial",
++    }),
++    "List.Layout": Object.freeze({
++      "Tiles": "tiles",
++      "Rows": "rows",
++    }),
++  },
+   "WindowManagement": {
+     "DesktopType": Object.freeze({
+       "User": "User",
+diff --git a/Scripts/raycast-runtime/src/api/index.js b/Scripts/raycast-runtime/src/api/index.js
+index b8db44a3baf1f2231343c9c7d4f364bf94279120..4f95dcfa3092d2b4cebbfde1ce292fd7c76ff48f 100644
+--- a/Scripts/raycast-runtime/src/api/index.js
++++ b/Scripts/raycast-runtime/src/api/index.js
+@@ -1,6 +1,6 @@
+ // Assembles the module an extension gets from `require("@raycast/api")`.
+ 
+-import { Action, ActionPanel, Detail, Form, Grid, List, MenuBarExtra, Navigation, setActionEffects, useNavigation } from "./components.js";
++import { Action, ActionPanel, Detail, Form, Grid, List, MenuBarExtra, Navigation, Widget, setActionEffects, useNavigation } from "./components.js";
+ import * as enums from "./enums.generated.js";
+ import { OAuth } from "./oauth.js";
+ import * as system from "./system.js";
+@@ -105,6 +105,7 @@ export const raycastApi = {
+   ActionPanel,
+   Action,
+   MenuBarExtra,
++  Widget,
+   Icon: flatEnums.Icon,
+   Color: flatEnums.Color,
+   Image,
+diff --git a/Scripts/raycast-runtime/test.mjs b/Scripts/raycast-runtime/test.mjs
+index 3efa045042a7d2c0da92592c1e1bfed6b625abc1..46f5169c4c5d0de1a375e881f775b22ef8124bd7 100644
+--- a/Scripts/raycast-runtime/test.mjs
++++ b/Scripts/raycast-runtime/test.mjs
+@@ -494,7 +494,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
+   if (dir) {
+     await runExtension(dir, command);
+   } else {
+-    await runFixtures();
++    // Never awaited: fixtures.mjs imports this module back, and a top-level await parks the cycle.
++    void runFixtures().catch((error) => {
++      console.error(error);
++      process.exitCode = 1;
++    });
+   }
+ }
+ 
+@@ -555,5 +559,5 @@ async function runExtension(dir, commandName) {
+ 
+ async function runFixtures() {
+   const { runFixtures: run } = await import("./fixtures.mjs");
+-  await run();
++  process.exitCode = (await run()) === 0 ? 0 : 1;
+ }
+diff --git a/Tests/TinycastTests/Extensions/ExtensionWidgetCatalogTests.swift b/Tests/TinycastTests/Extensions/ExtensionWidgetCatalogTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..be85d64ec3d80b18af31c4ba485be601a3eedaec
+--- /dev/null
++++ b/Tests/TinycastTests/Extensions/ExtensionWidgetCatalogTests.swift
+@@ -0,0 +1,69 @@
++import Foundation
++import Testing
++
++@testable import Tinycast
++
++@MainActor
++struct ExtensionWidgetCatalogTests {
++    @Test func installCopiesBuiltWidgetsAndNeverTheirMaps() throws {
++        let scratch = try ScratchDirectory("widget-install")
++        let source = scratch.url.appending(path: "source", directoryHint: .isDirectory)
++        let destination = scratch.url.appending(path: "installed", directoryHint: .isDirectory)
++        try FileManager.default.createDirectory(
++            at: source.appending(path: "widgets", directoryHint: .isDirectory),
++            withIntermediateDirectories: true)
++        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
++        try Self.write(Self.manifest, to: source.appending(path: "package.json"))
++        try Self.write("export default 1", to: source.appending(path: "widgets/now-playing.js"))
++        try Self.write("{}", to: source.appending(path: "widgets/now-playing.js.map"))
++
++        let installed = try ExtensionCatalog.install(from: source, in: destination)
++        let widget = try #require(installed.widget(named: "now-playing"))
++        #expect(installed.bundleURL(for: widget) != nil)
++        let copied = destination.appending(path: "spotify-player/widgets")
++        #expect(FileManager.default.fileExists(atPath: copied.appending(path: "now-playing.js").path))
++        #expect(!FileManager.default.fileExists(atPath: copied.appending(path: "now-playing.js.map").path))
++    }
++
++    @Test func anExtensionWithNeitherCommandsNorBuiltWidgetsIsRefused() throws {
++        let scratch = try ScratchDirectory("widget-install-refused")
++        let source = scratch.url.appending(path: "source", directoryHint: .isDirectory)
++        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
++        try Self.write(Self.manifest, to: source.appending(path: "package.json"))
++
++        #expect(throws: ExtensionCatalog.InstallError.self) {
++            try ExtensionCatalog.install(
++                from: source, in: scratch.url.appending(path: "installed"))
++        }
++    }
++
++    @Test func aWidgetBundleIsLookedForUnderWidgets() throws {
++        let scratch = try ScratchDirectory("widget-bundle")
++        let directory = scratch.url.appending(path: "spotify-player", directoryHint: .isDirectory)
++        try FileManager.default.createDirectory(
++            at: directory.appending(path: "widgets", directoryHint: .isDirectory),
++            withIntermediateDirectories: true)
++        try Self.write(Self.manifest, to: directory.appending(path: "package.json"))
++        try Self.write("export default 1", to: directory.appending(path: "widgets/now-playing.js"))
++        let manifest = try ExtensionManifest.load(directory: directory)
++        let installed = InstalledExtension(manifest: manifest, directory: directory)
++        let widget = try #require(installed.widget(named: "now-playing"))
++        #expect(installed.bundleURL(for: widget)?.lastPathComponent == "now-playing.js")
++        #expect(installed.widget(named: "missing") == nil)
++    }
++
++    private static func write(_ text: String, to url: URL) throws {
++        try text.write(to: url, atomically: true, encoding: .utf8)
++    }
++
++    private static let manifest = """
++        {
++          "name": "spotify-player",
++          "title": "Spotify Player",
++          "author": "mattisssa",
++          "widgets": [
++            {"name": "now-playing", "title": "Now Playing", "interval": "1m"}
++          ]
++        }
++        """
++}
+diff --git a/Tests/TinycastTests/Extensions/ExtensionWidgetContentTests.swift b/Tests/TinycastTests/Extensions/ExtensionWidgetContentTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..706e21ca25dce9a56953c73967224df85430e58f
+--- /dev/null
++++ b/Tests/TinycastTests/Extensions/ExtensionWidgetContentTests.swift
+@@ -0,0 +1,235 @@
++import Foundation
++import Testing
++
++@testable import Tinycast
++
++struct ExtensionWidgetContentTests {
++    @Test func aListKeepsItsLayoutItemsAndAccessories() throws {
++        let content = try #require(ExtensionWidgetContent(node: try Self.node(Self.list)))
++        #expect(content.template == .list)
++        let list = try #require(content.list)
++        #expect(list.layout == .rows)
++        #expect(list.items.map(\.title) == ["First", "Second"])
++        #expect(list.items[0].id == "first")
++        #expect(list.items[0].subtitle?.value == "2h ago")
++        #expect(list.items[0].subtitle?.color == .value("secondaryText"))
++        #expect(list.items[0].accessories.first?.text?.value == "3")
++        #expect(list.items[0].accessories.first?.tooltip == "three")
++        #expect(list.items[1].id == nil)
++    }
++
++    @Test func aListWithNoLayoutDrawsTiles() throws {
++        let content = try #require(ExtensionWidgetContent(node: try Self.node(Self.layoutlessList)))
++        #expect(content.list?.layout == .tiles)
++    }
++
++    @Test func statsKeepTheirRingsAndStaleness() throws {
++        let content = try #require(ExtensionWidgetContent(node: try Self.node(Self.stats)))
++        let stats = try #require(content.stats)
++        #expect(stats.count == 2)
++        #expect(stats[0].title == "Memory")
++        #expect(stats[0].value == "36%")
++        #expect(stats[0].fraction == 0.36)
++        #expect(stats[0].color == .value("blue"))
++        #expect(stats[1].isStale)
++        #expect(stats[1].tooltip == "an hour old")
++    }
++
++    @Test func gaugesKeepTheirVariant() throws {
++        let content = try #require(ExtensionWidgetContent(node: try Self.node(Self.gauges)))
++        let gauges = try #require(content.gauges)
++        #expect(gauges.variant == .dial)
++        #expect(gauges.items.first?.value == "62°C")
++        #expect(gauges.items.first?.subtitle == "CPU")
++    }
++
++    @Test func mediaKeepsPlaybackStateAndItsControls() throws {
++        let content = try #require(ExtensionWidgetContent(node: try Self.node(Self.media)))
++        #expect(content.template == .media)
++        let media = try #require(content.media)
++        #expect(media.title == "Weightless")
++        #expect(media.artist == "Marconi Union")
++        #expect(media.position == 42)
++        #expect(media.duration == 480)
++        #expect(media.isPlaying)
++        #expect(media.observedAt == Date(timeIntervalSince1970: 1_765_456_800))
++        #expect(media.hasTogglePlayback)
++        #expect(!media.hasNext)
++    }
++
++    @Test func aTimerCountsDownToAnInstant() throws {
++        let content = try #require(ExtensionWidgetContent(node: try Self.node(Self.timer)))
++        let timer = try #require(content.timer)
++        #expect(timer.title == "Pasta")
++        #expect(timer.endsAt == Date(timeIntervalSince1970: 1_765_456_900))
++        #expect(timer.duration == 600_000)
++    }
++
++    @Test func anEmptyStateRidesOnItsTemplate() throws {
++        let content = try #require(ExtensionWidgetContent(node: try Self.node(Self.timer)))
++        #expect(content.emptyState?.title == "No timer")
++    }
++
++    @Test func aRootThatIsNotATemplateHasNoContent() throws {
++        #expect(ExtensionWidgetContent(node: try Self.node(Self.listWithWrongRoot)) == nil)
++    }
++
++    @Test func itemsAreCappedAtTwelve() throws {
++        let content = try #require(ExtensionWidgetContent(node: try Self.node(Self.thirteenItems)))
++        #expect(content.list?.items.count == ExtensionWidgetContent.maximumItems)
++    }
++
++    @Test func theFirstCallbackActionIsTheCardsPrimaryAndEachItemsItsOwn() throws {
++        let root = try Self.node(Self.actions)
++        let actions = try ExtensionWidgetActions(node: root)
++        #expect(actions.card == "2:onAction")
++        #expect(actions.items["first"] == "6:onAction")
++        #expect(actions.items["second"] == nil)
++        #expect(actions.togglePlayback == nil)
++    }
++
++    @Test func aSubmenuIsNotWalkedForAPrimaryAction() throws {
++        let actions = try ExtensionWidgetActions(node: try Self.node(Self.submenuOnly))
++        #expect(actions.card == nil)
++    }
++
++    @Test func anActionTheHostPerformsIsRefused() throws {
++        let root = try Self.node(Self.hostAction)
++        #expect(throws: ExtensionWidgetActions.ValidationError.notACallback) {
++            _ = try ExtensionWidgetActions(node: root)
++        }
++    }
++
++    @Test func theRefusalSaysWhatWidgetsRun() {
++        #expect(
++            ExtensionWidgetActions.ValidationError.notACallback.localizedDescription
++                == "Widgets support callback actions only.")
++    }
++
++    // MARK: - Fixtures
++
++    private static func node(
++        _ json: String, sourceLocation: SourceLocation = #_sourceLocation
++    ) throws -> RenderNode {
++        let parsed = try JSONSerialization.jsonObject(with: Data(json.utf8))
++        let object = try #require(parsed as? [String: Any], sourceLocation: sourceLocation)
++        return try #require(RenderNode(json: object), sourceLocation: sourceLocation)
++    }
++
++    private static let list = """
++        {"id": 1, "type": "Widget.List", "props": {"isLoading": false, "layout": "rows"},
++         "children": [
++           {"id": 2, "type": "Widget.List.Item",
++            "props": {"id": "first", "title": "First", "subtitle": {"value": "2h ago", "color": "secondaryText"},
++                      "accessories": [{"text": {"value": "3"}, "tooltip": "three"}]},
++            "children": []},
++           {"id": 3, "type": "Widget.List.Item", "props": {"title": "Second"}, "children": []}
++         ]}
++        """
++
++    private static let layoutlessList = """
++        {"id": 1, "type": "Widget.List", "props": {},
++         "children": [{"id": 2, "type": "Widget.List.Item", "props": {"title": "Only"}, "children": []}]}
++        """
++
++    private static let listWithWrongRoot = """
++        {"id": 1, "type": "List", "props": {}, "children": []}
++        """
++
++    private static let stats = """
++        {"id": 1, "type": "Widget.Stats", "props": {"isLoading": false},
++         "children": [
++           {"id": 2, "type": "Widget.Stats.Item",
++            "props": {"id": "memory", "title": "Memory", "value": "36%", "fraction": 0.36, "color": "blue"},
++            "children": []},
++           {"id": 3, "type": "Widget.Stats.Item",
++            "props": {"title": "Disk", "value": "81%", "isStale": true, "tooltip": "an hour old"},
++            "children": []}
++         ]}
++        """
++
++    private static let gauges = """
++        {"id": 1, "type": "Widget.Gauges", "props": {"variant": "dial"},
++         "children": [
++           {"id": 2, "type": "Widget.Gauges.Item",
++            "props": {"title": "CPU", "subtitle": "CPU", "value": "62°C", "fraction": 0.62},
++            "children": []}
++         ]}
++        """
++
++    private static let media = """
++        {"id": 1, "type": "Widget.Media",
++         "props": {"isLoading": false,
++                   "media": {"title": "Weightless", "artist": "Marconi Union", "position": 42,
++                             "duration": 480, "observedAt": 1765456800000, "isPlaying": true},
++                   "onTogglePlayback": {"$fn": "1:onTogglePlayback"}},
++         "children": []}
++        """
++
++    private static let timer = """
++        {"id": 1, "type": "Widget.Timer",
++         "props": {"title": "Pasta", "endsAt": 1765456900000, "duration": 600000},
++         "children": [
++           {"id": 2, "type": "Widget.EmptyState", "props": {"title": "No timer"}, "children": []}
++         ]}
++        """
++
++    private static var thirteenItems: String {
++        let items = (1...13).map { index in
++            """
++            {"id": \(index + 1), "type": "Widget.List.Item",
++             "props": {"id": "\(index)", "title": "Item \(index)"}, "children": []}
++            """
++        }
++        return """
++            {"id": 1, "type": "Widget.List", "props": {},
++             "children": [\(items.joined(separator: ","))]}
++            """
++    }
++
++    private static let actions = """
++        {"id": 1, "type": "Widget.List",
++         "props": {"actions": {"id": 2, "type": "ActionPanel",
++                               "props": {}, "children": [
++                                 {"id": 3, "type": "ActionPanel.Section", "props": {}, "children": [
++                                   {"id": 4, "type": "Action",
++                                    "props": {"title": "Skip", "onAction": {"$fn": "2:onAction"}},
++                                    "children": []}
++                                 ]}
++                               ]}},
++         "children": [
++           {"id": 5, "type": "Widget.List.Item",
++            "props": {"id": "first", "title": "First",
++                      "actions": {"id": 6, "type": "ActionPanel", "props": {}, "children": [
++                        {"id": 7, "type": "Action",
++                         "props": {"title": "Play", "onAction": {"$fn": "6:onAction"}}, "children": []}
++                      ]}},
++            "children": []},
++           {"id": 8, "type": "Widget.List.Item", "props": {"id": "second", "title": "Second",
++            "actions": {"id": 9, "type": "ActionPanel", "props": {}, "children": []}}, "children": []}
++         ]}
++        """
++
++    private static let submenuOnly = """
++        {"id": 1, "type": "Widget.Status",
++         "props": {"title": "All systems operational",
++                   "actions": {"id": 2, "type": "ActionPanel", "props": {}, "children": [
++                     {"id": 3, "type": "ActionPanel.Submenu", "props": {"title": "More"}, "children": [
++                       {"id": 4, "type": "Action",
++                        "props": {"title": "Copy", "onAction": {"$fn": "4:onAction"}}, "children": []}
++                     ]}
++                   ]}},
++         "children": []}
++        """
++
++    private static let hostAction = """
++        {"id": 1, "type": "Widget.Status",
++         "props": {"title": "All systems operational",
++                   "actions": {"id": 2, "type": "ActionPanel", "props": {}, "children": [
++                     {"id": 3, "type": "Action",
++                      "props": {"title": "Copy", "nonCallback": true, "onAction": {"$fn": "3:onAction"}},
++                      "children": []}
++                   ]}},
++         "children": []}
++        """
++}
+diff --git a/Tests/TinycastTests/Extensions/ExtensionWidgetLayoutTests.swift b/Tests/TinycastTests/Extensions/ExtensionWidgetLayoutTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..0e53a40adb79e940063e8f7682c2d2d5d6db5c0d
+--- /dev/null
++++ b/Tests/TinycastTests/Extensions/ExtensionWidgetLayoutTests.swift
+@@ -0,0 +1,74 @@
++import Foundation
++import Testing
++
++@testable import Tinycast
++
++struct ExtensionWidgetLayoutTests {
++    @Test(arguments: [1, 2, 3, 4])
++    func everyArrangementFillsTheRow(count: Int) {
++        let arrangements = ExtensionWidgetLayout.arrangements(for: count)
++        #expect(!arrangements.isEmpty)
++        for arrangement in arrangements {
++            #expect(arrangement.count == count)
++            #expect(arrangement.reduce(0, +) == ExtensionWidgetLayout.columns)
++        }
++        #expect(Set(arrangements).count == arrangements.count)
++    }
++
++    @Test func theSheetIsRayscastsOwn() {
++        #expect(ExtensionWidgetLayout.arrangements(for: 1) == [[12]])
++        #expect(ExtensionWidgetLayout.arrangements(for: 2).count == 5)
++        #expect(ExtensionWidgetLayout.arrangements(for: 3) == [[4, 4, 4], [6, 3, 3], [3, 6, 3], [3, 3, 6]])
++        #expect(ExtensionWidgetLayout.arrangements(for: 4) == [[3, 3, 3, 3]])
++    }
++
++    @Test func aFifthCardHasNoArrangement() {
++        #expect(ExtensionWidgetLayout.arrangements(for: 5).isEmpty)
++        #expect(ExtensionWidgetLayout.maximumWidgets == 4)
++    }
++
++    @Test(arguments: [
++        ([12], [12]),
++        ([3, 9], [3, 9]),
++        ([9, 3], [9, 3]),
++        ([4, 4, 4], [4, 4, 4]),
++        ([6, 3, 3], [6, 3, 3])
++    ])
++    func aRowThatFillsTheSheetIsKept(_ spans: [Int], _ expected: [Int]) {
++        #expect(ExtensionWidgetLayout.normalised(spans) == expected)
++    }
++
++    @Test(arguments: [
++        ([5, 7], [6, 6]),
++        ([12, 12], [6, 6]),
++        ([3, 3, 12], [4, 4, 4]),
++        ([2, 2, 2, 2], [3, 3, 3, 3])
++    ])
++    func aStoredRowThatNoLongerFitsTakesAnEqualSplit(_ spans: [Int], _ expected: [Int]) {
++        #expect(ExtensionWidgetLayout.normalised(spans) == expected)
++    }
++
++    @Test func twoCardsGrowAndShrinkOneStepAtATime() {
++        #expect(ExtensionWidgetLayout.larger([6, 6], index: 0) == [8, 4])
++        #expect(ExtensionWidgetLayout.larger([8, 4], index: 0) == [9, 3])
++        #expect(ExtensionWidgetLayout.larger([9, 3], index: 0) == nil)
++        #expect(ExtensionWidgetLayout.smaller([3, 9], index: 0) == nil)
++        #expect(ExtensionWidgetLayout.smaller([6, 6], index: 1) == [8, 4])
++    }
++
++    @Test func threeCardsMoveTheirShareBetweenThem() {
++        #expect(ExtensionWidgetLayout.larger([4, 4, 4], index: 1) == [3, 6, 3])
++        #expect(ExtensionWidgetLayout.smaller([4, 4, 4], index: 1) == [6, 3, 3])
++        #expect(ExtensionWidgetLayout.larger([6, 3, 3], index: 1) == [4, 4, 4])
++    }
++
++    @Test func fourCardsAreAllTheSameSize() {
++        #expect(ExtensionWidgetLayout.larger([3, 3, 3, 3], index: 0) == nil)
++        #expect(ExtensionWidgetLayout.smaller([3, 3, 3, 3], index: 3) == nil)
++    }
++
++    @Test func anIndexOutsideTheRowHasNowhereToGrow() {
++        #expect(ExtensionWidgetLayout.larger([6, 6], index: 2) == nil)
++        #expect(ExtensionWidgetLayout.smaller([], index: 0) == nil)
++    }
++}
+diff --git a/Tests/TinycastTests/Extensions/ExtensionWidgetManifestTests.swift b/Tests/TinycastTests/Extensions/ExtensionWidgetManifestTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..ce6a29ba80e76e2cd0f2bb07c0825cb4fea83c4a
+--- /dev/null
++++ b/Tests/TinycastTests/Extensions/ExtensionWidgetManifestTests.swift
+@@ -0,0 +1,79 @@
++import Foundation
++import Testing
++
++@testable import Tinycast
++
++struct ExtensionWidgetManifestTests {
++    @Test func aWidgetsOnlyManifestIsAnExtension() throws {
++        let manifest = try #require(ExtensionManifest(json: Self.manifest))
++        #expect(manifest.commands.isEmpty)
++        #expect(manifest.widgets.map(\.name) == ["now-playing-widget"])
++    }
++
++    @Test func aManifestWithNeitherCommandsNorWidgetsIsNotAnExtension() {
++        #expect(ExtensionManifest(json: ["name": "empty", "commands": []]) == nil)
++        #expect(ExtensionManifest(json: ["name": "empty", "widgets": []]) == nil)
++        #expect(ExtensionManifest(json: ["name": "empty"]) == nil)
++    }
++
++    @Test func aWidgetArrivesWithItsTitleIconAndDescription() throws {
++        let widget = try #require(ExtensionManifest(json: Self.manifest)?.widgets.first)
++        #expect(widget.title == "Spotify Player")
++        #expect(widget.description == "What's playing right now.")
++        #expect(widget.icon == "extension-icon.png")
++        #expect(widget.id == "now-playing-widget")
++    }
++
++    @Test(arguments: [("1m", 60), ("5s", 10), ("2h", 7200), ("1d", 86400), ("1w", nil)])
++    func aWidgetIntervalKeepsTheMenuBarFloor(_ raw: String, _ expected: TimeInterval?) throws {
++        var json = Self.manifest
++        json["widgets"] = [["name": "now-playing-widget", "interval": raw]]
++        let widget = try #require(ExtensionManifest(json: json)?.widgets.first)
++        #expect(widget.interval == expected)
++        #expect(widget.intervalRaw == raw)
++    }
++
++    @Test func aWidgetWithNoIntervalHasNoSchedule() throws {
++        var json = Self.manifest
++        json["widgets"] = [["name": "now-playing-widget"]]
++        let widget = try #require(ExtensionManifest(json: json)?.widgets.first)
++        #expect(widget.interval == nil)
++        #expect(widget.intervalRaw == nil)
++    }
++
++    @Test func aWidgetCarriesItsOwnPreferences() throws {
++        let widget = try #require(ExtensionManifest(json: Self.manifest)?.widgets.first)
++        let preference = try #require(widget.preferences.first)
++        #expect(preference.name == "mode")
++        #expect(preference.kind == .dropdown)
++        #expect(preference.required)
++        #expect(preference.options.map(\.value) == ["all", "favs"])
++    }
++
++    private static var manifest: [String: Any] { [
++        "name": "spotify-player",
++        "title": "Spotify Player",
++        "author": "mattisssa",
++        "icon": "extension-icon.png",
++        "widgets": [
++            [
++                "name": "now-playing-widget",
++                "title": "Spotify Player",
++                "description": "What's playing right now.",
++                "icon": "extension-icon.png",
++                "interval": "1m",
++                "preferences": [
++                    [
++                        "name": "mode",
++                        "type": "dropdown",
++                        "required": true,
++                        "data": [
++                            ["title": "All", "value": "all"],
++                            ["title": "Favorites", "value": "favs"]
++                        ]
++                    ]
++                ]
++            ]
++        ]
++    ] }
++}
+diff --git a/Tests/TinycastTests/Extensions/ExtensionWidgetStoreTests.swift b/Tests/TinycastTests/Extensions/ExtensionWidgetStoreTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..8883b6076efa71c0ce547098d78cdf2e3a0f32e5
+--- /dev/null
++++ b/Tests/TinycastTests/Extensions/ExtensionWidgetStoreTests.swift
+@@ -0,0 +1,135 @@
++import Foundation
++import Testing
++
++@testable import Tinycast
++
++@MainActor
++struct ExtensionWidgetStoreTests {
++    @Test func placementsAndFramesSurviveARelaunch() throws {
++        let scratch = try ScratchDirectory("widget-store")
++        let file = scratch.url.appending(path: "extension-widgets.json")
++        let store = ExtensionWidgetStore(fileURL: file)
++        let first = try #require(store.add(extensionName: "spotify-player", widgetName: "now-playing"))
++        let second = try #require(store.add(extensionName: "linear", widgetName: "issues"))
++        #expect(store.placements.map(\.span) == [6, 6])
++
++        store.setSpans([3, 9])
++        #expect(store.placements.map(\.span) == [3, 9])
++        store.record(
++            content: try Self.content(), error: nil, digest: "build-1",
++            now: Date(timeIntervalSince1970: 1_700_000_000), for: first.id)
++        store.flush()
++
++        let reopened = ExtensionWidgetStore(fileURL: file)
++        #expect(reopened.placements.map(\.id) == [first.id, second.id])
++        #expect(reopened.placements.map(\.extensionName) == ["spotify-player", "linear"])
++        #expect(reopened.placements.map(\.span) == [3, 9])
++        let snapshot = try #require(reopened.snapshot(for: first.id))
++        #expect(snapshot.digest == "build-1")
++        #expect(snapshot.content?.template == .list)
++        #expect(snapshot.error == nil)
++        #expect(reopened.snapshot(for: second.id) == nil)
++    }
++
++    @Test func aNewerBuildDropsTheFrameItReplaced() throws {
++        let scratch = try ScratchDirectory("widget-digest")
++        let store = ExtensionWidgetStore(fileURL: scratch.url.appending(path: "widgets.json"))
++        let placement = try #require(store.add(extensionName: "spotify-player", widgetName: "now"))
++        store.record(
++            content: try Self.content(), error: nil, digest: "old",
++            now: Date(timeIntervalSince1970: 1_700_000_000), for: placement.id)
++
++        store.retainSnapshots(matching: [placement.id: "old"])
++        #expect(store.snapshot(for: placement.id) != nil)
++
++        store.retainSnapshots(matching: [placement.id: "new"])
++        #expect(store.snapshot(for: placement.id) == nil)
++    }
++
++    @Test func aFailureKeepsTheLastFrameAndBacksOff() throws {
++        let scratch = try ScratchDirectory("widget-failure")
++        let store = ExtensionWidgetStore(fileURL: scratch.url.appending(path: "widgets.json"))
++        let placement = try #require(store.add(extensionName: "linear", widgetName: "issues"))
++        let start = Date(timeIntervalSince1970: 1_700_000_000)
++        store.record(content: try Self.content(), error: nil, digest: "a", now: start, for: placement.id)
++        store.record(
++            content: nil, error: "It broke.", digest: "a", now: start.addingTimeInterval(60),
++            for: placement.id)
++
++        let snapshot = try #require(store.snapshot(for: placement.id))
++        #expect(snapshot.error == "It broke.")
++        #expect(snapshot.content != nil)
++        #expect(snapshot.consecutiveFailures == 1)
++        #expect(snapshot.lastRun == start.addingTimeInterval(60))
++
++        store.record(
++            content: try Self.content(), error: nil, digest: "a",
++            now: start.addingTimeInterval(120), for: placement.id)
++        #expect(store.snapshot(for: placement.id)?.consecutiveFailures == 0)
++        #expect(store.snapshot(for: placement.id)?.error == nil)
++    }
++
++    @Test func theRowHoldsFourCardsAndRefillsOnEveryChange() throws {
++        let scratch = try ScratchDirectory("widget-row")
++        let store = ExtensionWidgetStore(fileURL: scratch.url.appending(path: "widgets.json"))
++        for index in 1...4 {
++            #expect(store.add(extensionName: "ext\(index)", widgetName: "card") != nil)
++        }
++        #expect(store.placements.map(\.span) == [3, 3, 3, 3])
++        #expect(store.add(extensionName: "fifth", widgetName: "card") == nil)
++
++        let first = try #require(store.placements.first)
++        store.remove(first.id)
++        #expect(store.placements.map(\.extensionName) == ["ext2", "ext3", "ext4"])
++        #expect(store.placements.map(\.span) == [4, 4, 4])
++    }
++
++    @Test func movingACardReordersTheRow() throws {
++        let scratch = try ScratchDirectory("widget-move")
++        let store = ExtensionWidgetStore(fileURL: scratch.url.appending(path: "widgets.json"))
++        for index in 1...3 {
++            store.add(extensionName: "ext\(index)", widgetName: "card")
++        }
++        store.move(from: 0, to: 2)
++        #expect(store.placements.map(\.extensionName) == ["ext2", "ext3", "ext1"])
++        store.move(from: 2, to: 5)
++        #expect(store.placements.map(\.extensionName) == ["ext2", "ext3", "ext1"])
++    }
++
++    @Test func uninstallingAnExtensionTakesItsCardsAndFrames() throws {
++        let scratch = try ScratchDirectory("widget-uninstall")
++        let store = ExtensionWidgetStore(fileURL: scratch.url.appending(path: "widgets.json"))
++        let spotify = try #require(store.add(extensionName: "spotify-player", widgetName: "now"))
++        store.add(extensionName: "linear", widgetName: "issues")
++        store.record(
++            content: try Self.content(), error: nil, digest: "a",
++            now: Date(timeIntervalSince1970: 1_700_000_000), for: spotify.id)
++
++        store.removeAll(extension: "spotify-player")
++        #expect(store.placements.map(\.extensionName) == ["linear"])
++        #expect(store.snapshot(for: spotify.id) == nil)
++    }
++
++    @Test func aRowThatNoLongerFitsIsRefilled() throws {
++        let scratch = try ScratchDirectory("widget-spans")
++        let store = ExtensionWidgetStore(fileURL: scratch.url.appending(path: "widgets.json"))
++        store.add(extensionName: "a", widgetName: "card")
++        store.add(extensionName: "b", widgetName: "card")
++        store.setSpans([5, 7])
++        #expect(store.placements.map(\.span) == [6, 6])
++        store.setSpans([3])
++        #expect(store.placements.map(\.span) == [6, 6])
++    }
++
++    private static func content() throws -> ExtensionWidgetContent {
++        let json = """
++            {"id": 1, "type": "Widget.List", "props": {"layout": "rows"},
++             "children": [{"id": 2, "type": "Widget.List.Item", "props": {"title": "First"},
++                           "children": []}]}
++            """
++        let parsed = try JSONSerialization.jsonObject(with: Data(json.utf8))
++        let object = try #require(parsed as? [String: Any])
++        let root = try #require(RenderNode(json: object))
++        return try #require(ExtensionWidgetContent(node: root))
++    }
++}
+diff --git a/Tinycast/Features/Extensions/Model/ExtensionManifest.swift b/Tinycast/Features/Extensions/Model/ExtensionManifest.swift
+index 88aa3e2a3d1f49e2fc8e4237ea93d729f456a5ff..e8df95918effa68c223629a95dd3d4a00483aef9 100644
+--- a/Tinycast/Features/Extensions/Model/ExtensionManifest.swift
++++ b/Tinycast/Features/Extensions/Model/ExtensionManifest.swift
+@@ -202,6 +202,7 @@ struct ExtensionManifest: Sendable, Hashable {
+     let categories: [String]
+     let platforms: [String]?
+     let commands: [ExtensionCommand]
++    let widgets: [ExtensionWidget]
+     let preferences: [ExtensionPreferenceSchema]
+ 
+     var storeHandle: String { owner ?? author }
+@@ -241,7 +242,8 @@ struct ExtensionManifest: Sendable, Hashable {
+     init?(json: [String: Any]) {
+         guard let name = json["name"] as? String else { return nil }
+         let commands = (json["commands"] as? [Any] ?? []).compactMap(ExtensionCommand.init(json:))
+-        guard !commands.isEmpty else { return nil }
++        let widgets = (json["widgets"] as? [Any] ?? []).compactMap(ExtensionWidget.init(json:))
++        guard !commands.isEmpty || !widgets.isEmpty else { return nil }
+         self.name = name
+         title = json["title"] as? String ?? name
+         description = json["description"] as? String ?? ""
+@@ -251,6 +253,7 @@ struct ExtensionManifest: Sendable, Hashable {
+         categories = json["categories"] as? [String] ?? []
+         platforms = json["platforms"] as? [String]
+         self.commands = commands
++        self.widgets = widgets
+         preferences = (json["preferences"] as? [Any] ?? []).compactMap(ExtensionPreferenceSchema.init(json:))
+     }
+ }
+diff --git a/Tinycast/Features/Extensions/Model/ExtensionWidget.swift b/Tinycast/Features/Extensions/Model/ExtensionWidget.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..3200a3f807521abf71df6a3dd335e637187207a0
+--- /dev/null
++++ b/Tinycast/Features/Extensions/Model/ExtensionWidget.swift
+@@ -0,0 +1,29 @@
++import Foundation
++
++/// A manifest `widgets` entry, built to `widgets/<name>.js`.
++struct ExtensionWidget: Sendable, Hashable, Identifiable {
++    let name: String
++    let title: String
++    let description: String
++    let icon: String?
++    let intervalRaw: String?
++    /// Parsed `interval`, clamped to the menu-bar floor; nil when the manifest sets no schedule.
++    let interval: TimeInterval?
++    let preferences: [ExtensionPreferenceSchema]
++
++    /// Unique within its extension, like a command's.
++    var id: String { name }
++
++    init?(json: Any) {
++        guard let dict = json as? [String: Any], let name = dict["name"] as? String else { return nil }
++        self.name = name
++        title = dict["title"] as? String ?? name
++        description = dict["description"] as? String ?? ""
++        icon = dict["icon"] as? String
++        intervalRaw = dict["interval"] as? String
++        interval = ExtensionRefreshPolicy.parse(
++            intervalRaw, floor: ExtensionRefreshPolicy.menuBarMinimumInterval)
++        preferences = (dict["preferences"] as? [Any] ?? [])
++            .compactMap(ExtensionPreferenceSchema.init(json:))
++    }
++}
+diff --git a/Tinycast/Features/Extensions/Model/ExtensionWidgetActions.swift b/Tinycast/Features/Extensions/Model/ExtensionWidgetActions.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..49ba1a8f5d2eaa56f1606d4c184227bddf116e30
+--- /dev/null
++++ b/Tinycast/Features/Extensions/Model/ExtensionWidgetActions.swift
+@@ -0,0 +1,58 @@
++import Foundation
++
++/// One render's handler ids: session-scoped, so never persisted with the content.
++struct ExtensionWidgetActions: Sendable, Equatable {
++    /// The card's primary action, and each item's, keyed by the item's id.
++    var card: String?
++    var items: [String: String] = [:]
++    var togglePlayback: String?
++    var next: String?
++    var previous: String?
++
++    /// Push, form and picker actions need a surface a card lacks, so they are refused, not dropped.
++    init(node: RenderNode) throws {
++        card = try Self.primary(in: node.node("actions"))
++        if node.type == "Widget.Media" {
++            togglePlayback = node.handler("onTogglePlayback")
++            next = node.handler("onNext")
++            previous = node.handler("onPrevious")
++        }
++        for item in node.children where item.type.hasSuffix(".Item") {
++            guard let id = item.string("id"),
++                let handler = try Self.primary(in: item.node("actions"))
++            else { continue }
++            items[id] = handler
++        }
++    }
++
++    /// A submenu is left alone: a card has no menu to open it from.
++    private static func primary(in panel: RenderNode?) throws -> String? {
++        guard let panel else { return nil }
++        var handlers: [String] = []
++        func walk(_ node: RenderNode) throws {
++            for child in node.children {
++                switch child.type {
++                case "Action":
++                    guard child.bool("nonCallback") != true else {
++                        throw ValidationError.notACallback
++                    }
++                    if let handler = child.handler("onAction") { handlers.append(handler) }
++                case "ActionPanel.Section":
++                    try walk(child)
++                default:
++                    continue
++                }
++            }
++        }
++        try walk(panel)
++        return handlers.first
++    }
++
++    enum ValidationError: LocalizedError, Equatable {
++        case notACallback
++
++        var errorDescription: String? {
++            String(localized: "Widgets support callback actions only.")
++        }
++    }
++}
+diff --git a/Tinycast/Features/Extensions/Model/ExtensionWidgetContent.swift b/Tinycast/Features/Extensions/Model/ExtensionWidgetContent.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..0d7d5ccb31e01dc88602ea65dbcf3b7f55537763
+--- /dev/null
++++ b/Tinycast/Features/Extensions/Model/ExtensionWidgetContent.swift
+@@ -0,0 +1,308 @@
++import Foundation
++
++/// A settled widget render, flattened and validated; live cards and snapshots share this decoder.
++struct ExtensionWidgetContent: Codable, Sendable, Equatable {
++    enum Template: String, Codable, Sendable {
++        case list, stats, gauges, charts, media, timer, status
++    }
++
++    /// A colour as the extension gave it: a Raycast name or CSS value, or its `{light, dark}` JSON.
++    enum Color: Codable, Sendable, Equatable {
++        case value(String)
++        case adaptive(String)
++    }
++
++    struct Text: Codable, Sendable, Equatable {
++        var value: String
++        var color: Color?
++    }
++
++    struct Accessory: Codable, Sendable, Equatable {
++        var text: Text?
++        /// An icon travels as JSON because a rendered prop is not Codable.
++        var iconJSON: String?
++        var tooltip: String?
++    }
++
++    struct ListItem: Codable, Sendable, Equatable {
++        var id: String?
++        var title: String
++        var subtitle: Text?
++        var accessories: [Accessory]
++        var iconJSON: String?
++    }
++
++    struct List: Codable, Sendable, Equatable {
++        enum Layout: String, Codable, Sendable {
++            case tiles, rows
++        }
++
++        var layout: Layout
++        var items: [ListItem]
++    }
++
++    struct Stat: Codable, Sendable, Equatable {
++        var id: String?
++        var title: String
++        var value: String
++        var fraction: Double?
++        var color: Color?
++        var isStale: Bool
++        var tooltip: String?
++    }
++
++    struct Gauge: Codable, Sendable, Equatable {
++        var id: String?
++        var title: String
++        var subtitle: String?
++        var value: String?
++        var fraction: Double?
++        var iconJSON: String?
++        var color: Color?
++        var isStale: Bool
++        var tooltip: String?
++    }
++
++    struct Gauges: Codable, Sendable, Equatable {
++        enum Variant: String, Codable, Sendable {
++            case ring, dial
++        }
++
++        var variant: Variant
++        var items: [Gauge]
++    }
++
++    struct ChartPoint: Codable, Sendable, Equatable {
++        /// nil for an evenly spaced number, and alongside a nil `value` for a gap in the line.
++        var time: Date?
++        var value: Double?
++    }
++
++    struct Chart: Codable, Sendable, Equatable {
++        var id: String?
++        var title: String
++        var accessories: [Accessory]
++        var color: Color?
++        var points: [ChartPoint]
++        var start: Date?
++        var end: Date?
++        var minimum: Double?
++        var maximum: Double?
++        var referenceLine: Double?
++    }
++
++    struct Media: Codable, Sendable, Equatable {
++        var title: String?
++        var artist: String?
++        var artworkJSON: String?
++        /// Seconds; nil for a live stream or an unknown length.
++        var duration: Double?
++        /// Seconds at `observedAt`; the card advances it natively while playing.
++        var position: Double
++        var observedAt: Date?
++        var isPlaying: Bool
++        var appIconJSON: String?
++        var hasTogglePlayback: Bool
++        var hasNext: Bool
++        var hasPrevious: Bool
++    }
++
++    struct Timer: Codable, Sendable, Equatable {
++        var title: String
++        var subtitle: String?
++        var endsAt: Date?
++        var startedAt: Date?
++        /// The countdown's full length in milliseconds; without it there is no progress bar.
++        var duration: Double?
++        var pausedAt: Date?
++        var color: Color?
++    }
++
++    struct Status: Codable, Sendable, Equatable {
++        var title: String
++        var subtitle: String?
++    }
++
++    struct EmptyState: Codable, Sendable, Equatable {
++        var title: String
++        var subtitle: String?
++    }
++
++    /// Raycast draws at most twelve items; the rest are left out rather than paged away.
++    static let maximumItems = 12
++
++    var template: Template
++    var list: List?
++    var stats: [Stat]?
++    var gauges: Gauges?
++    var charts: [Chart]?
++    var media: Media?
++    var timer: Timer?
++    var status: Status?
++    var emptyState: EmptyState?
++
++    init?(node: RenderNode) {
++        switch node.type {
++        case "Widget.List": template = .list
++        case "Widget.Stats": template = .stats
++        case "Widget.Gauges": template = .gauges
++        case "Widget.Charts": template = .charts
++        case "Widget.Media": template = .media
++        case "Widget.Timer": template = .timer
++        case "Widget.Status": template = .status
++        default: return nil
++        }
++        emptyState = Self.emptyState(in: node)
++        switch template {
++        case .list:
++            list = List(
++                layout: List.Layout(rawValue: node.string("layout") ?? "") ?? .tiles,
++                items: Self.items(of: "Widget.List.Item", in: node).map(Self.listItem))
++        case .stats:
++            stats = Self.items(of: "Widget.Stats.Item", in: node).map(Self.stat)
++        case .gauges:
++            gauges = Gauges(
++                variant: Gauges.Variant(rawValue: node.string("variant") ?? "") ?? .ring,
++                items: Self.items(of: "Widget.Gauges.Item", in: node).map(Self.gauge))
++        case .charts:
++            charts = Self.items(of: "Widget.Charts.Item", in: node).map(Self.chart)
++        case .media:
++            media = Self.media(in: node)
++        case .timer:
++            timer = Timer(
++                title: node.string("title") ?? "", subtitle: node.string("subtitle"),
++                endsAt: Self.instant(node, "endsAt"), startedAt: Self.instant(node, "startedAt"),
++                duration: node.double("duration"), pausedAt: Self.instant(node, "pausedAt"),
++                color: Self.color(node.props["color"]))
++        case .status:
++            status = Status(
++                title: node.string("title") ?? "", subtitle: node.string("subtitle"))
++        }
++    }
++
++    // MARK: - Reading
++
++    private static func items(of type: String, in node: RenderNode) -> ArraySlice<RenderNode> {
++        let matches = node.children.filter { $0.type == type }
++        return matches.prefix(maximumItems)
++    }
++
++    private static func listItem(_ node: RenderNode) -> ListItem {
++        ListItem(
++            id: node.string("id"), title: node.string("title") ?? "",
++            subtitle: text(node.props["subtitle"]),
++            accessories: accessories(node), iconJSON: icon(node.props["icon"]))
++    }
++
++    private static func stat(_ node: RenderNode) -> Stat {
++        Stat(
++            id: node.string("id"), title: node.string("title") ?? "",
++            value: node.string("value") ?? "", fraction: node.double("fraction"),
++            color: color(node.props["color"]), isStale: node.bool("isStale") == true,
++            tooltip: node.string("tooltip"))
++    }
++
++    private static func gauge(_ node: RenderNode) -> Gauge {
++        Gauge(
++            id: node.string("id"), title: node.string("title") ?? "",
++            subtitle: node.string("subtitle"), value: node.string("value"),
++            fraction: node.double("fraction"), iconJSON: icon(node.props["icon"]),
++            color: color(node.props["color"]), isStale: node.bool("isStale") == true,
++            tooltip: node.string("tooltip"))
++    }
++
++    private static func chart(_ node: RenderNode) -> Chart {
++        Chart(
++            id: node.string("id"), title: node.string("title") ?? "",
++            accessories: accessories(node), color: color(node.props["color"]),
++            points: node.array("points").map { value in
++                guard let point = value.objectValue else {
++                    return ChartPoint(time: nil, value: value.doubleValue)
++                }
++                return ChartPoint(time: instant(point["time"]), value: point["value"]?.doubleValue)
++            },
++            start: instant(node, "start"), end: instant(node, "end"),
++            minimum: node.double("min"), maximum: node.double("max"),
++            referenceLine: node.double("referenceLine"))
++    }
++
++    private static func media(in node: RenderNode) -> Media? {
++        guard let value = node.object("media"), let position = value["position"]?.doubleValue
++        else { return nil }
++        return Media(
++            title: value["title"]?.stringValue, artist: value["artist"]?.stringValue,
++            artworkJSON: icon(value["artwork"]), duration: value["duration"]?.doubleValue,
++            position: position, observedAt: instant(value["observedAt"]),
++            isPlaying: value["isPlaying"]?.boolValue ?? false,
++            appIconJSON: icon(value["appIcon"]),
++            hasTogglePlayback: node.handler("onTogglePlayback") != nil,
++            hasNext: node.handler("onNext") != nil,
++            hasPrevious: node.handler("onPrevious") != nil)
++    }
++
++    private static func emptyState(in node: RenderNode) -> EmptyState? {
++        guard let child = node.children.first(where: { $0.type == "Widget.EmptyState" })
++        else { return nil }
++        return EmptyState(
++            title: child.string("title") ?? "", subtitle: child.string("subtitle"))
++    }
++
++    private static func accessories(_ node: RenderNode) -> [Accessory] {
++        node.array("accessories").compactMap { value in
++            guard let entry = value.objectValue else { return nil }
++            return Accessory(
++                text: text(entry["text"]), iconJSON: icon(entry["icon"]),
++                tooltip: entry["tooltip"]?.stringValue)
++        }
++    }
++
++    private static func text(_ value: RenderValue?) -> Text? {
++        switch value {
++        case .string(let value):
++            return Text(value: value)
++        case .object(let entry):
++            guard let text = entry["value"]?.stringValue else { return nil }
++            return Text(value: text, color: color(entry["color"]))
++        default:
++            return nil
++        }
++    }
++
++    private static func color(_ value: RenderValue?) -> Color? {
++        switch value {
++        case .string(let value):
++            return .value(value)
++        case .object:
++            return json(value).map(Color.adaptive)
++        default:
++            return nil
++        }
++    }
++
++    /// An `ImageLike`, or its `{value, tooltip}` wrapper, as the JSON a snapshot can carry.
++    private static func icon(_ value: RenderValue?) -> String? {
++        guard let value else { return nil }
++        if let entry = value.objectValue, entry["tooltip"] != nil {
++            return json(entry["value"])
++        }
++        return json(value)
++    }
++
++    private static func json(_ value: RenderValue?) -> String? {
++        guard let value, value != .null,
++            let data = try? JSONSerialization.data(
++                withJSONObject: value.jsonValue, options: .fragmentsAllowed)
++        else { return nil }
++        return String(bytes: data, encoding: .utf8)
++    }
++
++    /// Dates cross from the runtime as epoch milliseconds; a `$date` prop still reads.
++    private static func instant(_ value: RenderValue?) -> Date? {
++        if let date = value?.dateValue { return date }
++        return value?.doubleValue.map { Date(timeIntervalSince1970: $0 / 1000) }
++    }
++
++    private static func instant(_ node: RenderNode, _ key: String) -> Date? {
++        instant(node.props[key])
++    }
++}
+diff --git a/Tinycast/Features/Extensions/Model/ExtensionWidgetLayout.swift b/Tinycast/Features/Extensions/Model/ExtensionWidgetLayout.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..f2e5f0846e43514e04a452d0eb3f69a8ab6c5087
+--- /dev/null
++++ b/Tinycast/Features/Extensions/Model/ExtensionWidgetLayout.swift
+@@ -0,0 +1,53 @@
++import Foundation
++
++/// Raycast's card widths: shares of one twelve-column row that always fill it.
++enum ExtensionWidgetLayout {
++    static let columns = 12
++    static let maximumWidgets = 4
++
++    /// Every arrangement a row of `count` cards may take, in sheet order.
++    static func arrangements(for count: Int) -> [[Int]] {
++        switch count {
++        case 1: return [[12]]
++        case 2: return [[3, 9], [4, 8], [6, 6], [8, 4], [9, 3]]
++        case 3: return [[4, 4, 4], [6, 3, 3], [3, 6, 3], [3, 3, 6]]
++        case 4: return [[3, 3, 3, 3]]
++        default: return []
++        }
++    }
++
++    static func equalSplit(for count: Int) -> [Int] {
++        guard count > 0, count <= maximumWidgets else { return [] }
++        return Array(repeating: columns / count, count: count)
++    }
++
++    /// A stored row that no longer fills the sheet falls back to an equal split.
++    static func normalised(_ spans: [Int]) -> [Int] {
++        guard !spans.isEmpty else { return [] }
++        guard arrangements(for: spans.count).contains(spans) else {
++            return equalSplit(for: spans.count)
++        }
++        return spans
++    }
++
++    /// The next arrangement where card `index` grows, or nil at its widest.
++    static func larger(_ spans: [Int], index: Int) -> [Int]? {
++        step(spans, index: index, wider: true)
++    }
++
++    /// The next arrangement where card `index` shrinks, or nil at its narrowest.
++    static func smaller(_ spans: [Int], index: Int) -> [Int]? {
++        step(spans, index: index, wider: false)
++    }
++
++    /// Nearest first: a card grows one step at a time across the sheet.
++    private static func step(_ spans: [Int], index: Int, wider: Bool) -> [Int]? {
++        let current = normalised(spans)
++        guard current.indices.contains(index) else { return nil }
++        let span = current[index]
++        let candidates = arrangements(for: current.count).filter {
++            wider ? $0[index] > span : $0[index] < span
++        }
++        return candidates.min { abs($0[index] - span) < abs($1[index] - span) }
++    }
++}
+diff --git a/Tinycast/Features/Extensions/Model/ExtensionWidgetPlacement.swift b/Tinycast/Features/Extensions/Model/ExtensionWidgetPlacement.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..fb57fcc02c19110d73e6fc0ca88a313c38eb00f2
+--- /dev/null
++++ b/Tinycast/Features/Extensions/Model/ExtensionWidgetPlacement.swift
+@@ -0,0 +1,17 @@
++import Foundation
++
++/// One card the user added: which extension's widget, where it sits and how wide it is.
++struct ExtensionWidgetPlacement: Codable, Sendable, Equatable, Identifiable {
++    var id: UUID
++    var extensionName: String
++    var widgetName: String
++    /// Columns out of twelve; `ExtensionWidgetLayout` owns which combinations fill the row.
++    var span: Int
++
++    init(id: UUID = UUID(), extensionName: String, widgetName: String, span: Int = 12) {
++        self.id = id
++        self.extensionName = extensionName
++        self.widgetName = widgetName
++        self.span = span
++    }
++}
+diff --git a/Tinycast/Features/Extensions/Model/ExtensionWidgetSnapshot.swift b/Tinycast/Features/Extensions/Model/ExtensionWidgetSnapshot.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..e119fdfcc70db11e31cb62eeb723f47c889174bf
+--- /dev/null
++++ b/Tinycast/Features/Extensions/Model/ExtensionWidgetSnapshot.swift
+@@ -0,0 +1,13 @@
++import Foundation
++
++/// A card's last frame, drawn before any JavaScript runs, plus its refresh bookkeeping.
++struct ExtensionWidgetSnapshot: Codable, Sendable, Equatable {
++    /// The last settled frame; kept while a later run fails, as Raycast keeps the last display.
++    var content: ExtensionWidgetContent?
++    var error: String?
++    var updatedAt: Date
++    /// The extension build this frame came from, so an update discards it.
++    var digest: String
++    var lastRun: Date
++    var consecutiveFailures: Int
++}
+diff --git a/Tinycast/Features/Extensions/Service/ExtensionCatalog.swift b/Tinycast/Features/Extensions/Service/ExtensionCatalog.swift
+index e4fa02e475b7c0296f224c070422ef23d4335248..c5ff6d3c3e343cf29728ae3466635d9245a1eefe 100644
+--- a/Tinycast/Features/Extensions/Service/ExtensionCatalog.swift
++++ b/Tinycast/Features/Extensions/Service/ExtensionCatalog.swift
+@@ -32,6 +32,16 @@ struct InstalledExtension: Sendable, Hashable, Identifiable {
+         return FileManager.default.fileExists(atPath: url.path) ? url : nil
+     }
+ 
++    /// A widget's bundle lives in `widgets/`, beside the commands at the root.
++    func bundleURL(for widget: ExtensionWidget) -> URL? {
++        let url = directory.appendingPathComponent("widgets/\(widget.name).js")
++        return FileManager.default.fileExists(atPath: url.path) ? url : nil
++    }
++
++    func widget(named name: String) -> ExtensionWidget? {
++        manifest.widgets.first { $0.name == name }
++    }
++
+     func command(named name: String) -> ExtensionCommand? {
+         manifest.commands.first { $0.name == name }
+     }
+@@ -221,7 +231,12 @@ enum ExtensionCatalog {
+         let built = manifest.commands.filter {
+             fm.fileExists(atPath: source.appendingPathComponent("\($0.name).js").path)
+         }
+-        guard !built.isEmpty else { throw InstallError.noBuiltCommands(manifest.title) }
++        let builtWidgets = manifest.widgets.filter {
++            fm.fileExists(atPath: source.appendingPathComponent("widgets/\($0.name).js").path)
++        }
++        guard !built.isEmpty || !builtWidgets.isEmpty else {
++            throw InstallError.noBuiltCommands(manifest.title)
++        }
+ 
+         let destination = directory.appendingPathComponent(
+             manifest.name.replacingOccurrences(of: "/", with: "-"), isDirectory: true)
+@@ -237,6 +252,16 @@ enum ExtensionCatalog {
+                     at: source.appendingPathComponent(file),
+                     to: destination.appendingPathComponent(file))
+             }
++            if !builtWidgets.isEmpty {
++                let widgets = destination.appendingPathComponent("widgets", isDirectory: true)
++                try fm.createDirectory(at: widgets, withIntermediateDirectories: true)
++                for widget in builtWidgets {
++                    let file = "\(widget.name).js"
++                    try fm.copyItem(
++                        at: source.appendingPathComponent("widgets/\(file)"),
++                        to: widgets.appendingPathComponent(file))
++                }
++            }
+             let assets = source.appendingPathComponent("assets")
+             if fm.fileExists(atPath: assets.path) {
+                 try fm.copyItem(at: assets, to: destination.appendingPathComponent("assets"))
+@@ -278,6 +303,10 @@ enum ExtensionCatalog {
+                     manifest.commands.contains(where: {
+                         fm.fileExists(atPath: directory.appendingPathComponent("\($0.name).js").path)
+                     })
++                        || manifest.widgets.contains(where: {
++                            fm.fileExists(
++                                atPath: directory.appendingPathComponent("widgets/\($0.name).js").path)
++                        })
+                 else { return nil }
+                 return InstalledExtension(manifest: manifest, directory: directory)
+             }
+diff --git a/Tinycast/Features/Extensions/Service/ExtensionManager.swift b/Tinycast/Features/Extensions/Service/ExtensionManager.swift
+index 1a1490d62119dab3b0cf2b6a8ee8ab8f3bb46d3a..19979c315417d38da0e6d99c18400645b5315539 100644
+--- a/Tinycast/Features/Extensions/Service/ExtensionManager.swift
++++ b/Tinycast/Features/Extensions/Service/ExtensionManager.swift
+@@ -20,6 +20,7 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
+     private(set) var updates: [String: ExtensionListing] = [:]
+     private(set) var updating: Set<String> = []
+     private(set) var menuBars: ExtensionMenuBarManager?
++    private(set) var widgets: ExtensionWidgetManager?
+     private(set) var state: ExtensionSessionState = .idle
+     private(set) var running: ExtensionCommandRef?
+     /// The command waits on a browser sign-in; resetting the palette now would end it.
+@@ -42,6 +43,7 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
+     private let commandMetadata = ExtensionCommandMetadataStore(
+         fileURL: ExtensionCatalog.commandMetadataFile())
+     private let storeVersions = ExtensionVersionStore(fileURL: ExtensionCatalog.storeVersionsFile())
++    private let widgetStore = ExtensionWidgetStore()
+     @ObservationIgnored private let runtime: ExtensionRuntime
+     @ObservationIgnored private let bridge: ExtensionHostBridge
+     @ObservationIgnored private weak var appIndex: AppIndex?
+@@ -85,6 +87,8 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
+         guard enabled else {
+             menuBars?.stop()
+             menuBars = nil
++            widgets?.stop()
++            widgets = nil
+             await stop()
+             backgroundTask?.cancel()
+             backgroundTask = nil
+@@ -115,6 +119,26 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
+                     coordinator?.showHUD(message)
+                     if needsPreferences { coordinator?.showExtensionSettings(for: owner) }
+                 })
++            widgets = ExtensionWidgetManager(
++                storage: storage, store: widgetStore,
++                supportDirectory: ExtensionCatalog.supportRoot(),
++                makeExecution: { [weak self, weak coordinator] owner, _, type in
++                    guard let self, let coordinator else { return nil }
++                    let host = ExtensionWidgetHost(
++                        owner: owner, launchType: type, storage: self.storage,
++                        manager: self, coordinator: coordinator)
++                    let bridge = self.bridge.scoped(to: host)
++                    return .init(
++                        runtime: ExtensionRuntime(
++                            hostAPI: bridge,
++                            priority: type == .background ? .utility : .userInitiated),
++                        stop: {
++                            bridge.context = nil
++                        }, enableInteraction: { host.enableInteraction() })
++                },
++                onError: { [weak coordinator] message, _, _ in
++                    coordinator?.showHUD(message)
++                })
+         }
+         await refresh()
+         ensureBackgroundLoop()
+@@ -138,6 +162,7 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
+             restartBackgroundLoop()
+         }
+         menuBars?.synchronize(found)
++        widgets?.synchronize(found)
+     }
+ 
+     func extensionNamed(_ name: String) -> InstalledExtension? {
+@@ -350,6 +375,7 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
+     /// Takes everything keyed to it: files, storage, icon, and its shortcuts.
+     func uninstall(_ installedExtension: InstalledExtension) async {
+         menuBars?.remove(extensionName: installedExtension.manifest.name)
++        widgets?.remove(extensionName: installedExtension.manifest.name)
+         if running?.extensionName == installedExtension.manifest.name { await stop() }
+         if backgroundRef?.extensionName == installedExtension.manifest.name {
+             await abortBackgroundRun()
+diff --git a/Tinycast/Features/Extensions/Service/ExtensionWidgetHost.swift b/Tinycast/Features/Extensions/Service/ExtensionWidgetHost.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..e91d4618739f5fac60d09bdc894cac5e24cab498
+--- /dev/null
++++ b/Tinycast/Features/Extensions/Service/ExtensionWidgetHost.swift
+@@ -0,0 +1,65 @@
++import AppKit
++
++/// A card has no surface, so anything needing one stays inert unless a click asked for it.
++@MainActor
++final class ExtensionWidgetHost: ExtensionHostContext {
++    let owner: InstalledExtension
++    let storage: ExtensionStorage
++    private var isInteractive: Bool
++    private weak var manager: ExtensionManager?
++    private weak var coordinator: ExtensionCoordinator?
++
++    init(
++        owner: InstalledExtension, launchType: ExtensionLaunchType, storage: ExtensionStorage,
++        manager: ExtensionManager, coordinator: ExtensionCoordinator
++    ) {
++        self.owner = owner
++        isInteractive = launchType == .userInitiated
++        self.storage = storage
++        self.manager = manager
++        self.coordinator = coordinator
++    }
++
++    var activeExtensionName: String? { owner.manifest.name }
++    var activeLaunchType: ExtensionLaunchType { isInteractive ? .userInitiated : .background }
++    var targetApp: NSRunningApplication? { NSWorkspace.shared.frontmostApplication }
++    var applicationURLs: [URL] { coordinator?.applicationURLs ?? [] }
++
++    func enableInteraction() { isInteractive = true }
++    /// A background run never pastes; a click pastes where the palette was opened over.
++    func dismissForPaste() -> InjectionTarget? { isInteractive ? coordinator?.dismissForPaste() : nil }
++    func closeMainWindow(clearRootSearch: Bool) {}
++    func reopenPalette() { coordinator?.reopenPalette(hasRunningCommand: false) }
++    func popToRoot() {}
++    func clearSearchBar() {}
++    func openPreferences(scope: String) { coordinator?.showExtensionSettings(for: owner) }
++    /// A widget has no command row to subtitle.
++    func updateCommandMetadata(subtitle: String?) {}
++    func present(toast: ExtensionToast) -> Int { 0 }
++    func update(toast id: Int, with toast: ExtensionToast) {}
++    func hide(toast id: Int) {}
++
++    func showHUD(_ text: String) {
++        guard isInteractive else { return }
++        coordinator?.showHUD(text)
++    }
++
++    func confirmAlert(_ alert: ExtensionAlert) async -> Bool {
++        guard isInteractive else { return false }
++        return await coordinator?.confirmExtensionAlert(alert) ?? false
++    }
++
++    func openWithPicker(path: String) async { await manager?.openWithPicker(path: path) }
++
++    func launch(
++        command: String, extensionName: String?, arguments: [String: String],
++        fallbackText: String?, launchType: ExtensionLaunchType, launchContext: [String: RenderValue]
++    ) throws {
++        try manager?.launch(
++            command: command, extensionName: extensionName ?? owner.manifest.name,
++            arguments: arguments, fallbackText: fallbackText, launchType: launchType,
++            launchContext: launchContext)
++    }
++
++    func launch(_ link: ExtensionDeepLink) throws { try manager?.launch(link) }
++}
+diff --git a/Tinycast/Features/Extensions/Service/ExtensionWidgetManager.swift b/Tinycast/Features/Extensions/Service/ExtensionWidgetManager.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..a0c1d92caec715a37a0cef739a3ca9831ac61c23
+--- /dev/null
++++ b/Tinycast/Features/Extensions/Service/ExtensionWidgetManager.swift
+@@ -0,0 +1,536 @@
++import AppKit
++import os
++
++/// Runs widget cards one session at a time, each shut down once settled, so idle cards hold no JS.
++@MainActor
++@Observable
++final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
++    /// One card as a surface draws it: its placement and whatever its last run left.
++    struct Card: Identifiable, Equatable {
++        var id: UUID
++        var extensionName: String
++        var widgetName: String
++        var span: Int
++        var content: ExtensionWidgetContent?
++        var error: String?
++        var isRefreshing: Bool
++    }
++
++    /// What a click asks a session to run once it has rendered.
++    enum Activation: Sendable, Equatable {
++        case card
++        case item(String)
++        case togglePlayback
++        case next
++        case previous
++    }
++
++    private let store: ExtensionWidgetStore
++    private let storage: ExtensionStorage
++    private let supportDirectory: URL
++    private let executionTimeout: Duration
++    private let makeExecution:
++        (InstalledExtension, ExtensionWidget, ExtensionLaunchType) -> ExtensionMenuBarManager
++            .Execution?
++    private let onError: (String, InstalledExtension, Bool) -> Void
++
++    @ObservationIgnored private var installed: [InstalledExtension] = []
++    @ObservationIgnored private var requests: [Request] = []
++    @ObservationIgnored private var active: Session?
++    @ObservationIgnored private var runTask: Task<Void, Never>?
++    @ObservationIgnored private var deadlineTask: Task<Void, Never>?
++    @ObservationIgnored private var refreshTask: Task<Void, Never>?
++    @ObservationIgnored private var sleepObserver: NotificationToken?
++    @ObservationIgnored private var wakeObserver: NotificationToken?
++
++    private var refreshing: Set<UUID> = []
++
++    private struct Request {
++        let placementID: UUID
++        var activation: Activation?
++        var isInteractive = false
++    }
++
++    private enum Event {
++        case rendered
++        case finished
++        case failed(String)
++    }
++
++    private final class Session {
++        let id = UUID().uuidString
++        let request: Request
++        let placement: ExtensionWidgetPlacement
++        let owner: InstalledExtension
++        let widget: ExtensionWidget
++        let bundle: URL
++        let execution: ExtensionMenuBarManager.Execution
++        let events: AsyncStream<Event>
++        let sink: AsyncStream<Event>.Continuation
++        var latest: RenderTree?
++        var hasRendered = false
++        var failure: String?
++
++        var runtime: ExtensionRuntime { execution.runtime }
++        var placementID: UUID { placement.id }
++
++        init(
++            request: Request, placement: ExtensionWidgetPlacement, owner: InstalledExtension,
++            widget: ExtensionWidget, bundle: URL, execution: ExtensionMenuBarManager.Execution
++        ) {
++            self.request = request
++            self.placement = placement
++            self.owner = owner
++            self.widget = widget
++            self.bundle = bundle
++            self.execution = execution
++            (events, sink) = AsyncStream.makeStream(of: Event.self)
++        }
++
++        /// Settled: drew nothing, or drew a root that is no longer loading.
++        var isSettled: Bool {
++            hasRendered && latest?.activeRoot?.bool("isLoading") != true
++        }
++    }
++
++    init(
++        storage: ExtensionStorage, store: ExtensionWidgetStore, supportDirectory: URL,
++        executionTimeout: Duration = .seconds(30),
++        makeExecution: @escaping (InstalledExtension, ExtensionWidget, ExtensionLaunchType) ->
++            ExtensionMenuBarManager.Execution?,
++        onError: @escaping (String, InstalledExtension, Bool) -> Void
++    ) {
++        self.storage = storage
++        self.store = store
++        self.supportDirectory = supportDirectory
++        self.executionTimeout = executionTimeout
++        self.makeExecution = makeExecution
++        self.onError = onError
++        observeSleep()
++    }
++
++    // MARK: - The read surface
++
++    /// Placements in row order, each with its last frame. A card draws before any JavaScript runs.
++    var cards: [Card] {
++        store.placements.map { placement in
++            let snapshot = store.snapshot(for: placement.id)
++            return Card(
++                id: placement.id, extensionName: placement.extensionName,
++                widgetName: placement.widgetName, span: placement.span,
++                content: snapshot?.content, error: snapshot?.error,
++                isRefreshing: refreshing.contains(placement.id))
++        }
++    }
++
++    // MARK: - The row
++
++    func synchronize(_ installed: [InstalledExtension]) {
++        self.installed = installed
++        // An update can drop a widget, an uninstall its extension; neither may leave a dead card.
++        let dropped = Set(
++            store.placements.filter { placement in
++                installed.first(where: { $0.manifest.name == placement.extensionName })?
++                    .widget(named: placement.widgetName) == nil
++            }.map(\.id))
++        if !dropped.isEmpty {
++            requests.removeAll { dropped.contains($0.placementID) }
++            if let active, dropped.contains(active.placementID) { end(active, error: nil) }
++            for id in dropped { store.remove(id) }
++        }
++        store.retainSnapshots(matching: digests())
++        scheduleRefresh()
++    }
++
++    func setVisible(_ visible: Bool) {
++        guard visible else { return }
++        let now = Date()
++        for placement in store.placements where isDue(placement, now: now) {
++            enqueue(Request(placementID: placement.id))
++        }
++    }
++
++    func remove(extensionName: String) {
++        let removed = Set(
++            store.placements.filter { $0.extensionName == extensionName }.map(\.id))
++        guard !removed.isEmpty else { return }
++        requests.removeAll { removed.contains($0.placementID) }
++        if let active, removed.contains(active.placementID) { end(active, error: nil) }
++        store.removeAll(extension: extensionName)
++        scheduleRefresh()
++    }
++
++    /// A click: the card's primary action when `itemID` is nil, else that item's.
++    func perform(placementID: UUID, itemID: String?) {
++        perform(placementID: placementID, activation: itemID.map(Activation.item) ?? .card)
++    }
++
++    /// The media card's play/pause, next and previous controls.
++    func perform(placementID: UUID, activation: Activation) {
++        enqueue(Request(placementID: placementID, activation: activation, isInteractive: true))
++    }
++
++    func stop() {
++        suspend()
++        installed = []
++        sleepObserver = nil
++        wakeObserver = nil
++    }
++
++    /// Drops every run and the schedule but keeps the row, so waking can pick up where it left off.
++    private func suspend() {
++        refreshTask?.cancel()
++        refreshTask = nil
++        requests.removeAll()
++        if let active { end(active, error: nil, resume: false) }
++    }
++
++    private func observeSleep() {
++        let center = NSWorkspace.shared.notificationCenter
++        let sleep = center.addObserver(
++            forName: NSWorkspace.willSleepNotification, object: nil, queue: .main
++        ) { [weak self] _ in
++            MainActor.assumeIsolated { self?.suspend() }
++        }
++        let wake = center.addObserver(
++            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
++        ) { [weak self] _ in
++            MainActor.assumeIsolated { self?.scheduleRefresh() }
++        }
++        sleepObserver = NotificationToken(sleep, center: center)
++        wakeObserver = NotificationToken(wake, center: center)
++    }
++
++    // MARK: - Running a card
++
++    /// A click replaces anything queued for its card and goes first; a refresh never displaces one.
++    private func enqueue(_ request: Request) {
++        if request.isInteractive {
++            requests.removeAll { $0.placementID == request.placementID }
++            requests.insert(request, at: 0)
++        } else {
++            guard active?.placementID != request.placementID,
++                !requests.contains(where: { $0.placementID == request.placementID })
++            else { return }
++            requests.append(request)
++        }
++        runNext()
++    }
++
++    private func runNext() {
++        guard active == nil, !requests.isEmpty else { return }
++        let request = requests.removeFirst()
++        guard let placement = store.placements.first(where: { $0.id == request.placementID }),
++            let owner = installed.first(where: { $0.manifest.name == placement.extensionName }),
++            let widget = owner.widget(named: placement.widgetName)
++        else {
++            runNext()
++            return
++        }
++        let schemas = owner.manifest.preferences + widget.preferences
++        let missing = storage.missingRequiredPreferences(
++            extension: owner.manifest.name, schemas: schemas)
++        guard missing.isEmpty, let bundle = owner.bundleURL(for: widget),
++            let execution = makeExecution(
++                owner, widget, request.isInteractive ? .userInitiated : .background)
++        else {
++            let message =
++                missing.isEmpty
++                ? ExtensionLaunchError.notBuilt(widget.title).localizedDescription
++                : ExtensionLaunchError.missingPreferences(missing).localizedDescription
++            fail(placement, owner: owner, message: message, isInteractive: request.isInteractive)
++            runNext()
++            return
++        }
++        execution.runtime.setDelegate(self)
++        let session = Session(
++            request: request, placement: placement, owner: owner, widget: widget, bundle: bundle,
++            execution: execution)
++        active = session
++        refreshing.insert(placement.id)
++        scheduleRefresh()
++        armDeadline(session)
++        runTask = Task { [weak self] in await self?.run(session) }
++    }
++
++    private func run(_ session: Session) async {
++        let support = supportDirectory.appendingPathComponent(
++            ExtensionCatalog.safeName(session.owner.manifest.name))
++        do {
++            let bundle = session.bundle
++            let code = try await Task.detached(priority: .utility) {
++                try FileManager.default.createDirectory(
++                    at: support, withIntermediateDirectories: true)
++                return try String(contentsOf: bundle, encoding: .utf8)
++            }.value
++            guard isCurrent(session) else { return }
++            try await session.runtime.boot(config: .current(supportDirectory: support))
++            guard isCurrent(session) else { return }
++            await session.runtime.start(
++                session: session.id, code: code, file: session.bundle, mode: .view,
++                context: launchContext(session, support: support))
++        } catch {
++            end(session, error: error.localizedDescription)
++            return
++        }
++
++        guard await wait(session, until: { $0.isSettled }),
++            var frame = decode(session)
++        else { return }
++        if let activation = session.request.activation {
++            guard let handler = frame.actions?.handler(for: activation) else {
++                end(session, error: String(localized: "This widget changed. Try again."))
++                return
++            }
++            armDeadline(session)
++            await session.runtime.dispatch(
++                session: session.id, handler: handler, payload: "[]", completesSession: true)
++            guard await wait(session, until: { _ in false }, orFinish: true) else { return }
++            // A finished handler's last setState commits on a later React tick.
++            await session.runtime.drainHostCalls()
++            try? await Task.sleep(for: .milliseconds(50))
++            guard isCurrent(session),
++                await wait(session, until: { $0.isSettled }),
++                let after = decode(session)
++            else { return }
++            frame = after
++        }
++        store.record(
++            content: frame.content, error: nil, digest: Self.digest(of: session.owner), now: Date(),
++            for: session.placementID)
++        end(session, error: nil)
++    }
++
++    /// False once the session failed or was torn down.
++    private func wait(
++        _ session: Session, until condition: (Session) -> Bool, orFinish: Bool = false
++    ) async -> Bool {
++        if let failure = session.failure {
++            end(session, error: failure)
++            return false
++        }
++        if condition(session) { return isCurrent(session) }
++        for await event in session.events {
++            guard isCurrent(session) else { return false }
++            switch event {
++            case .failed(let message):
++                end(session, error: message)
++                return false
++            case .finished where orFinish:
++                return true
++            case .finished, .rendered:
++                if condition(session) { return true }
++            }
++        }
++        return false
++    }
++
++    private func decode(_ session: Session) -> (
++        content: ExtensionWidgetContent?, actions: ExtensionWidgetActions?
++    )? {
++        guard let root = session.latest?.activeRoot else { return (nil, nil) }
++        guard let content = ExtensionWidgetContent(node: root) else {
++            end(session, error: String(localized: "A widget must render one of the Widget templates."))
++            return nil
++        }
++        do {
++            return (content, try ExtensionWidgetActions(node: root))
++        } catch {
++            end(session, error: error.localizedDescription)
++            return nil
++        }
++    }
++
++    private func isCurrent(_ session: Session) -> Bool {
++        !Task.isCancelled && active?.id == session.id
++    }
++
++    private func launchContext(_ session: Session, support: URL) -> ExtensionLaunchContext {
++        let schemas = session.owner.manifest.preferences + session.widget.preferences
++        return ExtensionLaunchContext(
++            extensionName: session.owner.manifest.name,
++            extensionTitle: session.owner.title,
++            commandName: session.widget.name,
++            commandMode: .view,
++            assetsPath: session.owner.assetsPath,
++            supportPath: support.path,
++            preferences: storage.resolvedPreferences(
++                extension: session.owner.manifest.name, schemas: schemas),
++            caches: storage.caches(extension: session.owner.manifest.name),
++            arguments: [:],
++            fallbackText: nil,
++            launchType: .background,
++            isDarkAppearance: NSApp.effectiveAppearance.isDark)
++    }
++
++    private func end(_ session: Session, error: String?, resume: Bool = true) {
++        guard active?.id == session.id else { return }
++        if let error {
++            store.record(
++                content: nil, error: error, digest: Self.digest(of: session.owner), now: Date(),
++                for: session.placementID)
++        }
++        deadlineTask?.cancel()
++        deadlineTask = nil
++        runTask?.cancel()
++        runTask = nil
++        active = nil
++        refreshing.remove(session.placementID)
++        session.sink.finish()
++        session.execution.stop()
++        session.runtime.shutdown()
++        storage.flush()
++        store.flush()
++        // Torn down first, so a callback that re-enters the manager finds no session to end twice.
++        if let error, session.request.isInteractive { onError(error, session.owner, false) }
++        guard resume else { return }
++        scheduleRefresh()
++        runNext()
++    }
++
++    /// A row the card alone can report: it is never shown, so a failure only reaches the snapshot.
++    private func fail(
++        _ placement: ExtensionWidgetPlacement, owner: InstalledExtension, message: String,
++        isInteractive: Bool
++    ) {
++        store.record(
++            content: nil, error: message, digest: Self.digest(of: owner), now: Date(),
++            for: placement.id)
++        if isInteractive { onError(message, owner, false) }
++    }
++
++    private func armDeadline(_ session: Session) {
++        deadlineTask?.cancel()
++        let timeout = executionTimeout
++        deadlineTask = Task { [weak self] in
++            do { try await Task.sleep(for: timeout) } catch { return }
++            guard let self, self.active?.id == session.id else { return }
++            self.deadlineTask = nil
++            self.end(session, error: String(localized: "The widget timed out."))
++        }
++    }
++
++    // MARK: - Scheduling
++
++    /// A card with no interval has no schedule: it runs when the row appears or a click asks.
++    private func scheduleRefresh() {
++        refreshTask?.cancel()
++        refreshTask = nil
++        guard let next = dueDates().values.min() else { return }
++        refreshTask = Task { [weak self] in
++            do {
++                try await Task.sleep(
++                    for: .seconds(max(0, next.timeIntervalSinceNow)), tolerance: .seconds(1))
++            } catch { return }
++            guard !Task.isCancelled, let self else { return }
++            let now = Date()
++            for (id, date) in self.dueDates() where date <= now {
++                self.enqueue(Request(placementID: id))
++            }
++            self.scheduleRefresh()
++        }
++    }
++
++    private func dueDates() -> [UUID: Date] {
++        var dates: [UUID: Date] = [:]
++        let now = Date()
++        let busy = Set(requests.map(\.placementID) + [active?.placementID].compactMap { $0 })
++        for placement in store.placements where !busy.contains(placement.id) {
++            guard let widget = widget(for: placement), let interval = widget.interval else {
++                continue
++            }
++            let snapshot = store.snapshot(for: placement.id)
++            dates[placement.id] = ExtensionRefreshPolicy.nextDue(
++                lastRun: snapshot?.lastRun, now: now, interval: interval,
++                consecutiveFailures: snapshot?.consecutiveFailures ?? 0,
++                entryID: placement.id.uuidString)
++        }
++        return dates
++    }
++
++    private func isDue(_ placement: ExtensionWidgetPlacement, now: Date) -> Bool {
++        guard let snapshot = store.snapshot(for: placement.id) else { return true }
++        guard let interval = widget(for: placement)?.interval else { return false }
++        return ExtensionRefreshPolicy.nextDue(
++            lastRun: snapshot.lastRun, now: now, interval: interval,
++            consecutiveFailures: snapshot.consecutiveFailures,
++            entryID: placement.id.uuidString) <= now
++    }
++
++    private func widget(for placement: ExtensionWidgetPlacement) -> ExtensionWidget? {
++        installed.first { $0.manifest.name == placement.extensionName }?
++            .widget(named: placement.widgetName)
++    }
++
++    /// The build a frame came from: the directory's install time, else the manifest's own.
++    private func digests() -> [UUID: String] {
++        var digests: [UUID: String] = [:]
++        for placement in store.placements {
++            guard let owner = installed.first(where: { $0.manifest.name == placement.extensionName })
++            else { continue }
++            digests[placement.id] = Self.digest(of: owner)
++        }
++        return digests
++    }
++
++    private static func digest(of owner: InstalledExtension) -> String {
++        if let installedAt = owner.installedAt {
++            return String(installedAt.timeIntervalSinceReferenceDate)
++        }
++        let manifest = owner.directory.appending(path: "package.json")
++        let modified = try? manifest.resourceValues(forKeys: [.contentModificationDateKey])
++        return String(
++            modified?.contentModificationDate?.timeIntervalSinceReferenceDate ?? 0)
++    }
++
++    // MARK: - ExtensionRuntimeDelegate
++
++    func runtime(_ runtime: ExtensionRuntime, session id: String, didRender tree: RenderTree) {
++        guard let session = active, session.id == id else { return }
++        if let root = tree.activeRoot, !root.type.hasPrefix("Widget.") {
++            fail(session, String(localized: "A widget must render one of the Widget templates."))
++            return
++        }
++        session.latest = tree
++        session.hasRendered = true
++        session.sink.yield(.rendered)
++    }
++
++    func runtime(_ runtime: ExtensionRuntime, session id: String, didFail message: String) {
++        guard let session = active, session.id == id else { return }
++        fail(session, message)
++    }
++
++    /// Kept on the session too, so a wait that finds the frame already settled still sees it.
++    private func fail(_ session: Session, _ message: String) {
++        if session.failure == nil { session.failure = message }
++        session.sink.yield(.failed(message))
++    }
++
++    func runtime(_ runtime: ExtensionRuntime, session id: String, navigationDepth: Int) {}
++
++    func runtime(_ runtime: ExtensionRuntime, session id: String, didFinish: Void) {
++        guard let session = active, session.id == id else { return }
++        session.sink.yield(.finished)
++    }
++
++    func runtime(_ runtime: ExtensionRuntime, log level: String, message: String) {
++        if level == "error" {
++            Logger(subsystem: "com.tinycast", category: "extension-widget").error(
++                "\(message, privacy: .public)")
++        }
++    }
++}
++
++extension ExtensionWidgetActions {
++    /// The handler a click on this activation runs, if the render offered one.
++    func handler(for activation: ExtensionWidgetManager.Activation) -> String? {
++        switch activation {
++        case .card: card
++        case .item(let id): items[id]
++        case .togglePlayback: togglePlayback
++        case .next: next
++        case .previous: previous
++        }
++    }
++}
+diff --git a/Tinycast/Features/Extensions/Service/ExtensionWidgetStore.swift b/Tinycast/Features/Extensions/Service/ExtensionWidgetStore.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..ef3e553732b283c02ad5eae7d8a854236b2b4269
+--- /dev/null
++++ b/Tinycast/Features/Extensions/Service/ExtensionWidgetStore.swift
+@@ -0,0 +1,150 @@
++import Foundation
++
++/// The widget row and each card's last frame, kept out of extension storage and out of backups.
++@MainActor
++@Observable
++final class ExtensionWidgetStore {
++    private struct Contents: Codable {
++        var placements: [ExtensionWidgetPlacement] = []
++        /// Keyed by the placement's id string, so the JSON stays a plain object.
++        var snapshots: [String: ExtensionWidgetSnapshot] = [:]
++
++        init() {}
++
++        /// Each key decodes on its own, so a new field cannot take the whole row down with it.
++        init(from decoder: Decoder) throws {
++            let record = try decoder.container(keyedBy: CodingKeys.self)
++            placements = try record.decodeIfPresent(
++                [ExtensionWidgetPlacement].self, forKey: .placements) ?? []
++            snapshots = try record.decodeIfPresent(
++                [String: ExtensionWidgetSnapshot].self, forKey: .snapshots) ?? [:]
++        }
++    }
++
++    @ObservationIgnored private let fileURL: URL
++    @ObservationIgnored private var isDirty = false
++    @ObservationIgnored private var flushTask: Task<Void, Never>?
++
++    private var contents: Contents
++
++    var placements: [ExtensionWidgetPlacement] { contents.placements }
++
++    init(fileURL: URL = AppPaths.applicationSupport().appending(path: "extension-widgets.json")) {
++        self.fileURL = fileURL
++        try? FileManager.default.createDirectory(
++            at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
++        contents =
++            (try? Data(contentsOf: fileURL))
++            .flatMap { try? JSONDecoder().decode(Contents.self, from: $0) }
++            ?? Contents()
++        if contents.placements.count > ExtensionWidgetLayout.maximumWidgets {
++            contents.placements = Array(contents.placements.prefix(ExtensionWidgetLayout.maximumWidgets))
++        }
++        refill()
++    }
++
++    // MARK: - Placements
++
++    /// Appends a card and refills the row; nil once the row holds four.
++    @discardableResult
++    func add(extensionName: String, widgetName: String) -> ExtensionWidgetPlacement? {
++        guard contents.placements.count < ExtensionWidgetLayout.maximumWidgets else { return nil }
++        let placement = ExtensionWidgetPlacement(
++            extensionName: extensionName, widgetName: widgetName)
++        contents.placements.append(placement)
++        refill()
++        scheduleFlush()
++        return contents.placements.last
++    }
++
++    func remove(_ id: UUID) {
++        contents.placements.removeAll { $0.id == id }
++        contents.snapshots[id.uuidString] = nil
++        refill()
++        scheduleFlush()
++    }
++
++    func move(from index: Int, to destination: Int) {
++        guard contents.placements.indices.contains(index),
++            contents.placements.indices.contains(destination), index != destination
++        else { return }
++        let placement = contents.placements.remove(at: index)
++        contents.placements.insert(placement, at: destination)
++        scheduleFlush()
++    }
++
++    /// Writes a row the layout allows; anything else becomes an equal split.
++    func setSpans(_ spans: [Int]) {
++        guard spans.count == contents.placements.count else { return }
++        let normalised = ExtensionWidgetLayout.normalised(spans)
++        guard normalised != contents.placements.map(\.span) else { return }
++        for index in contents.placements.indices {
++            contents.placements[index].span = normalised[index]
++        }
++        scheduleFlush()
++    }
++
++    func removeAll(extension name: String) {
++        let removed = contents.placements.filter { $0.extensionName == name }
++        guard !removed.isEmpty else { return }
++        contents.placements.removeAll { $0.extensionName == name }
++        for placement in removed { contents.snapshots[placement.id.uuidString] = nil }
++        refill()
++        scheduleFlush()
++    }
++
++    // MARK: - Snapshots
++
++    func snapshot(for id: UUID) -> ExtensionWidgetSnapshot? {
++        contents.snapshots[id.uuidString]
++    }
++
++    /// A failure keeps the last frame and its age, and backs off; a success replaces both.
++    func record(
++        content: ExtensionWidgetContent?, error: String?, digest: String, now: Date, for id: UUID
++    ) {
++        guard contents.placements.contains(where: { $0.id == id }) else { return }
++        let previous = contents.snapshots[id.uuidString]
++        contents.snapshots[id.uuidString] = ExtensionWidgetSnapshot(
++            content: error == nil ? content : (content ?? previous?.content), error: error,
++            updatedAt: error == nil ? now : (previous?.updatedAt ?? now), digest: digest, lastRun: now,
++            consecutiveFailures: error == nil ? 0 : (previous?.consecutiveFailures ?? 0) + 1)
++        scheduleFlush()
++    }
++
++    /// An extension update never draws the old build's frame.
++    func retainSnapshots(matching digests: [UUID: String]) {
++        let stale = contents.snapshots.filter { id, snapshot in
++            guard let placement = contents.placements.first(where: { $0.id.uuidString == id })
++            else { return true }
++            return digests[placement.id] != snapshot.digest
++        }
++        guard !stale.isEmpty else { return }
++        for id in stale.keys { contents.snapshots[id] = nil }
++        scheduleFlush()
++    }
++
++    func flush() {
++        flushTask?.cancel()
++        flushTask = nil
++        guard isDirty, let data = try? JSONEncoder().encode(contents) else { return }
++        isDirty = false
++        try? data.write(to: fileURL, options: .atomic)
++    }
++
++    /// A row that no longer fills twelve columns takes an equal split, as adding a card does.
++    private func refill() {
++        let spans = ExtensionWidgetLayout.normalised(contents.placements.map(\.span))
++        guard spans.count == contents.placements.count else { return }
++        for index in contents.placements.indices { contents.placements[index].span = spans[index] }
++    }
++
++    private func scheduleFlush() {
++        isDirty = true
++        guard flushTask == nil else { return }
++        flushTask = Task { [weak self] in
++            try? await Task.sleep(for: .milliseconds(250))
++            self?.flush()
++        }
++    }
++}
+diff --git a/Tinycast/Resources/Localizable.xcstrings b/Tinycast/Resources/Localizable.xcstrings
+index 0eab71552d0988e9672868afd61503cb119ca554..d357e6d73a0c978daaf606b459eb3590af8d4d96 100644
+--- a/Tinycast/Resources/Localizable.xcstrings
++++ b/Tinycast/Resources/Localizable.xcstrings
+@@ -18521,6 +18521,58 @@
+         }
+       }
+     },
++    "A widget must render one of the Widget templates." : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Ein Widget muss eine der Widget-Vorlagen rendern."
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Un widget debe renderizar una de las plantillas de Widget."
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Un widget doit afficher l’un des modèles Widget."
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "ウィジェットはWidgetテンプレートのいずれかをレンダリングする必要があります。"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "위젯은 Widget 템플릿 중 하나를 렌더링해야 합니다."
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Um widget deve renderizar um dos modelos Widget."
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Виджет должен отрисовать один из шаблонов Widget."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "小组件必须渲染其中一个 Widget 模板。"
++          }
++        }
++      }
++    },
+     "A window layout with this name already exists." : {
+       "localizations" : {
+         "de" : {
+@@ -137943,6 +137995,58 @@
+         }
+       }
+     },
++    "The widget timed out." : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Das Widget hat zu lange gebraucht."
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "El widget tardó demasiado."
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Le widget a expiré."
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "ウィジェットがタイムアウトしました。"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "위젯 시간이 초과되었습니다."
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "O widget expirou."
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Виджет не ответил вовремя."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "小组件超时。"
++          }
++        }
++      }
++    },
+     "Their menus are never searched." : {
+       "localizations" : {
+         "de" : {
+@@ -141009,6 +141113,58 @@
+         }
+       }
+     },
++    "This widget changed. Try again." : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Dieses Widget hat sich geändert. Versuche es erneut."
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Este widget ha cambiado. Inténtalo de nuevo."
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Ce widget a changé. Réessayez."
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "このウィジェットは変更されました。もう一度お試しください。"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "이 위젯이 변경되었습니다. 다시 시도하세요."
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Este widget mudou. Tente novamente."
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Этот виджет изменился. Попробуйте ещё раз."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "此小组件已更改。请重试。"
++          }
++        }
++      }
++    },
+     "Thought for %@" : {
+       "localizations" : {
+         "de" : {
+@@ -153277,6 +153433,58 @@
+         }
+       }
+     },
++    "Widgets support callback actions only." : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Widgets unterstützen nur Callback-Aktionen."
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Los widgets solo admiten acciones de callback."
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Les widgets ne prennent en charge que les actions de rappel."
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "ウィジェットはコールバックアクションのみをサポートします。"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "위젯은 콜백 액션만 지원합니다."
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Os widgets só aceitam ações de callback."
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Виджеты поддерживают только callback-действия."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "小组件仅支持回调操作。"
++          }
++        }
++      }
++    },
+     "Width" : {
+       "localizations" : {
+         "de" : {
+diff --git a/docs/features/extensions.md b/docs/features/extensions.md
+index 642750e7436100febd873569a6eae1ce07ad16f4..8bd39be0f96e90fcffc50bf417ac1754fc4a1be7 100644
+--- a/docs/features/extensions.md
++++ b/docs/features/extensions.md
+@@ -7,7 +7,7 @@ produces, rendered natively into the palette. No Electron, no browser, no Node.j
+   [The Swift host](#the-swift-host) · [Rendering](#rendering)
+ - [Turning it on](#turning-it-on) · [Installing extensions](#installing-extensions) ·
+   [Installing from GitHub](#installing-from-github) · [Updates](#updates) · [Shortcuts](#shortcuts) · [Aliases](#aliases) · [Deeplinks](#deeplinks) ·
+-  [What's supported](#whats-supported) ·
++  [What's supported](#whats-supported) · [Widgets](#widgets) ·
+   [What isn't](#what-isnt-supported-yet) · [Working on the runtime](#working-on-the-runtime)
+ 
+ ## Invariants
+@@ -140,6 +140,13 @@ than shared-memory coordination. If native shared buffers are available, both gl
+ | `Service/ExtensionManager.swift`              | the single owner: installed set, foreground session, no-view refreshes, menu-bar manager, launcher entries |
+ | `Service/ExtensionMenuBarManager.swift`       | serialized refreshes, short-lived menu sessions and their deadlines                                        |
+ | `Service/ExtensionMenuBarHost.swift`          | immutable per-session namespace and menu-specific host behavior                                            |
++| `Service/ExtensionWidgetManager.swift`        | widget card sessions: serialized runs, their deadlines, snapshots and schedules                            |
++| `Service/ExtensionWidgetStore.swift`          | the card row and every card's last frame, in `extension-widgets.json`                                      |
++| `Service/ExtensionWidgetHost.swift`           | a widget session's namespace: storage and preferences with no surface to drive                              |
++| `Model/ExtensionWidget.swift`                 | a manifest `widgets` entry: name, title, icon, interval and its own preferences                            |
++| `Model/ExtensionWidgetContent.swift`          | one settled render flattened by template, shared by a live card and its snapshot                           |
++| `Model/ExtensionWidgetActions.swift`          | the click handlers a render offered; session-scoped, never persisted                                       |
++| `Model/ExtensionWidgetLayout.swift`           | Raycast's twelve-column span rules and every allowed arrangement                                           |
+ | `UI/ExtensionMenuBarController.swift`         | native `NSStatusItem` and `NSMenu` rendering and dispatch                                                  |
+ | `UI/ExtensionMenuBarImage.swift`              | small native icons with light/dark variants                                                                |
+ | `Model/ExtensionManifest.swift`               | `package.json` → commands, preferences, arguments                                                          |
+@@ -706,6 +713,8 @@ interval floor instead of sixty.
+ `Action` with every convenience variant (`CopyToClipboard`, `Paste`, `OpenInBrowser`, `Open`, `OpenWith`,
+ `ShowInFinder`, `Trash`, `Push`, `SubmitForm`, `PickDate`). Deprecated aliases (`ActionPanel.Item`,
+ `Form.DropdownItem`, `CopyToClipboardAction`, …) are present too: shipped bundles still use them.
++`Widget` is there too: `List` (+ `Item`, `Layout`), `Stats` (+ `Item`), `Gauges` (+ `Item`, `Variant`),
++`Charts` (+ `Item`), `Media`, `Timer`, `Status` and `EmptyState` (see [Widgets](#widgets)).
+ 
+ **APIs**: `Clipboard`, `LocalStorage`, `Cache`, `environment`, `getPreferenceValues`, `showToast`,
+ `showHUD`, `confirmAlert`, `closeMainWindow`, `popToRoot`, `clearSearchBar`, `open`, `trash`,
+@@ -857,6 +866,57 @@ Launch contexts also carry JSON `props.launchContext`.
+ Measured against the 37 extensions installed in a real Raycast on the development machine: **32
+ extensions / 114 of 147 view commands** boot and render. `Scripts/raycast-runtime/test.mjs <dir>` reproduces that measurement.
+ 
++## Widgets
++
++A widget is a card an extension draws above root search: one of Raycast's fixed templates, refreshing on
++a schedule of its own. **This half runs them** — manifest, install, the JS components, the content model
++and the host lifecycle; the palette strip, its host menu and the Settings pane come next, so nothing
++draws a card yet.
++
++A manifest carries a top-level `widgets` array beside `commands`, and an extension with widgets but no
++commands is a valid extension (`ExtensionManifest` still refuses one with neither). Each entry is
++`name`, `title`, `description`, `icon`, an optional `interval` and its own `preferences`, which arrive
++alongside the extension's in the launch context. `ray build` emits the bundle to `widgets/<name>.js`, so
++`ExtensionCatalog.install` copies that folder (never a `.js.map`) and counts a built widget as
++installable, the same rule `importableFromRaycast()` applies.
++
++The runtime's `Widget.*` components each render one host node (`Widget.List`, `Widget.List.Item`, …),
++with `actions` re-emitted as a `__slot` child exactly as `List` and `Grid` do. Instants (`endsAt`,
++`startedAt`, `pausedAt`, a chart point's `time`, its `start`/`end`) cross as epoch milliseconds rather
++than `$date`, so a card never parses a string; `Widget.List.Layout` and `Widget.Gauges.Variant` come from
++`enums.generated.js` like every other enum.
++
++`ExtensionWidgetContent` is the settled render flattened by template (`list`, `stats`, `gauges`,
++`charts`, `media`, `timer`, `status`), capped at twelve items, with colours kept as the extension gave
++them. A live card and its saved snapshot decode from the same model. A widget runs a click itself, so
++`ExtensionWidgetActions` keeps only the first callback action of the card's and each item's panel, plus
++`Media`'s play/pause, next and previous handlers. Copy, open, paste and trash actions are plain callbacks
++and run; an action that needs a surface a card lacks (push, a form submit, open-with, quick look, a
++snippet or quicklink form) is marked `nonCallback` by the runtime and refused with "Widgets support
++callback actions only." Handler ids are session-scoped and stay out of the snapshot.
++
++`ExtensionWidgetManager` owns the row, modelled on the menu-bar manager: one serial queue of runs, each
++booting a fresh `JSContext` for `widgets/<name>.js` with `launchType` background and mode `view` (so a
++widget mounts like a view command), settling on the first render whose `isLoading` is false — or an empty
++one — then recording the frame and discarding the context. A root that is not a `Widget.*` template fails
++at once. A run has 30 seconds, and a timeout ends it and frees the queue; a failure keeps the last
++frame and its age, records its reason and backs off through `ExtensionRefreshPolicy.nextDue`. A refresh
++never displaces a queued click, and a click jumps the queue. Each placement refreshes
++on its widget's `interval` (ten-second floor); a widget with no interval runs only when the row appears or
++a click asks. A click starts a fresh session, waits for its first settled render, dispatches the matching
++handler, waits for the handler to finish and its last state to commit, and snapshots that, with host
++alerts, HUDs and dialogs enabled for the run (the widget still sees `launchType` background). System
++sleep ends any run and clears the queue; waking re-arms the schedule.
++
++`ExtensionWidgetLayout` holds Raycast's size rule: one row on twelve columns, so one card is 12 wide, two
++are 3+9, 4+8, 6+6 or the mirror of the first two, three split 4/4/4 or 6/3/3, and four are 3 each. A
++stored row that no longer fills the board falls back to an equal split, and a larger or smaller step takes
++the nearest arrangement where that one card changes size.
++
++The row and every card's last frame live in `extension-widgets.json`, beside `extension-commands.json`:
++channel-local Application Support data, outside the settings file and never in a settings backup. Each
++frame records the extension build it came from, so an update discards the frame it replaced.
++
+ ## What isn't supported yet
+ 
+ | Gap                                                          | Why                                                                                                                                                                                                                                                                                                                                         |
+@@ -868,6 +928,7 @@ extensions / 114 of 147 view commands** boot and render. `Scripts/raycast-runtim
+ | **`net` / `tls`**                                            | Resolve but throw on use. Nothing bridges a raw socket; a bundled `ws` reaches the network through the WebSocket bridge instead. `tls.TLSSocket` is the one exception: `http2-wrapper`, inside `got`, derives a class from one at import time, so it constructs as an inert duplex.                                                         |
+ | **Streaming HTTP**                                           | The bridge answers a request with the whole body at once, so `http.request` delivers one chunk and `Response.body` replays bytes that already arrived. Server-sent events, network-level progress and backpressure onto the socket are all out of reach; `stream` itself is real enough to carry them the day the bridge is.                |
+ | **Tool/AI-extension entry points (`tools/`)**                | Not surfaced.                                                                                                                                                                                                                                                                                                                               |
++| **Widget cards in the palette**                              | A widget's manifest, bundle, content and refresh schedule all run, but nothing draws the row, offers its host menu or lets one be added from Settings yet; that surface is the next change.                                                                                                                                                  |
+ 
+ ## Working on the runtime
+ 
+@@ -918,6 +979,7 @@ never shares with an installed copy.
+ | Installed store version                            | `extension-versions.json`                             | yes               |
+ | `environment.supportPath`                          | `extension-support/<safe name>/`                      | yes               |
+ | Menu-bar activation and snapshot                   | `extension-commands.json`                             | yes               |
++| Widget row and card frames                         | `extension-widgets.json`                              | yes               |
+ | Icon override                                      | `UserDefaults` → `extensionAppearances`               | yes               |
+ | Command shortcuts                                  | `UserDefaults` → `hotkey.extensionCommand.<entry id>` | yes               |
+ | Favorites, hidden items                            | `UserDefaults` → `favoriteApps`, `hiddenItemKeys`     | yes               |

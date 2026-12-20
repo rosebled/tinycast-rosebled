@@ -1,0 +1,2858 @@
+diff --git a/Tests/TinycastTests/Widgets/WidgetRowKeyboardTests.swift b/Tests/TinycastTests/Widgets/WidgetRowKeyboardTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..09e5dc0283914101482e1fd736cfe119181f1701
+--- /dev/null
++++ b/Tests/TinycastTests/Widgets/WidgetRowKeyboardTests.swift
+@@ -0,0 +1,69 @@
++import Foundation
++import Testing
++
++@testable import Tinycast
++
++@MainActor
++@Suite
++struct WidgetRowKeyboardTests {
++    private let cards = [
++        WidgetPlacement(source: .builtIn(.schedule)), WidgetPlacement(source: .builtIn(.note)),
++        WidgetPlacement(source: .builtIn(.cpu)),
++    ]
++
++    @Test func arrowsStopAtTheEnds() {
++        #expect(WidgetRowKeyboard.index(after: cards[0].id, in: cards, by: -1) == 0)
++        #expect(WidgetRowKeyboard.index(after: cards[0].id, in: cards, by: 1) == 1)
++        #expect(WidgetRowKeyboard.index(after: cards[2].id, in: cards, by: 1) == 2)
++        #expect(WidgetRowKeyboard.index(after: UUID(), in: cards, by: 1) == nil)
++    }
++
++    @Test func noSelectionIsTheFirstCardAndARemovedOneHandsOverToItsPlace() {
++        #expect(WidgetRowKeyboard.selected(in: cards, card: nil, index: 2)?.id == cards[0].id)
++        #expect(WidgetRowKeyboard.selected(in: cards, card: cards[1].id, index: 0)?.id == cards[1].id)
++        // The selected card left the row: the one now at its place takes over, clamped to the end.
++        #expect(WidgetRowKeyboard.selected(in: cards, card: UUID(), index: 1)?.id == cards[1].id)
++        #expect(WidgetRowKeyboard.selected(in: cards, card: UUID(), index: 7)?.id == cards[2].id)
++        #expect(WidgetRowKeyboard.selected(in: [], card: cards[0].id, index: 0) == nil)
++    }
++
++    @Test func theSelectedCardFollowsAReorderAndHandsOverWhenRemoved() {
++        let (a, b, c, d) = (UUID(), UUID(), UUID(), UUID())
++        // Nothing chosen yet means the first card, which keeps the selection as it moves right.
++        #expect(WidgetRowKeyboard.card(after: [a, b, c], in: [b, a, c], selected: nil) == (a, 1))
++        #expect(WidgetRowKeyboard.card(after: [a, b, c, d], in: [a, c, d, b], selected: b) == (b, 3))
++        // Removed: the card now at its old place takes over, clamped to the end.
++        #expect(WidgetRowKeyboard.card(after: [a, b, c, d], in: [a, c, d], selected: b) == (c, 1))
++        #expect(WidgetRowKeyboard.card(after: [a, c, d, b], in: [a, c, d], selected: b) == (d, 2))
++        #expect(WidgetRowKeyboard.card(after: [a], in: [], selected: a) == (nil, 0))
++    }
++
++    @Test func selectionStaysOnItsRowAsTheWidgetRowAndMeetingCardComeAndGo() {
++        let none = WidgetRowNavigation(hasRow: false, meetingID: nil)
++        let row = WidgetRowNavigation(hasRow: true, meetingID: nil)
++        let meeting = WidgetRowNavigation(hasRow: true, meetingID: "today")
++        // The row arriving pushes an entry down one; leaving takes the row's own index to the top.
++        #expect(row.selection(after: none, at: 2, count: 9) == 3)
++        #expect(none.selection(after: row, at: 0, count: 9) == 0)
++        #expect(none.selection(after: row, at: 3, count: 9) == 2)
++        // A meeting card arriving under the row keeps the selected entry, and the row's.
++        #expect(meeting.selection(after: row, at: 1, count: 9) == 2)
++        #expect(meeting.selection(after: row, at: 0, count: 9) == 0)
++        // The meeting card itself selected, and then gone: its place falls to the first result, or to
++        // the row when nothing is left below it.
++        #expect(row.selection(after: meeting, at: 1, count: 9) == 1)
++        #expect(row.selection(after: meeting, at: 1, count: 1) == 0)
++        // Right after a summon the launcher lands as upstream's does.
++        let summoned = WidgetRowNavigation(hasRow: false, meetingID: nil, isPoppedToRoot: true)
++        #expect(row.selection(after: summoned, at: 0, count: 9) == 1)
++    }
++
++    @Test func pagesHoldWhatUpstreamsCardsHoldAtASpan() {
++        #expect(UpstreamWidgetCards.capacity(.worldClocks, span: 3, count: 9) == 3)
++        #expect(UpstreamWidgetCards.capacity(.worldClocks, span: 6, count: 9) == 6)
++        #expect(UpstreamWidgetCards.capacity(.chatSessions, span: 12, count: 9) == 8)
++        #expect(UpstreamWidgetCards.capacity(.aiUsage, span: 6, count: 3) == 3)
++        #expect(UpstreamWidgetCards.capacity(.aiUsage, span: 6, count: 5) == 4)
++        #expect(UpstreamWidgetCards.capacity(.cpu, span: 12, count: 9) == 1)
++    }
++}
+diff --git a/Tests/TinycastTests/Widgets/WidgetSourceDecodingTests.swift b/Tests/TinycastTests/Widgets/WidgetSourceDecodingTests.swift
+index d8fc54f020d95c900be6d880c0c08863d451bc45..4654d9cef2eb8f7fd21aa7f5d693c08d41c5138a 100644
+--- a/Tests/TinycastTests/Widgets/WidgetSourceDecodingTests.swift
++++ b/Tests/TinycastTests/Widgets/WidgetSourceDecodingTests.swift
+@@ -27,7 +27,11 @@ struct WidgetSourceDecodingTests {
+ 
+     @Test func everyBuiltInCardHasItsOwnStableName() {
+         let names = BuiltInWidget.allCases.map(\.rawValue)
+-        #expect(names == ["schedule", "note", "currency", "weather", "nowPlaying"])
++        #expect(
++            names == [
++                "schedule", "note", "currency", "weather", "nowPlaying", "worldClocks", "flightTracker",
++                "aiUsage", "chatSessions", "cpu", "memory", "network",
++            ])
+     }
+ 
+     @Test @MainActor func anOldRowFileOpensWithItsExtensionCards() throws {
+diff --git a/Tinycast/App/AppCore.swift b/Tinycast/App/AppCore.swift
+index e17644ff2fca21976e9580279ae11b13ae26ffe6..4b4dd381c391567c0109ce9b33eec951beb7e576 100644
+--- a/Tinycast/App/AppCore.swift
++++ b/Tinycast/App/AppCore.swift
+@@ -373,6 +373,7 @@ final class AppCore {
+             track(extensions, { _ = $0.isEnabled }) { $0.synchronizeWidgetFeed() }
+             track(widgetManager, { _ = $0.isOpen }) { $0.synchronizeWidgetFeed() }
+             synchronizeWidgetFeed()
++            startWidgetRowGlue()  // tinycast-rosebled: upstream's widget services behind the row
+             fileSearchCoordinator.applyEnabled()
+             windowSwitchCoordinator.applyEnabled()
+             menuSearchCoordinator.applyEnabled()
+diff --git a/Tinycast/Features/AI/UI/PlanUsageCoordinator.swift b/Tinycast/Features/AI/UI/PlanUsageCoordinator.swift
+index a3fc168db707dcf9a0ea6a2c6a3e23ea6c4c64ef..9e09759396003353ea66894e0e40115e86e568b9 100644
+--- a/Tinycast/Features/AI/UI/PlanUsageCoordinator.swift
++++ b/Tinycast/Features/AI/UI/PlanUsageCoordinator.swift
+@@ -64,7 +64,7 @@ final class PlanUsageCoordinator {
+ 
+     func applyEnabled() {
+         let showsIcon = settings.aiEnabled && aiSettings.usageMenuBarEnabled
+-        let configured = settings.aiEnabled && settings.widgetLayout.visible.contains { $0.kind == .aiUsage }
++        let configured = settings.aiEnabled && (widgetVisible || core.widgetRow.shows(.aiUsage))  // tinycast-rosebled
+         if showsIcon, menuBar == nil {
+             menuBar = PlanUsageMenuBarController(coordinator: self)
+         } else if !showsIcon, let menuBar {
+diff --git a/Tinycast/Features/Launcher/UI/LauncherScreen.swift b/Tinycast/Features/Launcher/UI/LauncherScreen.swift
+index 8455676e1ee272ded16e675247bd6dd2f9d9f7e2..bd1f8108f47a65a05b682b526d47bd0e2da2c24f 100644
+--- a/Tinycast/Features/Launcher/UI/LauncherScreen.swift
++++ b/Tinycast/Features/Launcher/UI/LauncherScreen.swift
+@@ -34,7 +34,7 @@ struct LauncherScreen: PaletteScreen {
+     /// Resolved in `init`: the palette indexes this several times per event, so it can't recompute.
+     let rows: [Row]
+     let widgetSlots: [WidgetLayout.Slot]
+-    var hasWidgets: Bool { !widgetSlots.isEmpty }
++    var hasWidgets: Bool { !widgetSlots.isEmpty || WidgetStrip.shows(core) }  // tinycast-rosebled
+     private var cardIndex: Int { hasWidgets ? 1 : 0 }
+     var widgetNavigation: WidgetNavigation {
+         WidgetNavigation(slots: widgetSlots, meetingID: meeting?.id, isPoppedToRoot: vm.isPoppedToRoot)
+@@ -50,8 +50,8 @@ struct LauncherScreen: PaletteScreen {
+     }
+ 
+     func move(_ delta: Int, axis: PaletteAxis, from selection: Int) -> Int? {
+-        guard axis == .horizontal, selection == 0, let selectedWidget else { return nil }
+-        vm.selectedWidget = core.settings.widgetLayout.adjacent(to: selectedWidget, by: delta)
++        guard axis == .horizontal, selection == 0, hasWidgets else { return nil }
++        WidgetRowKeyboard(core: core).move(by: delta)  // tinycast-rosebled
+         return 0
+     }
+ 
+@@ -118,7 +118,7 @@ struct LauncherScreen: PaletteScreen {
+         self.suggestionCount = pinsFavorites ? ordered.suggestionCount : 0
+         self.matchCount = matchCount
+         widgetSlots = vm.query.isEmpty ? core.settings.widgetLayout.visible : []
+-        var prefix: [Row] = widgetSlots.isEmpty ? [] : [.widgets]
++        var prefix: [Row] = widgetSlots.isEmpty && !WidgetStrip.shows(core) ? [] : [.widgets]  // tinycast-rosebled
+         if let calc {
+             prefix.append(.calc(calc))
+         } else if let color {
+@@ -179,7 +179,7 @@ struct LauncherScreen: PaletteScreen {
+ 
+     var primaryActionTitle: String {
+         switch row(at: clampedSelection) {
+-        case .widgets: return selectedWidget.map(core.widgets.primaryTitle) ?? CommandID.manageWidgets.name
++        case .widgets: return WidgetRowKeyboard(core: core).primaryTitle  // tinycast-rosebled
+         case .calc: return String(localized: "Copy Answer")
+         case .color: return String(localized: "Copy Color")
+         case .meeting(let meeting):
+@@ -265,7 +265,7 @@ struct LauncherScreen: PaletteScreen {
+ 
+     func actions(at selection: Int) -> PopoverMenuContent? {
+         switch row(at: selection) {
+-        case .widgets: return selectedWidget.map(core.widgets.actions)
++        case .widgets: return WidgetRowKeyboard(core: core).actions  // tinycast-rosebled
+         case .calc(let result):
+             return result.isActionable ? CalcActionsMenu.content(result: result, core: core) : nil
+         case .color(let color):
+@@ -297,7 +297,7 @@ struct LauncherScreen: PaletteScreen {
+     func activate(at selection: Int) {
+         switch row(at: selection) {
+         case .widgets:
+-            if let selectedWidget { core.widgets.activate(selectedWidget) }
++            WidgetRowKeyboard(core: core).activate()  // tinycast-rosebled
+         // Error cards no-op — copyCalculatorResult only acts on value payloads.
+         case .calc(let result): core.calculatorCoordinator.copyCalculatorResult(result)
+         case .color(let color):
+diff --git a/Tinycast/Features/Widgets/Model/BuiltInWidget.swift b/Tinycast/Features/Widgets/Model/BuiltInWidget.swift
+index 993d34e0b7a42b6eda074984c2c9d894ca4447c3..5a6bd1516f6a282e688b8eeb52a92b0d358317bd 100644
+--- a/Tinycast/Features/Widgets/Model/BuiltInWidget.swift
++++ b/Tinycast/Features/Widgets/Model/BuiltInWidget.swift
+@@ -3,27 +3,45 @@ import Foundation
+ /// A card Tinycast draws itself, rather than one an extension supplies.
+ enum BuiltInWidget: String, Codable, Sendable, CaseIterable, Identifiable {
+     case schedule, note, currency, weather, nowPlaying
++    /// Upstream's cards, drawn in this row's style from upstream's own sources (`launcherWidget`).
++    case worldClocks, flightTracker, aiUsage, chatSessions, cpu, memory, network
+ 
+     var id: Self { self }
+ 
++    /// The upstream card behind this one, whose data and actions `WidgetCoordinator` supplies.
++    var launcherWidget: LauncherWidget? {
++        switch self {
++        case .schedule, .note, .currency, .weather, .nowPlaying: nil
++        case .worldClocks: .worldClocks
++        case .flightTracker: .flightTracker
++        case .aiUsage: .aiUsage
++        case .chatSessions: .chatSessions
++        case .cpu: .cpu
++        case .memory: .memory
++        case .network: .network
++        }
++    }
++
+     var title: String {
++        if let launcherWidget { return launcherWidget.title }
+         switch self {
+-        case .schedule: String(localized: "Calendar")
+-        case .note: String(localized: "Note")
+-        case .currency: String(localized: "Currency")
+-        case .weather: String(localized: "Weather")
+-        case .nowPlaying: String(localized: "Now Playing")
++        case .schedule: return String(localized: "Calendar")
++        case .note: return String(localized: "Note")
++        case .currency: return String(localized: "Currency")
++        case .weather: return String(localized: "Weather")
++        default: return String(localized: "Now Playing")
+         }
+     }
+ 
+     /// The manager's gallery labels each card with this, as an extension's shows its icon.
+     var symbol: String {
++        if let launcherWidget { return launcherWidget.symbol }
+         switch self {
+-        case .schedule: "calendar"
+-        case .note: "note.text"
+-        case .currency: "dollarsign.circle.fill"
+-        case .weather: "cloud.sun.fill"
+-        case .nowPlaying: "music.note"
++        case .schedule: return "calendar"
++        case .note: return "note.text"
++        case .currency: return "dollarsign.circle.fill"
++        case .weather: return "cloud.sun.fill"
++        default: return "music.note"
+         }
+     }
+ 
+@@ -35,6 +53,13 @@ enum BuiltInWidget: String, Codable, Sendable, CaseIterable, Identifiable {
+         case .currency: String(localized: "Rates for a few currencies.")
+         case .weather: String(localized: "The forecast for your city.")
+         case .nowPlaying: String(localized: "What is playing on your Mac.")
++        case .worldClocks: String(localized: "The time in the cities you choose.")
++        case .flightTracker: String(localized: "Where a flight is, by its number.")
++        case .aiUsage: String(localized: "How much of your AI plans you have used.")
++        case .chatSessions: String(localized: "Your recent AI chats.")
++        case .cpu: String(localized: "How busy your Mac's processor is.")
++        case .memory: String(localized: "How much memory is in use.")
++        case .network: String(localized: "Download and upload speed.")
+         }
+     }
+ }
+diff --git a/Tinycast/Features/Widgets/Service/AppCore+WidgetRowGlue.swift b/Tinycast/Features/Widgets/Service/AppCore+WidgetRowGlue.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..d4c85a5f09d80ed835e6a009f43e54d87e9e8ab3
+--- /dev/null
++++ b/Tinycast/Features/Widgets/Service/AppCore+WidgetRowGlue.swift
+@@ -0,0 +1,108 @@
++import Foundation
++import Observation
++
++/// tinycast-rosebled: this fork's widget row in place of upstream's. Upstream's widget engine stays
++/// inert, with its own layout kept empty so its strip and keys never activate, while its services
++/// (clock zones, flights, plan usage, chats, system samplers) feed the row's cards.
++extension AppCore {
++    func startWidgetRowGlue() {
++        clearUpstreamWidgetLayout()
++        watchWidgetRow({ $0.settings.widgetLayout.slots.isEmpty }) { core, _, _ in
++            core.clearUpstreamWidgetLayout()
++        }
++        // Plan usage keeps its providers tracked while the row holds AI Usage, as upstream's layout does.
++        watchWidgetRow({ core in RowContents(core.widgetRow) }) { core, _, _ in
++            core.planUsageCoordinator.applyEnabled()
++            UpstreamWidgetCards(core: core).retainPages()
++        }
++        synchronizeUpstreamWidgetFeed()
++        watchWidgetRow({ core in core.upstreamWidgetsShown }) { core, _, _ in
++            core.synchronizeUpstreamWidgetFeed()
++        }
++        // A fresh launcher starts on the first card again, as upstream's `PaletteState.prepare` resets
++        // its selected widget: a new root screen (`resetToken`) with nothing behind it.
++        watchWidgetRow({ core in LauncherReset(core.palette) }) { core, old, new in
++            if new.token != old.token, new.isLauncherRoot { core.widgetRow.keyboardCard = nil }
++        }
++        // The selection follows its card when the row is reordered, or hands over when it leaves.
++        watchWidgetRow({ core in
++            WidgetStrip.shown(core.widgetRow.placements, extensionsEnabled: core.extensions.isEnabled).map(\.id)
++        }) { core, old, new in
++            let row = core.widgetRow
++            guard core.palette.selection == 0 && WidgetStrip.shows(core) || row.keyboardCard != nil else { return }
++            let (card, index) = WidgetRowKeyboard.card(after: old, in: new, selected: row.keyboardCard)
++            row.keyboardCard = card
++            row.keyboardIndex = index
++        }
++    }
++
++    /// Upstream's own cards would draw its strip and claim its keys; the row draws them instead.
++    private func clearUpstreamWidgetLayout() {
++        guard !settings.widgetLayout.slots.isEmpty else { return }
++        var layout = settings.widgetLayout
++        for slot in layout.slots { layout.remove(slot.kind) }
++        settings.widgetLayout = layout
++    }
++
++    // MARK: - Upstream's sources
++
++    /// The upstream cards on screen: the row's while a visible palette shows it, every one while
++    /// the manager's gallery is open.
++    private var upstreamWidgetsShown: Set<LauncherWidget> {
++        let isVisible = palette.isVisible && WidgetStrip.shows(self) || widgetManager.isOpen
++        guard isVisible else { return [] }
++        let shown =
++            widgetManager.isOpen
++            ? BuiltInWidget.allCases : widgetRow.placements.compactMap(\.source.builtInWidget)
++        return Set(shown.compactMap(\.launcherWidget))
++    }
++
++    private func synchronizeUpstreamWidgetFeed() {
++        widgetFeed.upstream.setActive(upstreamWidgetsShown, widgets: widgets)
++    }
++
++    private struct LauncherReset: Equatable {
++        let token: UUID
++        let isLauncherRoot: Bool
++
++        @MainActor init(_ palette: PaletteState) {
++            token = palette.resetToken
++            isLauncherRoot = palette.mode == .launcher && !palette.canGoBack
++        }
++    }
++
++    private struct RowContents: Equatable {
++        let placements: [WidgetPlacement]
++        let isHidden: Bool
++
++        @MainActor init(_ row: WidgetRowStore) {
++            placements = row.placements
++            isHidden = row.isHidden
++        }
++    }
++
++    // MARK: -
++
++    /// Calls `changed` with the old and new value each time `read` changes, as `track` does.
++    @discardableResult
++    private func watchWidgetRow<Value: Equatable>(
++        _ read: @escaping @Sendable @MainActor (AppCore) -> Value,
++        changed: @escaping @Sendable @MainActor (AppCore, _ old: Value, _ new: Value) -> Void
++    ) -> Value {
++        let box = WidgetRowWatch<Value>()
++        let value = withObservationTracking { read(self) } onChange: { [weak self] in
++            Task { @MainActor in
++                guard let self, let old = box.value else { return }
++                let new = self.watchWidgetRow(read, changed: changed)
++                if new != old { changed(self, old, new) }
++            }
++        }
++        box.value = value
++        return value
++    }
++}
++
++@MainActor
++private final class WidgetRowWatch<Value> {
++    var value: Value?
++}
+diff --git a/Tinycast/Features/Widgets/Service/UpstreamWidgetFeed.swift b/Tinycast/Features/Widgets/Service/UpstreamWidgetFeed.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..6a8073d67b6ab1d457e78cd06dc8291e6fb4a900
+--- /dev/null
++++ b/Tinycast/Features/Widgets/Service/UpstreamWidgetFeed.swift
+@@ -0,0 +1,60 @@
++import SwiftUI
++
++/// Runs upstream's sources for the cards this row borrows from it (`BuiltInWidget.launcherWidget`),
++/// as upstream's own row does while it shows: one shared sampler for CPU, memory and network, and the
++/// plan monitor for AI Usage. `AppCore.startWidgetRowGlue()` drives it, so swapping the compact
++/// strip for the expanded one never restarts a graph. Flight Tracker polls from the strip itself
++/// (`UpstreamWidgetFlightFeed`), since a refresh restarts it. Each card's page is kept here too
++/// (`UpstreamWidgetCards`), as upstream keeps its own row's.
++@MainActor
++@Observable
++final class UpstreamWidgetFeed {
++    var pages: [LauncherWidget: Int] = [:]
++    @ObservationIgnored private var graphs: Set<LauncherWidget> = []
++    @ObservationIgnored private var sampler: Task<Void, Never>?
++    @ObservationIgnored private var usageVisible = false
++    @ObservationIgnored private weak var widgets: WidgetCoordinator?
++
++    func stop() {
++        sampler?.cancel()
++        sampler = nil
++        graphs = []
++        if usageVisible { widgets?.setUsageVisible(false) }
++        usageVisible = false
++    }
++
++    func setActive(_ kinds: Set<LauncherWidget>, widgets: WidgetCoordinator) {
++        self.widgets = widgets
++        let graphs = kinds.filter(\.isGraph)
++        if graphs != self.graphs {
++            self.graphs = graphs
++            sampler?.cancel()
++            sampler = graphs.isEmpty ? nil : Task { await widgets.collect(graphs) }
++        }
++        let usage = kinds.contains(.aiUsage)
++        if usage != usageVisible {
++            usageVisible = usage
++            widgets.setUsageVisible(usage)
++        }
++    }
++}
++
++/// Flight Tracker's polling, keyed on the flight and on a refresh, as upstream's row keys it.
++struct UpstreamWidgetFlightFeed: ViewModifier {
++    let placements: [WidgetPlacement]
++    @Environment(WidgetCoordinator.self) private var widgets
++    @Environment(PaletteState.self) private var palette
++
++    func body(content: Content) -> some View {
++        let tracks = palette.isVisible && placements.contains { $0.source.builtInWidget == .flightTracker }
++        let number = tracks ? widgets.flightNumber : nil
++        content.task(id: Load(number: number, revision: widgets.flightTracker.revision)) {
++            if let number { await widgets.observeFlight(number, in: .launcher) }
++        }
++    }
++
++    private struct Load: Equatable {
++        let number: FlightNumber?
++        let revision: Int
++    }
++}
+diff --git a/Tinycast/Features/Widgets/Service/WidgetFeedCoordinator.swift b/Tinycast/Features/Widgets/Service/WidgetFeedCoordinator.swift
+index a1caf0aced389dff04d21bc018145ba47be23389..931351bb8c89a009f947c2cec4d7fde69152c6d9 100644
+--- a/Tinycast/Features/Widgets/Service/WidgetFeedCoordinator.swift
++++ b/Tinycast/Features/Widgets/Service/WidgetFeedCoordinator.swift
+@@ -6,6 +6,7 @@ import Foundation
+ final class WidgetFeedCoordinator {
+     let weather = WeatherStore()
+     let nowPlaying = NowPlayingStore()
++    @ObservationIgnored let upstream = UpstreamWidgetFeed()
+ 
+     private var active: Set<BuiltInWidget> = []
+     private var isVisible = false
+@@ -20,6 +21,7 @@ final class WidgetFeedCoordinator {
+     }
+ 
+     func stop() {
++        upstream.stop()
+         isVisible = false
+         active = []
+         apply()
+diff --git a/Tinycast/Features/Widgets/Service/WidgetRowStore.swift b/Tinycast/Features/Widgets/Service/WidgetRowStore.swift
+index bde2907d1177430b6027a5c4f3e74a7cc78985c8..976039aaf5f309be558bef51237225d6d0a3d319 100644
+--- a/Tinycast/Features/Widgets/Service/WidgetRowStore.swift
++++ b/Tinycast/Features/Widgets/Service/WidgetRowStore.swift
+@@ -29,6 +29,16 @@ final class WidgetRowStore {
+     /// "Hide All Widgets": the row keeps its cards and stops drawing, and running, them.
+     var isHidden: Bool { contents.isHidden }
+ 
++    /// The card the keyboard last selected (`WidgetRowKeyboard`), never saved: nil selects the first.
++    var keyboardCard: UUID?
++    /// Where that card stood, so a card removed under the selection hands it to the one now there.
++    @ObservationIgnored var keyboardIndex = 0
++
++    /// Whether the row draws this built-in card.
++    func shows(_ widget: BuiltInWidget) -> Bool {
++        !isHidden && placements.contains { $0.source.builtInWidget == widget }
++    }
++
+     init(fileURL: URL = AppPaths.applicationSupport().appending(path: "widget-row.json")) {
+         self.fileURL = fileURL
+         try? FileManager.default.createDirectory(
+diff --git a/Tinycast/Features/Widgets/Settings/RosebledWidgetsSettingsView.swift b/Tinycast/Features/Widgets/Settings/RosebledWidgetsSettingsView.swift
+index a489c609e202068469c00e46d2cb8fc4a98eb3b5..f15797ed1ab0438d3d8d06f416450567a2aa112e 100644
+--- a/Tinycast/Features/Widgets/Settings/RosebledWidgetsSettingsView.swift
++++ b/Tinycast/Features/Widgets/Settings/RosebledWidgetsSettingsView.swift
+@@ -3,11 +3,13 @@ import SwiftUI
+ /// Settings › Widgets; the row is arranged in the main app's manager, which has the live cards.
+ struct RosebledWidgetsSettingsView: View {
+     @Environment(MainAppLink.self) private var mainApp
++    @Environment(AppSettings.self) private var settings
+     @AppStorage(NowPlayingSourceChoice.key) private var nowPlayingSource = NowPlayingSourceChoice.automatic
+ 
+     private var status: MainAppStatus.Extensions { mainApp.status.extensions }
+ 
+     var body: some View {
++        @Bindable var settings = settings
+         Form {
+             Section {
+                 Toggle(isOn: showsWidgets) {
+@@ -20,12 +22,20 @@ struct RosebledWidgetsSettingsView: View {
+                     Text("Manage Widgets")
+                     Text("Add, arrange and resize widgets.")
+                 }
++            } footer: {
++                Text("With search empty, press ↑ to select a widget, ← and → to move between them, ↩ to open one and ⌘K for its actions.")
+             }
+             Section("Now Playing") {
+                 Picker("Source", selection: $nowPlayingSource) {
+                     ForEach(NowPlayingSourceChoice.allCases) { Text($0.title).tag($0) }
+                 }
+             }
++            // Upstream's own settings for the cards this row borrows from it.
++            ClockSettings()
++            FlightSettings()
++            Section("AI Chat Sessions") {
++                Toggle("Hide chat titles", isOn: $settings.widgetLayout.hideTitles)
++            }
+             FeatureCommandsSection(owner: .widgets, anchor: .widgetsCommands)
+         }
+         .formStyle(.grouped)
+diff --git a/Tinycast/Features/Widgets/UI/BuiltIn/AIUsageWidgetCard.swift b/Tinycast/Features/Widgets/UI/BuiltIn/AIUsageWidgetCard.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..7b078b46e5fcc2503130765b7c5bb4645a344689
+--- /dev/null
++++ b/Tinycast/Features/Widgets/UI/BuiltIn/AIUsageWidgetCard.swift
+@@ -0,0 +1,204 @@
++import SwiftUI
++
++/// The AI usage card: each reading's percent over its bar, more columns as the span grows.
++struct AIUsageWidgetCard: View {
++    let span: Int
++    let height: CGFloat
++
++    @Environment(WidgetCoordinator.self) private var widgets
++    @Environment(AppCore.self) private var core
++    @Environment(\.metrics) private var metrics
++
++    /// Upstream's actions and pages for this card, at the row's span.
++    private var cards: UpstreamWidgetCards { UpstreamWidgetCards(core: core) }
++
++    var body: some View {
++        BuiltInWidgetCard(height: height, onTap: { cards.activate(.aiUsage) }) {
++            content
++        }
++        .accessibilityElement(children: .contain)
++        .accessibilityLabel(BuiltInWidget.aiUsage.title)
++    }
++
++    @ViewBuilder
++    private var content: some View {
++        let readings = cards.visible(widgets.usage, for: .aiUsage, span: span)
++        if readings.isEmpty {
++            BuiltInWidgetMessage(
++                title: BuiltInWidget.aiUsage.title,
++                message: "\(widgets.usageMessage)")
++        } else if readings.count == 1, let reading = readings.first {
++            single(reading)
++        } else if widgets.usage.count > 4 {  // the page was cut for rows, as upstream cuts it
++            rows(readings)
++        } else {
++            columns(readings)
++        }
++    }
++
++    /// One reading fills the card: its percent large, its window and reset beside it.
++    private func single(_ reading: WidgetCoordinator.UsageReading) -> some View {
++        let window = reading.window
++        let reset = window.resetsAt.map { date in
++            let time = PlanUsageFormat.resetTime(
++                date, now: Date(), calendar: .current, locale: .current)
++            return String(localized: "Resets \(time)")
++        }
++        let detailLine: String
++        if span >= 6, let reset {
++            detailLine = "\(window.title) · \(reset)"
++        } else {
++            detailLine = window.title
++        }
++        return VStack(alignment: .leading, spacing: metrics.scaled(3)) {
++            HStack(alignment: .firstTextBaseline, spacing: metrics.scaled(6)) {
++                Text(verbatim: percent(window))
++                    .font(.system(size: metrics.scaled(BuiltInWidgetStyle.hero), weight: .semibold))
++                    .foregroundStyle(tint(window))
++                    .monospacedDigit()
++                    .fixedSize()
++                VStack(alignment: .leading, spacing: metrics.scaled(1)) {
++                    Text(reading.provider.title)
++                        .font(
++                            .system(size: metrics.scaled(BuiltInWidgetStyle.caption), weight: .medium))
++                        .foregroundStyle(Theme.Colors.textPrimary)
++                        .lineLimit(1)
++                    Text(detailLine)
++                        .font(.system(size: metrics.scaled(BuiltInWidgetStyle.detail)))
++                        .foregroundStyle(Theme.Colors.textSecondary)
++                        .lineLimit(1)
++                }
++                Spacer(minLength: 0)
++            }
++            bar(window)
++        }
++        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
++        .help(detail(reading))
++    }
++
++    /// Two to four readings, one column each, split by hairlines like the weather hours.
++    private func columns(
++        _ readings: ArraySlice<WidgetCoordinator.UsageReading>
++    ) -> some View {
++        HStack(spacing: metrics.scaled(10)) {
++            ForEach(Array(readings.enumerated()), id: \.offset) { index, reading in
++                if index > 0 {
++                    Rectangle()
++                        .fill(BuiltInWidgetStyle.rim)
++                        .frame(width: 1)
++                        .padding(.vertical, metrics.scaled(2))
++                }
++                column(reading)
++            }
++        }
++    }
++
++    private func column(_ reading: WidgetCoordinator.UsageReading) -> some View {
++        let window = reading.window
++        let reset = window.resetsAt.map { date in
++            let time = PlanUsageFormat.resetTime(
++                date, now: Date(), calendar: .current, locale: .current)
++            return String(localized: "Resets \(time)")
++        }
++        return VStack(alignment: .leading, spacing: metrics.scaled(2)) {
++            Text(verbatim: percent(window))
++                .font(.system(size: metrics.scaled(BuiltInWidgetStyle.caption), weight: .semibold))
++                .foregroundStyle(tint(window))
++                .monospacedDigit()
++                .lineLimit(1)
++            bar(window)
++            Text(verbatim: "\(reading.provider.title) · \(window.title)")
++                .font(.system(size: metrics.scaled(BuiltInWidgetStyle.detail)))
++                .foregroundStyle(Theme.Colors.textSecondary)
++                .lineLimit(1)
++            if span >= 9, let reset {
++                Text(reset)
++                    .font(.system(size: metrics.scaled(BuiltInWidgetStyle.detail)))
++                    .foregroundStyle(Theme.Colors.textTertiary)
++                    .lineLimit(1)
++            }
++        }
++        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
++        .help(detail(reading))
++    }
++
++    /// Past four readings the card rows them two to a column, brand first, as upstream does.
++    private func rows(
++        _ readings: ArraySlice<WidgetCoordinator.UsageReading>
++    ) -> some View {
++        let perColumn = 2
++        return HStack(spacing: metrics.scaled(10)) {
++            let starts = stride(from: readings.startIndex, to: readings.endIndex, by: perColumn)
++            ForEach(Array(starts), id: \.self) { start in
++                if start > readings.startIndex {
++                    Rectangle()
++                        .fill(BuiltInWidgetStyle.rim)
++                        .frame(width: 1)
++                        .padding(.vertical, metrics.scaled(2))
++                }
++                VStack(alignment: .leading, spacing: metrics.scaled(2)) {
++                    ForEach(readings[start...].prefix(perColumn)) { reading in
++                        row(reading)
++                    }
++                }
++                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
++            }
++        }
++    }
++
++    private func row(_ reading: WidgetCoordinator.UsageReading) -> some View {
++        let window = reading.window
++        return HStack(spacing: metrics.scaled(6)) {
++            Image(reading.provider.brand.assetName)
++                .resizable()
++                .scaledToFit()
++                .frame(width: metrics.scaled(12), height: metrics.scaled(12))
++                .accessibilityHidden(true)
++            Text(window.title)
++                .font(.system(size: metrics.scaled(BuiltInWidgetStyle.detail)))
++                .foregroundStyle(Theme.Colors.textSecondary)
++                .lineLimit(1)
++            Spacer(minLength: metrics.scaled(4))
++            Text(verbatim: percent(window))
++                .font(
++                    .system(size: metrics.scaled(BuiltInWidgetStyle.caption), weight: .medium))
++                .foregroundStyle(tint(window))
++                .monospacedDigit()
++                .lineLimit(1)
++                .fixedSize()
++        }
++        .help(detail(reading))
++    }
++
++    private func percent(_ window: PlanUsage.Window) -> String {
++        PlanUsageFormat.percent(window.usedPercent, locale: .current)
++    }
++
++    private func tint(_ window: PlanUsage.Window) -> Color {
++        window.level == .normal ? Theme.Colors.textPrimary : window.level.tint
++    }
++
++    private func detail(_ reading: WidgetCoordinator.UsageReading) -> String {
++        let reset = reading.window.resetsAt.map { date in
++            let time = date.formatted(date: .abbreviated, time: .shortened)
++            return String(localized: "Resets \(time)")
++        }
++        return [
++            reading.provider.title, reading.window.title,
++            String(localized: "\(percent(reading.window)) used"), reset, reading.status,
++        ]
++        .compactMap { $0 }.joined(separator: " · ")
++    }
++
++    private func bar(_ window: PlanUsage.Window) -> some View {
++        GeometryReader { proxy in
++            ZStack(alignment: .leading) {
++                Capsule().fill(Theme.Colors.textPrimary.opacity(0.14))
++                Capsule().fill(tint(window))
++                    .frame(width: proxy.size.width * min(max(window.fraction, 0), 1))
++            }
++        }
++        .frame(height: metrics.scaled(4))
++        .accessibilityHidden(true)
++    }
++}
+diff --git a/Tinycast/Features/Widgets/UI/BuiltIn/ChatSessionsWidgetCard.swift b/Tinycast/Features/Widgets/UI/BuiltIn/ChatSessionsWidgetCard.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..782f95c2f757bda088eebb5d57dfe68bd5fc9dbd
+--- /dev/null
++++ b/Tinycast/Features/Widgets/UI/BuiltIn/ChatSessionsWidgetCard.swift
+@@ -0,0 +1,106 @@
++import SwiftUI
++
++/// The chat sessions card: recent titles, two to a column, a replying mark where one answers.
++struct ChatSessionsWidgetCard: View {
++    let span: Int
++    let height: CGFloat
++
++    @Environment(WidgetCoordinator.self) private var widgets
++    @Environment(AppCore.self) private var core
++    @Environment(\.metrics) private var metrics
++
++    /// Upstream's actions and pages for this card, at the row's span.
++    private var cards: UpstreamWidgetCards { UpstreamWidgetCards(core: core) }
++
++    var body: some View {
++        BuiltInWidgetCard(height: height, onTap: { cards.activate(.chatSessions) }) {
++            content
++        }
++        .accessibilityElement(children: .contain)
++        .accessibilityLabel(BuiltInWidget.chatSessions.title)
++    }
++
++    @ViewBuilder
++    private var content: some View {
++        let chats = widgets.chats
++        if chats.isEmpty {
++            BuiltInWidgetMessage(
++                title: BuiltInWidget.chatSessions.title, message: "No conversations")
++        } else if widgets.layout.hideTitles {
++            BuiltInWidgetMessage(
++                title: BuiltInWidget.chatSessions.title, message: "\(chats.count.formatted())")
++        } else {
++            list(cards.visible(chats, for: .chatSessions, span: span))
++        }
++    }
++
++    private func list(_ chats: ArraySlice<ChatConversation>) -> some View {
++        VStack(alignment: .leading, spacing: metrics.scaled(2)) {
++            HStack(spacing: metrics.scaled(6)) {
++                Text(BuiltInWidget.chatSessions.title)
++                    .font(
++                        .system(size: metrics.scaled(BuiltInWidgetStyle.caption), weight: .semibold))
++                    .foregroundStyle(Theme.Colors.textSecondary)
++                    .lineLimit(1)
++                Spacer(minLength: 0)
++                Text(verbatim: "\(widgets.chats.count)")
++                    .font(.system(size: metrics.scaled(BuiltInWidgetStyle.caption)))
++                    .foregroundStyle(Theme.Colors.textTertiary)
++                    .monospacedDigit()
++                    .lineLimit(1)
++            }
++            rows(chats)
++        }
++        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
++    }
++
++    private func rows(_ chats: ArraySlice<ChatConversation>) -> some View {
++        let perColumn = 2
++        return HStack(spacing: metrics.scaled(10)) {
++            let starts = stride(from: chats.startIndex, to: chats.endIndex, by: perColumn)
++            ForEach(Array(starts), id: \.self) { start in
++                if start > chats.startIndex {
++                    Rectangle()
++                        .fill(BuiltInWidgetStyle.rim)
++                        .frame(width: 1)
++                        .padding(.vertical, metrics.scaled(2))
++                }
++                VStack(alignment: .leading, spacing: metrics.scaled(2)) {
++                    ForEach(chats[start...].prefix(perColumn)) { chat in
++                        row(chat)
++                    }
++                }
++                .frame(maxWidth: .infinity, alignment: .topLeading)
++            }
++        }
++    }
++
++    private func row(_ chat: ChatConversation) -> some View {
++        let replying = widgets.replying.contains(chat.id)
++        return Button { widgets.showChat(chat.id) } label: {
++            HStack(spacing: metrics.scaled(6)) {
++                Image(systemName: replying ? "ellipsis.bubble.fill" : LauncherWidget.chatSessions.symbol)
++                    .font(.system(size: metrics.scaled(11)))
++                    .foregroundStyle(Theme.Colors.textSecondary)
++                    .accessibilityLabel(
++                        replying ? Text("Replying") : Text(BuiltInWidget.chatSessions.title))
++                Text(chat.displayTitle)
++                    .font(.system(size: metrics.scaled(BuiltInWidgetStyle.title), weight: .semibold))
++                    .foregroundStyle(Theme.Colors.textPrimary)
++                    .lineLimit(1)
++                Spacer(minLength: metrics.scaled(4))
++                if span >= 4 {
++                    Text(chat.updatedAt, style: .relative)
++                        .font(.system(size: metrics.scaled(BuiltInWidgetStyle.detail)))
++                        .foregroundStyle(Theme.Colors.textTertiary)
++                        .lineLimit(1)
++                        .fixedSize(horizontal: true, vertical: false)
++                }
++            }
++            .frame(maxWidth: .infinity, alignment: .leading)
++            .contentShape(Rectangle())
++        }
++        .buttonStyle(.plain)
++        .help(chat.displayTitle)
++    }
++}
+diff --git a/Tinycast/Features/Widgets/UI/BuiltIn/FlightWidgetCard.swift b/Tinycast/Features/Widgets/UI/BuiltIn/FlightWidgetCard.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..cf62c601bc991e65d1b9c8c908440fca6a3b061a
+--- /dev/null
++++ b/Tinycast/Features/Widgets/UI/BuiltIn/FlightWidgetCard.swift
+@@ -0,0 +1,216 @@
++import SwiftUI
++
++/// The flight card: the route and its status, with more of either as the span grows.
++struct FlightWidgetCard: View {
++    let span: Int
++    let height: CGFloat
++
++    @Environment(WidgetCoordinator.self) private var widgets
++    @Environment(AppCore.self) private var core
++    @Environment(\.metrics) private var metrics
++    @Environment(\.colorScheme) private var scheme
++
++    /// Upstream's actions and pages for this card, at the row's span.
++    private var cards: UpstreamWidgetCards { UpstreamWidgetCards(core: core) }
++
++    var body: some View {
++        BuiltInWidgetCard(height: height, onTap: { cards.activate(.flightTracker) }) {
++            content
++        }
++        .accessibilityElement(children: .contain)
++        .accessibilityLabel(BuiltInWidget.flightTracker.title)
++    }
++
++    @ViewBuilder
++    private var content: some View {
++        if let flight = widgets.flight, let route = flight.result.route {
++            let summary = FlightSummary(
++                route: route, number: flight.number, now: flight.now,
++                calendar: .current, locale: .current)
++            Group {
++                if span >= 8 {
++                    wide(summary)
++                } else {
++                    compact(summary)
++                }
++            }
++            .help(summary.description)
++        } else {
++            BuiltInWidgetMessage(
++                title: BuiltInWidget.flightTracker.title,
++                message: "\(widgets.flightMessage)")
++        }
++    }
++
++    /// Route over status; the number, the detail and the extra each need their span.
++    private func compact(_ flight: FlightSummary) -> some View {
++        VStack(alignment: .leading, spacing: metrics.scaled(3)) {
++            HStack(spacing: metrics.scaled(6)) {
++                Text(flight.origin)
++                    .font(.system(size: metrics.scaled(16), weight: .semibold))
++                    .foregroundStyle(Theme.Colors.textPrimary)
++                    .monospacedDigit()
++                    .lineLimit(1)
++                    .layoutPriority(1)
++                Image(systemName: "airplane")
++                    .font(.system(size: metrics.scaled(12)))
++                    .foregroundStyle(Theme.Colors.textSecondary)
++                Text(flight.destination)
++                    .font(.system(size: metrics.scaled(16), weight: .semibold))
++                    .foregroundStyle(Theme.Colors.textPrimary)
++                    .monospacedDigit()
++                    .lineLimit(1)
++                    .layoutPriority(1)
++                Spacer(minLength: metrics.scaled(4))
++                if span >= 4 {
++                    Text(flight.number)
++                        .font(
++                            .system(size: metrics.scaled(BuiltInWidgetStyle.detail), weight: .medium))
++                        .foregroundStyle(Theme.Colors.textSecondary)
++                        .lineLimit(1)
++                }
++            }
++            HStack(spacing: metrics.scaled(4)) {
++                status(flight)
++                if span >= 4, let detail = flight.detail {
++                    separator
++                    Text(detail)
++                        .font(.system(size: metrics.scaled(BuiltInWidgetStyle.caption)))
++                        .foregroundStyle(Theme.Colors.textSecondary)
++                        .lineLimit(1)
++                }
++                if span >= 6, let extra = flight.extra {
++                    separator
++                    Text(extra)
++                        .font(.system(size: metrics.scaled(BuiltInWidgetStyle.caption)))
++                        .foregroundStyle(Theme.Colors.textSecondary)
++                        .lineLimit(1)
++                }
++                delay(flight)
++                Spacer(minLength: 0)
++            }
++        }
++        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
++    }
++
++    /// Endpoints at the edges, progress or status between them; the widest cards add the gate.
++    private func wide(_ flight: FlightSummary) -> some View {
++        HStack(spacing: metrics.scaled(10)) {
++            endpoint(flight.origin, time: flight.departure, alignment: .leading)
++            VStack(spacing: metrics.scaled(3)) {
++                if let progress = flight.progress {
++                    progressBar(progress)
++                } else if flight.phase.beforeDeparture, let location = flight.location {
++                    Text(location)
++                        .font(
++                            .system(size: metrics.scaled(BuiltInWidgetStyle.caption), weight: .semibold))
++                        .foregroundStyle(Theme.Colors.textPrimary)
++                        .lineLimit(1)
++                } else {
++                    status(flight)
++                }
++                HStack(spacing: metrics.scaled(4)) {
++                    Text(flight.number)
++                        .font(
++                            .system(size: metrics.scaled(BuiltInWidgetStyle.detail), weight: .medium))
++                        .foregroundStyle(Theme.Colors.textSecondary)
++                        .monospacedDigit()
++                        .lineLimit(1)
++                    if flight.progress != nil {
++                        separator
++                        Text(flight.remaining ?? flight.status)
++                            .font(
++                                .system(
++                                    size: metrics.scaled(BuiltInWidgetStyle.caption), weight: .medium))
++                            .foregroundStyle(Theme.Colors.textPrimary)
++                            .lineLimit(1)
++                    } else if flight.phase.beforeDeparture, flight.location != nil {
++                        separator
++                        status(flight)
++                    } else if let extra = flight.extra ?? flight.detail {
++                        separator
++                        Text(extra)
++                            .font(.system(size: metrics.scaled(BuiltInWidgetStyle.caption)))
++                            .foregroundStyle(Theme.Colors.textSecondary)
++                            .lineLimit(1)
++                    }
++                    delay(flight)
++                    if span >= 12, let gate = flight.gate {
++                        separator
++                        Text(gate)
++                            .font(.system(size: metrics.scaled(BuiltInWidgetStyle.caption)))
++                            .foregroundStyle(Theme.Colors.textSecondary)
++                            .lineLimit(1)
++                    }
++                }
++            }
++            .frame(maxWidth: .infinity)
++            endpoint(flight.destination, time: flight.arrival, alignment: .trailing)
++        }
++        .frame(maxWidth: .infinity, maxHeight: .infinity)
++    }
++
++    private func endpoint(
++        _ code: String, time: String?, alignment: HorizontalAlignment
++    ) -> some View {
++        VStack(alignment: alignment, spacing: metrics.scaled(1)) {
++            Text(code)
++                .font(.system(size: metrics.scaled(16), weight: .semibold))
++                .foregroundStyle(Theme.Colors.textPrimary)
++                .monospacedDigit()
++                .lineLimit(1)
++            if let time {
++                Text(time)
++                    .font(.system(size: metrics.scaled(BuiltInWidgetStyle.detail)))
++                    .foregroundStyle(Theme.Colors.textSecondary)
++                    .lineLimit(1)
++            }
++        }
++        .fixedSize(horizontal: true, vertical: false)
++    }
++
++    private func status(_ flight: FlightSummary) -> some View {
++        let alert = flight.phase == .cancelled || flight.phase == .delayed
++        return Text(flight.status)
++            .font(.system(size: metrics.scaled(BuiltInWidgetStyle.caption), weight: .semibold))
++            .foregroundStyle(alert ? legible(flight.phase.tint) : Theme.Colors.textPrimary)
++            .lineLimit(1)
++            .layoutPriority(1)
++    }
++
++    private var separator: some View {
++        Text(verbatim: "·")
++            .font(.system(size: metrics.scaled(BuiltInWidgetStyle.caption)))
++            .foregroundStyle(Theme.Colors.textTertiary)
++    }
++
++    @ViewBuilder
++    private func delay(_ flight: FlightSummary) -> some View {
++        if let delay = flight.delay {
++            separator
++            Text(delay)
++                .font(
++                    .system(size: metrics.scaled(BuiltInWidgetStyle.caption), weight: .medium))
++                .foregroundStyle(legible(Theme.Colors.warning))
++                .monospacedDigit()
++                .lineLimit(1)
++                .fixedSize()
++        }
++    }
++
++    private func legible(_ tint: Color) -> Color {
++        scheme == .light ? tint.mix(with: .primary, by: 0.34) : tint
++    }
++
++    private func progressBar(_ value: Double) -> some View {
++        GeometryReader { proxy in
++            ZStack(alignment: .leading) {
++                Capsule().fill(Theme.Colors.textPrimary.opacity(0.14))
++                Capsule().fill(Theme.Colors.textPrimary)
++                    .frame(width: proxy.size.width * min(max(value, 0), 1))
++            }
++        }
++        .frame(height: metrics.scaled(3))
++        .accessibilityHidden(true)
++    }
++}
+diff --git a/Tinycast/Features/Widgets/UI/BuiltIn/SystemGraphWidgetCard.swift b/Tinycast/Features/Widgets/UI/BuiltIn/SystemGraphWidgetCard.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..2750768b0a1f9e1ed8d11f0dcda9ce11130abe1c
+--- /dev/null
++++ b/Tinycast/Features/Widgets/UI/BuiltIn/SystemGraphWidgetCard.swift
+@@ -0,0 +1,212 @@
++import SwiftUI
++
++/// The system card: the current reading large, its last minute sparking beside it.
++struct SystemGraphWidgetCard: View {
++    let kind: LauncherWidget
++    let span: Int
++    let height: CGFloat
++
++    @Environment(WidgetCoordinator.self) private var widgets
++    @Environment(AppCore.self) private var core
++    @Environment(\.metrics) private var metrics
++
++    /// Upstream's actions and pages for this card, at the row's span.
++    private var cards: UpstreamWidgetCards { UpstreamWidgetCards(core: core) }
++
++    var body: some View {
++        BuiltInWidgetCard(height: height, onTap: { cards.activate(kind) }) {
++            content
++        }
++        .accessibilityElement(children: .contain)
++        .accessibilityLabel(kind.title)
++    }
++
++    private var content: some View {
++        HStack(spacing: metrics.scaled(10)) {
++            values
++            Sparkline(kind: kind, points: widgets.history.points)
++                .frame(maxWidth: .infinity)
++                .frame(height: metrics.scaled(30))
++                .accessibilityHidden(true)
++        }
++        .frame(maxWidth: .infinity, maxHeight: .infinity)
++    }
++
++    @ViewBuilder
++    private var values: some View {
++        switch kind {
++        case .cpu:
++            cpuValues
++        case .memory:
++            memoryValues
++        case .network:
++            networkValues
++        default:
++            EmptyView()
++        }
++    }
++
++    private var cpuValues: some View {
++        let cpu = widgets.history.points.last?.cpu
++        return VStack(alignment: .leading, spacing: metrics.scaled(1)) {
++            Text(verbatim: cpu.map { percent($0.total) } ?? "—")
++                .font(.system(size: metrics.scaled(BuiltInWidgetStyle.hero), weight: .semibold))
++                .foregroundStyle(Theme.Colors.textPrimary)
++                .monospacedDigit()
++                .lineLimit(1)
++                .fixedSize()
++            Text(verbatim: cpuDetail(cpu))
++                .font(.system(size: metrics.scaled(BuiltInWidgetStyle.detail)))
++                .foregroundStyle(Theme.Colors.textSecondary)
++                .monospacedDigit()
++                .lineLimit(1)
++        }
++    }
++
++    private func cpuDetail(_ cpu: WidgetMetrics.CPU?) -> String {
++        guard let cpu else { return String(localized: "CPU") }
++        if span >= 6 {
++            return String(localized: "User \(percent(cpu.user)) · System \(percent(cpu.system))")
++        }
++        return String(localized: "CPU")
++    }
++
++    private var memoryValues: some View {
++        let memory = widgets.history.points.last?.memory
++        return VStack(alignment: .leading, spacing: metrics.scaled(1)) {
++            Text(verbatim: memory.map { percent($0.fraction) } ?? "—")
++                .font(.system(size: metrics.scaled(BuiltInWidgetStyle.hero), weight: .semibold))
++                .foregroundStyle(Theme.Colors.textPrimary)
++                .monospacedDigit()
++                .lineLimit(1)
++                .fixedSize()
++            Text(verbatim: memoryDetail(memory))
++                .font(.system(size: metrics.scaled(BuiltInWidgetStyle.detail)))
++                .foregroundStyle(Theme.Colors.textSecondary)
++                .monospacedDigit()
++                .lineLimit(1)
++        }
++    }
++
++    private func memoryDetail(_ memory: WidgetMetrics.Memory?) -> String {
++        guard let memory else { return String(localized: "Memory") }
++        if span >= 4 {
++            return "\(memorySize(memory.used)) / \(memorySize(memory.total))"
++        }
++        return memorySize(memory.used)
++    }
++
++    private var networkValues: some View {
++        let rates = widgets.history.points.last?.rates
++        return VStack(alignment: .leading, spacing: metrics.scaled(2)) {
++            rate(rates?.down, download: true)
++            rate(rates?.up, download: false)
++        }
++    }
++
++    private func rate(_ bytes: Double?, download: Bool) -> some View {
++        let label = download ? String(localized: "Download") : String(localized: "Upload")
++        let value = bytes.map {
++            Int64(min($0, Double(Int64.max).nextDown)).formatted(
++                .byteCount(style: .file, spellsOutZero: false))
++        }
++        return HStack(spacing: metrics.scaled(4)) {
++            Image(systemName: download ? "arrow.down" : "arrow.up")
++                .font(.system(size: metrics.scaled(10), weight: .semibold))
++                .foregroundStyle(download ? Color.blue : Color.orange)
++                .accessibilityLabel(label)
++            if span >= 6 {
++                Text(label)
++                    .font(.system(size: metrics.scaled(BuiltInWidgetStyle.detail)))
++                    .foregroundStyle(Theme.Colors.textSecondary)
++                    .lineLimit(1)
++            }
++            Text(verbatim: value.map { $0 + "/s" } ?? "—")
++                .font(
++                    .system(
++                        size: metrics.scaled(BuiltInWidgetStyle.caption),
++                        weight: download ? .semibold : .medium))
++                .foregroundStyle(
++                    download ? Theme.Colors.textPrimary : Theme.Colors.textSecondary)
++                .monospacedDigit()
++                .lineLimit(1)
++                .fixedSize()
++        }
++    }
++
++    private func percent(_ value: Double) -> String {
++        value.formatted(.percent.precision(.fractionLength(0)))
++    }
++
++    private func memorySize(_ bytes: UInt64) -> String {
++        Int64(clamping: bytes).formatted(
++            .byteCount(style: .memory, allowedUnits: [.mb, .gb, .tb]))
++    }
++
++    private struct Sparkline: View {
++        @Environment(\.colorScheme) private var scheme
++        let kind: LauncherWidget
++        let points: [WidgetMetrics]
++
++        var body: some View {
++            Canvas { context, size in
++                guard let end = points.last?.time else { return }
++                let height = size.height - 3
++                let width = size.width - 3
++                let base = kind == .network ? size.height / 2 : height + 1.5
++                var axis = Path()
++                axis.move(to: CGPoint(x: 0, y: base))
++                axis.addLine(to: CGPoint(x: size.width, y: base))
++                context.stroke(
++                    axis, with: .color(Theme.Colors.textTertiary.opacity(0.35)), lineWidth: 1)
++
++                func plot(_ color: Color, scale: Double, value: (WidgetMetrics) -> Double?) {
++                    var path = Path()
++                    var area = Path()
++                    var last: CGPoint?
++                    for sample in points {
++                        if sample.startsSegment { last = nil }
++                        guard let value = value(sample) else {
++                            last = nil
++                            continue
++                        }
++                        let seconds = sample.time.duration(to: end) / .seconds(WidgetHistory.seconds)
++                        let point = CGPoint(x: 1.5 + (1 - seconds) * width, y: base - value * scale)
++                        if let last {
++                            path.addLine(to: point)
++                            area.move(to: CGPoint(x: last.x, y: base))
++                            area.addLine(to: last)
++                            area.addLine(to: point)
++                            area.addLine(to: CGPoint(x: point.x, y: base))
++                            area.closeSubpath()
++                        } else {
++                            path.move(to: point)
++                        }
++                        last = point
++                    }
++                    context.fill(area, with: .color(color.opacity(0.15)))
++                    context.stroke(
++                        path, with: .color(color),
++                        style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
++                    if let last {
++                        let dot = CGRect(x: last.x - 1.5, y: last.y - 1.5, width: 3, height: 3)
++                        context.fill(Path(ellipseIn: dot), with: .color(color))
++                    }
++                }
++
++                switch kind {
++                case .network:
++                    let peak = points.reduce(1.0) { max($0, $1.rates?.down ?? 0, $1.rates?.up ?? 0) }
++                    plot(.blue, scale: height / (2 * peak)) { $0.rates?.down }
++                    plot(.orange, scale: -height / (2 * peak)) { $0.rates?.up }
++                case .cpu:
++                    plot(scheme == .dark ? .mint : .teal, scale: height) { $0.cpu?.total }
++                case .memory:
++                    plot(.purple, scale: height) { $0.memory?.fraction }
++                default:
++                    break
++                }
++            }
++        }
++    }
++}
+diff --git a/Tinycast/Features/Widgets/UI/BuiltIn/UpstreamWidgetCard.swift b/Tinycast/Features/Widgets/UI/BuiltIn/UpstreamWidgetCard.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..4c671f56d0c0fdc4d447573932f4323b59e209ac
+--- /dev/null
++++ b/Tinycast/Features/Widgets/UI/BuiltIn/UpstreamWidgetCard.swift
+@@ -0,0 +1,49 @@
++import SwiftUI
++
++/// Upstream's cards (`BuiltInWidget.launcherWidget`) drawn as this row draws its own.
++struct UpstreamWidgetCard: View {
++    let widget: BuiltInWidget
++    let span: Int
++    let height: CGFloat
++
++    @Environment(WidgetCoordinator.self) private var widgets
++    @Environment(AppCore.self) private var core
++
++    /// Upstream's actions and pages for this card, at the row's span.
++    private var cards: UpstreamWidgetCards { UpstreamWidgetCards(core: core) }
++
++    var body: some View {
++        if let kind = widget.launcherWidget {
++            if widgets.setup(for: kind) != nil {
++                BuiltInWidgetCard(height: height, onTap: { cards.activate(kind) }) {
++                    BuiltInWidgetMessage(
++                        title: widget.title, message: "\(widgets.primaryTitle(kind))")
++                }
++                .accessibilityElement(children: .contain)
++                .accessibilityLabel(widget.title)
++            } else {
++                card(kind)
++            }
++        } else {
++            EmptyView()
++        }
++    }
++
++    @ViewBuilder
++    private func card(_ kind: LauncherWidget) -> some View {
++        switch kind {
++        case .worldClocks:
++            WorldClocksWidgetCard(span: span, height: height)
++        case .flightTracker:
++            FlightWidgetCard(span: span, height: height)
++        case .aiUsage:
++            AIUsageWidgetCard(span: span, height: height)
++        case .chatSessions:
++            ChatSessionsWidgetCard(span: span, height: height)
++        case .cpu, .memory, .network:
++            SystemGraphWidgetCard(kind: kind, span: span, height: height)
++        default:
++            BuiltInWidgetCard(height: height) { EmptyView() }
++        }
++    }
++}
+diff --git a/Tinycast/Features/Widgets/UI/BuiltIn/UpstreamWidgetCards.swift b/Tinycast/Features/Widgets/UI/BuiltIn/UpstreamWidgetCards.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..0ca955af3e94b26422bfee4eae201f7315e25f92
+--- /dev/null
++++ b/Tinycast/Features/Widgets/UI/BuiltIn/UpstreamWidgetCards.swift
+@@ -0,0 +1,181 @@
++import AppKit
++
++/// Upstream's cards in this fork's row (`BuiltInWidget.launcherWidget`): their pages, Return and
++/// ⌘K actions, read from upstream's services on `WidgetCoordinator` at the row's own spans.
++/// Upstream's coordinator acts only on cards in its own layout, which this fork keeps empty, so the
++/// row's cards are run from here instead.
++@MainActor
++struct UpstreamWidgetCards {
++    let core: AppCore
++
++    private var widgets: WidgetCoordinator { core.widgets }
++    private var feed: UpstreamWidgetFeed { core.widgetFeed.upstream }
++
++    /// The span the row draws a card at; nil while the row does not show it.
++    func rowSpan(_ kind: LauncherWidget) -> Int? {
++        let row = core.widgetRow
++        guard !row.isHidden else { return nil }
++        return row.placements.first { $0.source.builtInWidget?.launcherWidget == kind }?.span
++    }
++
++    // MARK: - Pages
++
++    /// Upstream's `capacity(_:count:)`, for a card drawn at `span`.
++    static func capacity(_ kind: LauncherWidget, span: Int, count: Int) -> Int {
++        let columns = max(1, span / 3)
++        switch kind {
++        case .aiUsage: return count > 4 ? columns * 2 : min(4, span / 2)
++        case .notes, .chatSessions: return columns * 2
++        case .worldClocks: return columns * 3
++        default: return 1
++        }
++    }
++
++    /// The items a card at `span` shows. The row's own card pages as upstream's does; a preview at
++    /// another width (the manager's gallery) shows the first page that fits its own span.
++    func visible<T>(_ items: [T], for kind: LauncherWidget, span: Int) -> ArraySlice<T> {
++        let size = Self.capacity(kind, span: span, count: items.count)
++        guard span == rowSpan(kind) else { return items.prefix(size) }
++        let start = pageIndex(kind, count: min(4, (items.count + size - 1) / size)) * size
++        return items.dropFirst(start).prefix(size)
++    }
++
++    func pageCount(_ kind: LauncherWidget) -> Int {
++        guard widgets.setup(for: kind) == nil else { return 1 }
++        let count: Int
++        switch kind {
++        case .worldClocks: count = widgets.layout.zones.count
++        case .chatSessions: count = widgets.layout.hideTitles ? 0 : widgets.chats.count
++        case .aiUsage: count = widgets.usage.count
++        default: return 1
++        }
++        let perPage = Self.capacity(kind, span: rowSpan(kind) ?? 3, count: count)
++        return min(4, max(1, (count + perPage - 1) / perPage))
++    }
++
++    func page(_ kind: LauncherWidget, by delta: Int) {
++        let count = pageCount(kind)
++        guard count > 1 else { return }
++        feed.pages[kind] = (pageIndex(kind, count: count) + delta + count) % count
++    }
++
++    /// A card leaving the row forgets its page, as upstream's does when it leaves upstream's layout.
++    func retainPages() {
++        let kept = feed.pages.filter { rowSpan($0.key) != nil }
++        if kept != feed.pages { feed.pages = kept }
++    }
++
++    private func pageIndex(_ kind: LauncherWidget, count: Int) -> Int {
++        min(feed.pages[kind] ?? 0, max(0, count - 1))
++    }
++
++    // MARK: - Return
++
++    func primaryTitle(_ kind: LauncherWidget) -> String {
++        guard kind == .worldClocks else { return widgets.primaryTitle(kind) }
++        guard let zone = firstZone else { return String(localized: "Copy Time") }
++        return String(localized: "Copy Time") + " · " + CalcTimeZone.label(for: zone)
++    }
++
++    func activate(_ kind: LauncherWidget) {
++        guard rowSpan(kind) != nil else { return }
++        if let tab = widgets.setup(for: kind) {
++            return widgets.showSettings(
++                tab, revealing: kind == .flightTracker ? .section(.widgetsFlightTracker) : nil)
++        }
++        switch kind {
++        case .flightTracker: perform(flightAction)
++        case .worldClocks:
++            if let zone = firstZone { widgets.copyTime(zone) }
++        case .aiUsage:
++            if widgets.hasUsageProvider { core.planUsageCoordinator.refresh() } else { widgets.showSettings(.ai) }
++        case .chatSessions: core.quickAICoordinator.showHistory()
++        case .cpu, .memory, .network: widgets.openApp("com.apple.ActivityMonitor")
++        default: widgets.activate(kind)
++        }
++    }
++
++    /// The first city on the card's current page, the one Return copies.
++    private var firstZone: TimeZone? {
++        visible(widgets.layout.zones, for: .worldClocks, span: rowSpan(.worldClocks) ?? 3).first
++            .flatMap(TimeZone.init(identifier:))
++    }
++
++    // MARK: - ⌘K
++
++    /// Upstream's own items for the card, up to where its layout edits would begin.
++    func actions(_ kind: LauncherWidget) -> [PopoverMenuItem] {
++        let source = widgets.menuSource(kind)
++        let flightTarget = kind == .flightTracker ? flightAction : nil
++        var items: [PopoverMenuItem] = []
++        func add(_ title: String, _ symbol: String, shortcut: String? = nil, action: @escaping () -> Void) {
++            items.append(
++                PopoverMenuItem(title: title, systemImage: symbol, shortcut: shortcut) {
++                    // As upstream's: an item built for a card that has since changed does nothing.
++                    guard widgets.menuSource(kind) == source, rowSpan(kind) != nil else { return }
++                    action()
++                })
++        }
++        add(primaryTitle(kind), kind.symbol, shortcut: "↵") {
++            if let flightTarget { perform(flightTarget) } else { activate(kind) }
++        }
++        guard source.setup == nil else { return items }
++        switch kind {
++        case .flightTracker:
++            if flightTarget != .retry {
++                add(String(localized: "Refresh"), "arrow.clockwise") { widgets.refreshFlight() }
++            }
++            if flightTarget != .settings {
++                add(FlightAction.settings.title, "gearshape") { perform(.settings) }
++            }
++        case .worldClocks:
++            for zone in widgets.layout.zones.compactMap(TimeZone.init(identifier:)) {
++                add(CalcTimeZone.label(for: zone), "doc.on.doc") { widgets.copyTime(zone) }
++            }
++        case .chatSessions where !widgets.layout.hideTitles:
++            for chat in visible(widgets.chats, for: kind, span: rowSpan(kind) ?? 3) {
++                add(chat.displayTitle, "bubble.left") { widgets.showChat(chat.id) }
++            }
++        case .aiUsage:
++            add(SettingsTab.ai.title, "gearshape") { core.planUsageCoordinator.showSettings() }
++        default: break
++        }
++        if pageCount(kind) > 1 {
++            add(String(localized: "Previous Page"), "chevron.up", shortcut: "⇧⌘↑") { page(kind, by: -1) }
++            add(String(localized: "Next Page"), "chevron.down", shortcut: "⇧⌘↓") { page(kind, by: 1) }
++        }
++        return items
++    }
++
++    // MARK: - Flight Tracker
++
++    /// Upstream's flight action, by what the tracker last found.
++    private enum FlightAction {
++        case open, retry, settings
++
++        var title: String {
++            switch self {
++            case .open: String(localized: "Open Flight Tracker")
++            case .retry: String(localized: "Retry")
++            case .settings: String(localized: "Flight Settings")
++            }
++        }
++    }
++
++    private var flightAction: FlightAction {
++        switch widgets.flight?.result {
++        case .found: .open
++        case .unavailable: .retry
++        default: .settings
++        }
++    }
++
++    private func perform(_ action: FlightAction) {
++        switch action {
++        case .open:
++            if widgets.flight?.result.route != nil { core.paletteCoordinator.navigate(to: .flightDetails) }
++        case .retry: widgets.refreshFlight()
++        case .settings: widgets.showSettings(revealing: .section(.widgetsFlightTracker))
++        }
++    }
++}
+diff --git a/Tinycast/Features/Widgets/UI/BuiltIn/WorldClocksWidgetCard.swift b/Tinycast/Features/Widgets/UI/BuiltIn/WorldClocksWidgetCard.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..3ff8b3a3d4735f6e2e8582983a24b50b21b25aa6
+--- /dev/null
++++ b/Tinycast/Features/Widgets/UI/BuiltIn/WorldClocksWidgetCard.swift
+@@ -0,0 +1,107 @@
++import SwiftUI
++
++/// The world clocks card: each visible city beside its time, columns as the span allows.
++struct WorldClocksWidgetCard: View {
++    let span: Int
++    let height: CGFloat
++
++    @Environment(WidgetCoordinator.self) private var widgets
++    @Environment(AppCore.self) private var core
++    @Environment(\.metrics) private var metrics
++    @Environment(PaletteState.self) private var palette
++
++    private struct City: Identifiable {
++        let zone: TimeZone
++        var id: String { zone.identifier }
++    }
++
++    /// Upstream's actions and pages for this card, at the row's span.
++    private var cards: UpstreamWidgetCards { UpstreamWidgetCards(core: core) }
++
++    var body: some View {
++        BuiltInWidgetCard(height: height, onTap: { cards.activate(.worldClocks) }) {
++            // Ticks only while the palette shows; hidden, the window stays ordered out but mounted.
++            if palette.isVisible {
++                TimelineView(.everyMinute) { context in
++                    clocks(at: context.date)
++                }
++            } else {
++                clocks(at: Date())
++            }
++        }
++        .accessibilityElement(children: .contain)
++        .accessibilityLabel(BuiltInWidget.worldClocks.title)
++    }
++
++    @ViewBuilder
++    private func clocks(at now: Date) -> some View {
++        let cities = cards.visible(widgets.layout.zones, for: .worldClocks, span: span)
++            .compactMap { TimeZone(identifier: $0).map(City.init) }
++        if cities.isEmpty {
++            BuiltInWidgetMessage(title: BuiltInWidget.worldClocks.title, message: "No cities")
++        } else {
++            let rows = 3
++            HStack(spacing: metrics.scaled(10)) {
++                let starts = stride(from: cities.startIndex, to: cities.endIndex, by: rows)
++                ForEach(Array(starts), id: \.self) { start in
++                    if start > cities.startIndex {
++                        Rectangle()
++                            .fill(BuiltInWidgetStyle.rim)
++                            .frame(width: 1)
++                            .padding(.vertical, metrics.scaled(2))
++                    }
++                    VStack(alignment: .leading, spacing: metrics.scaled(2)) {
++                        ForEach(cities[start...].prefix(rows)) { city in
++                            row(city, now: now)
++                        }
++                    }
++                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
++                }
++            }
++        }
++    }
++
++    private func row(_ city: City, now: Date) -> some View {
++        let time = CalcTimeZone.clockString(now, zone: city.zone, calendar: .current)
++        let name = CalcTimeZone.label(for: city.zone)
++        let offset = CalcTimeZone.dayOffsetNote(
++            .init(date: now, zone: .current), target: city.zone, calendar: .current)
++        let help =
++            [name, time, offset].compactMap { $0 }.filter { !$0.isEmpty }
++            .joined(separator: " · ")
++        // Each city copies its own time, as upstream's clock card does.
++        return Button {
++            widgets.copyTime(city.zone)
++        } label: {
++            rowLabel(name: name, time: time, offset: offset, city: city, now: now)
++        }
++        .buttonStyle(.plain)
++        .help(help)
++    }
++
++    private func rowLabel(
++        name: String, time: String, offset: String?, city: City, now: Date
++    ) -> some View {
++        HStack(spacing: metrics.scaled(6)) {
++            Text(name)
++                .font(.system(size: metrics.scaled(BuiltInWidgetStyle.caption)))
++                .foregroundStyle(Theme.Colors.textSecondary)
++                .lineLimit(1)
++            Spacer(minLength: metrics.scaled(4))
++            if span >= 6, offset?.isEmpty == false {
++                Text(now, format: Date.FormatStyle(timeZone: city.zone).weekday(.abbreviated))
++                    .font(.system(size: metrics.scaled(BuiltInWidgetStyle.detail)))
++                    .foregroundStyle(Theme.Colors.textTertiary)
++                    .lineLimit(1)
++            }
++            Text(time)
++                .font(
++                    .system(size: metrics.scaled(BuiltInWidgetStyle.caption), weight: .medium))
++                .foregroundStyle(Theme.Colors.textPrimary)
++                .monospacedDigit()
++                .lineLimit(1)
++                .fixedSize()
++        }
++        .contentShape(Rectangle())
++    }
++}
+diff --git a/Tinycast/Features/Widgets/UI/WidgetCardMenu.swift b/Tinycast/Features/Widgets/UI/WidgetCardMenu.swift
+index dfc50bad6dc4fc9d2800eb1bb09137695bbad4e8..c2aa33aafa6509906d297da4479577b6255f3e1d 100644
+--- a/Tinycast/Features/Widgets/UI/WidgetCardMenu.swift
++++ b/Tinycast/Features/Widgets/UI/WidgetCardMenu.swift
+@@ -5,6 +5,9 @@ import SwiftUI
+ struct WidgetCardMenuItem {
+     var title = ""
+     var isEnabled = true
++    /// What ⌘K's menu draws beside it and the chord it names; the right-click menu shows neither.
++    var symbol: String?
++    var shortcut: String?
+     var action: (@MainActor @Sendable () -> Void)?
+ 
+     static var separator: WidgetCardMenuItem { WidgetCardMenuItem() }
+diff --git a/Tinycast/Features/Widgets/UI/WidgetCardMenuBuilder.swift b/Tinycast/Features/Widgets/UI/WidgetCardMenuBuilder.swift
+index 3d0cac7ff6d8cf53b9b05e627c6109cc5aa675b6..f8c0d3c7e45ff2f0c5c93f2d2f7ca9f0ff005a53 100644
+--- a/Tinycast/Features/Widgets/UI/WidgetCardMenuBuilder.swift
++++ b/Tinycast/Features/Widgets/UI/WidgetCardMenuBuilder.swift
+@@ -24,19 +24,19 @@ struct WidgetCardMenuBuilder {
+         let right = step(1)
+         if placement.source.extensionWidget != nil {
+             items += [
+-                WidgetCardMenuItem(title: String(localized: "Open")) { [core] in
++                WidgetCardMenuItem(title: String(localized: "Open"), symbol: "arrow.up.forward.app") { [core] in
+                     core.extensions.widgets?.perform(placementID: id, itemID: nil)
+                 },
+-                WidgetCardMenuItem(title: String(localized: "Refresh Widget")) { [core] in
++                WidgetCardMenuItem(title: String(localized: "Refresh Widget"), symbol: "arrow.clockwise") { [core] in
+                     core.extensions.widgets?.refresh(placementID: id)
+                 },
+-                WidgetCardMenuItem(title: String(localized: "Configure Widget…")) { [core] in
++                WidgetCardMenuItem(title: String(localized: "Configure Widget…"), symbol: "gearshape") { [core] in
+                     Self.showSettings(.extensions, core: core)
+                 },
+             ]
+-        } else if placement.source.builtInWidget == .nowPlaying {
++        } else if let widget = placement.source.builtInWidget, Self.configurable.contains(widget) {
+             items.append(
+-                WidgetCardMenuItem(title: String(localized: "Configure Widget…")) { [core] in
++                WidgetCardMenuItem(title: String(localized: "Configure Widget…"), symbol: "gearshape") { [core] in
+                     Self.showSettings(.widgets, core: core)
+                 })
+         }
+@@ -44,28 +44,43 @@ struct WidgetCardMenuBuilder {
+             .separator,
+             WidgetCardMenuItem(
+                 title: String(localized: "Make Larger"),
+-                isEnabled: WidgetRowLayout.larger(spans, index: index) != nil
++                isEnabled: WidgetRowLayout.larger(spans, index: index) != nil,
++                symbol: "arrow.left.and.right", shortcut: "⌘+"
+             ) { [row] in row.larger(id) },
+             WidgetCardMenuItem(
+                 title: String(localized: "Make Smaller"),
+-                isEnabled: WidgetRowLayout.smaller(spans, index: index) != nil
++                isEnabled: WidgetRowLayout.smaller(spans, index: index) != nil,
++                symbol: "arrow.right.and.line.vertical.and.arrow.left", shortcut: "⌘−"
+             ) { [row] in row.smaller(id) },
+-            WidgetCardMenuItem(title: String(localized: "Move Left"), isEnabled: left != nil) { [row] in
++            WidgetCardMenuItem(
++                title: String(localized: "Move Left"), isEnabled: left != nil, symbol: "arrow.left"
++            ) { [row] in
+                 if let left { row.move(id, by: left) }
+             },
+-            WidgetCardMenuItem(title: String(localized: "Move Right"), isEnabled: right != nil) { [row] in
++            WidgetCardMenuItem(
++                title: String(localized: "Move Right"), isEnabled: right != nil, symbol: "arrow.right"
++            ) { [row] in
+                 if let right { row.move(id, by: right) }
+             },
+             .separator,
+-            WidgetCardMenuItem(title: String(localized: "Remove Widget")) { [row] in row.remove(id) },
+-            WidgetCardMenuItem(title: String(localized: "Hide All Widgets")) { [row] in row.setHidden(true) },
+-            WidgetCardMenuItem(title: String(localized: "Manage Widgets…")) { [core] in
++            WidgetCardMenuItem(title: String(localized: "Remove Widget"), symbol: "minus.circle") { [row] in
++                row.remove(id)
++            },
++            WidgetCardMenuItem(title: String(localized: "Hide All Widgets"), symbol: "eye.slash") { [row] in
++                row.setHidden(true)
++            },
++            WidgetCardMenuItem(
++                title: String(localized: "Manage Widgets…"), symbol: SettingsTab.widgets.systemImage
++            ) { [core] in
+                 core.widgetManager.show()
+             },
+         ]
+         return items
+     }
+ 
++    /// The built-in cards with something to set in Settings › Widgets.
++    private static let configurable: Set<BuiltInWidget> = [.nowPlaying, .worldClocks, .chatSessions]
++
+     private static func showSettings(_ tab: SettingsTab, core: AppCore) {
+         if core.paletteCoordinator.isVisible { core.paletteCoordinator.hidePalette(restoreFocus: false) }
+         core.settingsCoordinator.showSettings(tab: tab)
+diff --git a/Tinycast/Features/Widgets/UI/WidgetCardView.swift b/Tinycast/Features/Widgets/UI/WidgetCardView.swift
+index 474f7b154879f1424db3ea1c6bf5c29cddf47d6b..becaad3ca4b01a9d692cc26c5e3d106955ef8cda 100644
+--- a/Tinycast/Features/Widgets/UI/WidgetCardView.swift
++++ b/Tinycast/Features/Widgets/UI/WidgetCardView.swift
+@@ -41,6 +41,8 @@ struct WidgetCardView: View {
+             WeatherWidgetCard(span: span, height: height)
+         case .nowPlaying:
+             NowPlayingWidgetCard(span: span, height: height)
++        case .worldClocks, .flightTracker, .aiUsage, .chatSessions, .cpu, .memory, .network:
++            UpstreamWidgetCard(widget: widget, span: span, height: height)
+         }
+     }
+ 
+diff --git a/Tinycast/Features/Widgets/UI/WidgetCoordinator.swift b/Tinycast/Features/Widgets/UI/WidgetCoordinator.swift
+index 0cd225e3fb50a3f50555733a53f2b72aeff98eab..00ee33445496916025c92bbae1788c186e04f057 100644
+--- a/Tinycast/Features/Widgets/UI/WidgetCoordinator.swift
++++ b/Tinycast/Features/Widgets/UI/WidgetCoordinator.swift
+@@ -146,7 +146,7 @@ final class WidgetCoordinator {
+     }
+ 
+     var flightNumber: FlightNumber? {
+-        guard !layout.hidden, layout.index(of: .flightTracker) != nil else { return nil }
++        guard core.widgetRow.shows(.flightTracker) else { return nil }  // tinycast-rosebled: the row's card
+         return settings.widgetFlight
+     }
+ 
+diff --git a/Tinycast/Features/Widgets/UI/WidgetRowKeyboard.swift b/Tinycast/Features/Widgets/UI/WidgetRowKeyboard.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..34e1818e4d125f24c0473a14bf6c197827c066d8
+--- /dev/null
++++ b/Tinycast/Features/Widgets/UI/WidgetRowKeyboard.swift
+@@ -0,0 +1,257 @@
++import SwiftUI
++
++/// The widget row from the keyboard, as upstream's launcher widgets work: ↑ from the first result or
++/// compact search selects a card, ← and → move between cards, Return runs the card's action (named in
++/// the footer), ⌘K searches its actions, ⇧⌘↑/↓ turn its pages, and ⌘+ / ⌘− resize it. The row is
++/// the launcher's flat index 0 (upstream's `.widgets` row); which card is selected lives in
++/// `WidgetRowStore.keyboardCard`. Upstream's cards take their title, action and items from
++/// `UpstreamWidgetCards`; every card's menu ends with the row's own edits, the ones its right-click
++/// menu offers.
++@MainActor
++struct WidgetRowKeyboard {
++    let core: AppCore
++
++    /// The cards flat index 0 holds: the strip's, in order, or none when the strip is not showing.
++    static func cards(_ core: AppCore) -> [WidgetPlacement] {
++        guard WidgetStrip.shows(core) else { return [] }
++        return WidgetStrip.shown(core.widgetRow.placements, extensionsEnabled: core.extensions.isEnabled)
++    }
++
++    var cards: [WidgetPlacement] { Self.cards(core) }
++
++    /// The card ↑, ←/→, Return and ⌘K act on: the one last selected, else the one now in its place,
++    /// else the first.
++    var selected: WidgetPlacement? {
++        Self.selected(in: cards, card: core.widgetRow.keyboardCard, index: core.widgetRow.keyboardIndex)
++    }
++
++    static func selected(in cards: [WidgetPlacement], card id: UUID?, index: Int) -> WidgetPlacement? {
++        guard !cards.isEmpty else { return nil }
++        guard let id else { return cards.first }
++        return cards.first { $0.id == id } ?? cards[min(max(index, 0), cards.count - 1)]
++    }
++
++    /// The card the expanded strip draws as selected: only while the row holds the selection.
++    var highlighted: UUID? {
++        let palette = core.palette
++        guard palette.mode == .launcher, palette.selection == 0,
++            !core.paletteCoordinator.paletteIsCollapsed
++        else { return nil }
++        return selected?.id
++    }
++
++    func move(by delta: Int) {
++        let cards = cards
++        guard let current = selected, let next = Self.index(after: current.id, in: cards, by: delta) else { return }
++        core.widgetRow.keyboardCard = cards[next].id
++        core.widgetRow.keyboardIndex = next
++    }
++
++    /// ← and → stop at the ends.
++    static func index(after id: UUID, in cards: [WidgetPlacement], by delta: Int) -> Int? {
++        guard let index = cards.firstIndex(where: { $0.id == id }) else { return nil }
++        return min(max(index + delta, 0), cards.count - 1)
++    }
++
++    /// Upstream's `WidgetNavigation.card(after:selected:)` for the row's ids: the selected card (the
++    /// first while none is) where it now stands, else the card now at its old place.
++    static func card(after old: [UUID], in new: [UUID], selected: UUID?) -> (card: UUID?, index: Int) {
++        guard let card = selected ?? old.first, !new.isEmpty else { return (nil, 0) }
++        if let index = new.firstIndex(of: card) { return (card, index) }
++        let index = min(old.firstIndex(of: card) ?? 0, new.count - 1)
++        return (new[index], index)
++    }
++
++    /// What an open Actions menu was built from: it closes when the card or its row changes.
++    struct MenuSource: Equatable {
++        let placement: WidgetPlacement
++        let row: [WidgetPlacement]
++        let upstream: WidgetCoordinator.MenuSource?
++        let isPlaying: Bool?
++    }
++
++    var menuSource: MenuSource? {
++        guard let placement = selected else { return nil }
++        return MenuSource(
++            placement: placement, row: core.widgetRow.placements,
++            upstream: placement.source.builtInWidget?.launcherWidget.map(core.widgets.menuSource),
++            isPlaying: placement.source.builtInWidget == .nowPlaying
++                ? core.widgetFeed.nowPlaying.track?.isPlaying : nil)
++    }
++
++    // MARK: - Return
++
++    /// The footer's primary action for the selected card.
++    var primaryTitle: String {
++        selected.map(primaryTitle) ?? CommandID.manageWidgets.name
++    }
++
++    func primaryTitle(_ placement: WidgetPlacement) -> String {
++        switch placement.source {
++        case .extensionWidget:
++            return String(localized: "Open")
++        case .builtIn(let widget):
++            if let kind = widget.launcherWidget { return upstream.primaryTitle(kind) }
++            switch widget {
++            case .schedule:
++                return calendarReady ? CommandID.mySchedule.name : SettingsTab.calendar.title
++            case .note:
++                return core.settings.notesEnabled ? CommandID.showNotes.name : SettingsTab.notes.title
++            case .nowPlaying:
++                guard let track = core.widgetFeed.nowPlaying.track else { return CommandID.manageWidgets.name }
++                return track.isPlaying ? String(localized: "Pause") : String(localized: "Play")
++            default:
++                return CommandID.manageWidgets.name
++            }
++        }
++    }
++
++    func activate() {
++        if let selected { activate(selected) }
++    }
++
++    func activate(_ placement: WidgetPlacement) {
++        guard cards.contains(where: { $0.id == placement.id }) else { return }
++        switch placement.source {
++        case .extensionWidget:
++            core.extensions.widgets?.perform(placementID: placement.id, itemID: nil)
++        case .builtIn(let widget):
++            if let kind = widget.launcherWidget { return upstream.activate(kind) }
++            switch widget {
++            case .schedule:
++                guard calendarReady else { return showSettings(.calendar) }
++                core.calendarCoordinator.showSchedule()
++            case .note:
++                guard core.settings.notesEnabled else { return showSettings(.notes) }
++                core.notesCoordinator.show()
++            case .nowPlaying where core.widgetFeed.nowPlaying.track != nil:
++                core.widgetFeed.nowPlaying.togglePlayPause()
++            default:
++                core.widgetManager.show()
++            }
++        }
++    }
++
++    // MARK: - ⌘K
++
++    var actions: PopoverMenuContent? {
++        selected.map(actions)
++    }
++
++    func actions(_ placement: WidgetPlacement) -> PopoverMenuContent {
++        var items: [PopoverMenuItem] = []
++        let widget = placement.source.builtInWidget
++        if let kind = widget?.launcherWidget {
++            items += upstream.actions(kind)
++        } else {
++            items.append(
++                PopoverMenuItem(
++                    title: primaryTitle(placement), systemImage: widget?.symbol ?? "arrow.up.forward.app",
++                    shortcut: "↵"
++                ) { activate(placement) })
++            if widget == .nowPlaying, core.widgetFeed.nowPlaying.track != nil {
++                let store = core.widgetFeed.nowPlaying
++                items.append(
++                    PopoverMenuItem(title: String(localized: "Previous Track"), systemImage: "backward.fill") {
++                        store.previous()
++                    })
++                items.append(
++                    PopoverMenuItem(title: String(localized: "Next Track"), systemImage: "forward.fill") {
++                        store.next()
++                    })
++            }
++        }
++        // The right-click menu's items, less the Open its primary row already is.
++        var startsSection = true
++        for item in WidgetCardMenuBuilder(core: core).items(for: placement) {
++            guard let action = item.action else {
++                startsSection = true
++                continue
++            }
++            if item.title == String(localized: "Open") { continue }
++            items.append(
++                PopoverMenuItem(
++                    title: item.title, systemImage: item.symbol ?? "circle", isEnabled: item.isEnabled,
++                    startsSection: startsSection, shortcut: item.shortcut, action: action))
++            startsSection = false
++        }
++        return PopoverMenuContent(header: title(placement), items: items)
++    }
++
++    // MARK: - ⇧⌘↑/↓ and ⌘+ / ⌘−
++
++    /// ⇧⌘↑/↓ while the row holds the selection: upstream's cards page through their items; this
++    /// fork's Calendar card pages by swiping. False leaves the keys to the rest of the palette.
++    func page(by delta: Int, modifiers: EventModifiers) -> Bool {
++        guard modifiers.intersection([.command, .control, .shift, .option]) == [.command, .shift],
++            core.palette.selection == 0, let selected
++        else { return false }
++        if let kind = selected.source.builtInWidget?.launcherWidget { upstream.page(kind, by: delta) }
++        return true
++    }
++
++    /// ⌘+ / ⌘− on a selected card; false leaves the keys to the rest of the palette.
++    func resize(by step: Int) -> Bool {
++        let palette = core.palette
++        guard palette.mode == .launcher, !core.paletteCoordinator.paletteIsCollapsed, !palette.menuOpen,
++            !palette.isComposing, palette.selection == 0, let selected
++        else { return false }
++        if step > 0 { core.widgetRow.larger(selected.id) } else { core.widgetRow.smaller(selected.id) }
++        return true
++    }
++
++    // MARK: -
++
++    private var upstream: UpstreamWidgetCards { UpstreamWidgetCards(core: core) }
++
++    private func title(_ placement: WidgetPlacement) -> String {
++        switch placement.source {
++        case .builtIn(let widget): return widget.title
++        case .extensionWidget(let extensionName, let widgetName):
++            return core.extensions.extensionNamed(extensionName)?.manifest.widgets
++                .first { $0.name == widgetName }?.title ?? widgetName
++        }
++    }
++
++    private var calendarReady: Bool {
++        core.settings.calendarEnabled && core.calendarStore.access == .granted
++    }
++
++    private func showSettings(_ tab: SettingsTab) {
++        core.paletteCoordinator.hidePalette(restoreFocus: false)
++        core.settingsCoordinator.showSettings(tab: tab)
++    }
++}
++
++/// Upstream's `WidgetNavigation` for this row, which upstream's layout never holds: the row and the
++/// meeting card each take a flat index, so the selection stays on its row when either comes or goes.
++struct WidgetRowNavigation: Equatable {
++    var hasRow: Bool
++    var meetingID: String?
++    var isPoppedToRoot = false
++
++    init(hasRow: Bool, meetingID: String?, isPoppedToRoot: Bool = false) {
++        self.hasRow = hasRow
++        self.meetingID = meetingID
++        self.isPoppedToRoot = isPoppedToRoot
++    }
++
++    /// The launcher's, with nothing typed; nil on any other screen.
++    @MainActor init?(_ screen: any PaletteScreen) {
++        guard let launcher = screen as? LauncherScreen, launcher.vm.query.isEmpty else { return nil }
++        self.init(
++            hasRow: launcher.hasWidgets, meetingID: launcher.meeting?.id,
++            isPoppedToRoot: launcher.vm.isPoppedToRoot)
++    }
++
++    var firstResult: Int { hasRow ? 1 : 0 }
++    var firstEntry: Int { firstResult + (meetingID == nil ? 0 : 1) }
++
++    func selection(after previous: Self, at index: Int, count: Int) -> Int {
++        if previous.isPoppedToRoot { return WidgetNavigation.landing(hasWidgets: hasRow, count: count) }
++        guard count > 0 else { return 0 }
++        if index < previous.firstResult { return 0 }
++        if index < previous.firstEntry { return min(firstResult, count - 1) }
++        return min(firstEntry + index - previous.firstEntry, count - 1)
++    }
++}
+diff --git a/Tinycast/Features/Widgets/UI/WidgetSelection.swift b/Tinycast/Features/Widgets/UI/WidgetSelection.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..ff29809d39a4065eba4fa0649809790aa599bdc8
+--- /dev/null
++++ b/Tinycast/Features/Widgets/UI/WidgetSelection.swift
+@@ -0,0 +1,27 @@
++import SwiftUI
++
++extension View {
++    /// The keyboard's selected card: the row's selection fill over the card and a brighter rim.
++    func widgetSelection(_ isSelected: Bool) -> some View {
++        modifier(WidgetSelection(isSelected: isSelected))
++    }
++}
++
++private struct WidgetSelection: ViewModifier {
++    let isSelected: Bool
++    @Environment(\.metrics) private var metrics
++
++    func body(content: Content) -> some View {
++        let shape = RoundedRectangle(
++            cornerRadius: metrics.scaled(BuiltInWidgetStyle.radius), style: .continuous)
++        content
++            .overlay {
++                if isSelected {
++                    shape.fill(Theme.Colors.selection)
++                        .overlay { shape.strokeBorder(Theme.Colors.emojiHoverBorder, lineWidth: 1.5) }
++                        .allowsHitTesting(false)
++                }
++            }
++            .accessibilityAddTraits(isSelected ? .isSelected : [])
++    }
++}
+diff --git a/Tinycast/Features/Widgets/UI/WidgetStrip.swift b/Tinycast/Features/Widgets/UI/WidgetStrip.swift
+index 40746d7e994913b8f783bd30c105bead6249b252..29eeafce36555af479cfbe468b49c946de5b1046 100644
+--- a/Tinycast/Features/Widgets/UI/WidgetStrip.swift
++++ b/Tinycast/Features/Widgets/UI/WidgetStrip.swift
+@@ -25,7 +25,8 @@ struct WidgetStrip: View {
+     static func shows(_ core: AppCore) -> Bool {
+         let row = core.widgetRow
+         guard !row.isHidden, core.palette.mode == .launcher else { return false }
+-        guard core.palette.query.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
++        // Any character, a space included, takes the row away, as upstream's keyboard model expects.
++        guard core.palette.query.isEmpty else { return false }
+         return !shown(row.placements, extensionsEnabled: core.extensions.isEnabled).isEmpty
+     }
+ 
+@@ -36,12 +37,15 @@ struct WidgetStrip: View {
+ 
+     var body: some View {
+         let placements = Self.shown(row.placements, extensionsEnabled: extensions.isEnabled)
++        // Only the expanded launcher's row takes the keyboard's selection.
++        let selected = compact ? nil : WidgetRowKeyboard(core: core).highlighted
+         let key = VisibilityKey(
+             isVisible: palette.isVisible, placements: placements.map(\.id),
+             hasManager: extensions.widgets != nil)
+         HStack(spacing: metrics.scaled(Style.gap)) {
+             ForEach(placements) { placement in
+                 WidgetCardView(id: placement.id, source: placement.source, span: placement.span)
++                    .widgetSelection(placement.id == selected)
+                     .frame(width: Self.width(of: placement.span, count: placements.count, metrics: metrics))
+                     .widgetCardMenu { [core] in WidgetCardMenuBuilder(core: core).items(for: placement) }
+             }
+@@ -56,6 +60,7 @@ struct WidgetStrip: View {
+             guard key.isVisible, extensions.widgets != nil else { return }
+             extensions.widgets?.setVisible(true)
+         }
++        .modifier(UpstreamWidgetFlightFeed(placements: placements))
+     }
+ 
+     private var ownHeight: CGFloat {
+diff --git a/Tinycast/Palette/PaletteWindowController.swift b/Tinycast/Palette/PaletteWindowController.swift
+index 5538b403e7d1a01c21492f2bcc3ff7599656fb85..49067dfca673250f3c51cad93a82541924ea31ed 100644
+--- a/Tinycast/Palette/PaletteWindowController.swift
++++ b/Tinycast/Palette/PaletteWindowController.swift
+@@ -451,7 +451,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
+                 return true
+             }
+             if core.palette.mode == .launcher, let zoom = Self.emojiGridZoom(from: event),
+-                zoom != .actualSize, core.widgets.resizeSelected(by: zoom == .zoomIn ? 1 : -1)
++                zoom != .actualSize, WidgetRowKeyboard(core: core).resize(by: zoom == .zoomIn ? 1 : -1)  // tinycast-rosebled
+             {
+                 return true
+             }
+diff --git a/Tinycast/Palette/RootPaletteView.swift b/Tinycast/Palette/RootPaletteView.swift
+index 43c5bdec2f688ed02840e60f0ef2645e2b7a5dae..0a8fcea9d6747da8b4c6b971c6dbb23bb175a408 100644
+--- a/Tinycast/Palette/RootPaletteView.swift
++++ b/Tinycast/Palette/RootPaletteView.swift
+@@ -429,13 +429,20 @@ struct RootPaletteView: View {
+             }
+             scroll = ScrollIntent(kind: .follow)
+         }
++        .onChange(of: WidgetRowNavigation(screen)) { followWidgetRow(from: $0, to: $1) }  // tinycast-rosebled
+     }
+ 
+-    private func widgetMenuSource(for screen: any PaletteScreen) -> WidgetCoordinator.MenuSource? {
+-        guard widgetActions != nil, let launcher = screen as? LauncherScreen,
+-            vm.selection == 0, let widget = launcher.selectedWidget
+-        else { return nil }
+-        return core.widgets.menuSource(widget)
++    /// tinycast-rosebled: the follow above, for this fork's row, which upstream's layout never holds.
++    private func followWidgetRow(from old: WidgetRowNavigation?, to new: WidgetRowNavigation?) {
++        guard let old, let new, !new.isPoppedToRoot, old.hasRow || new.hasRow else { return }
++        if menuOpen { closeMenus() }
++        vm.selection = new.selection(after: old, at: vm.selection, count: screen.rows.count)
++        if !old.isPoppedToRoot { scroll = ScrollIntent(kind: .follow) }
++    }
++
++    private func widgetMenuSource(for screen: any PaletteScreen) -> WidgetRowKeyboard.MenuSource? {
++        guard widgetActions != nil, screen is LauncherScreen, vm.selection == 0 else { return nil }
++        return WidgetRowKeyboard(core: core).menuSource  // tinycast-rosebled
+     }
+ 
+     private func widgetNavigation(for screen: any PaletteScreen) -> WidgetNavigation? {
+@@ -633,18 +640,19 @@ struct RootPaletteView: View {
+                     guard
+                         WidgetNavigation.canEnter(
+                             query: vm.query,
+-                            hasWidgets: !settings.widgetLayout.visible.isEmpty, bare: bare,
++                            hasWidgets: WidgetStrip.shows(core), bare: bare,  // tinycast-rosebled
+                             repeated: press.phase == .repeat,
+                             shortcutSelected: compactSelection.command != nil)
+                     else { return .ignored }
+                     vm.selectedWidget = nil
++                    core.widgetRow.keyboardCard = nil  // tinycast-rosebled
+                     vm.selection = 0
+                     scroll = ScrollIntent(kind: .top)
+                     core.paletteCoordinator.expandFromCompact()
+                     return .handled
+                 }
+                 if pageWidget(-1, modifiers: press.modifiers) { return .handled }
+-                if vm.mode == .launcher, vm.query.isEmpty, !settings.widgetLayout.visible.isEmpty,
++                if vm.mode == .launcher, vm.query.isEmpty, WidgetStrip.shows(core),  // tinycast-rosebled
+                     vm.selection == 1, !bare || press.phase == .repeat
+                 {
+                     return .handled
+@@ -1496,6 +1504,7 @@ struct RootPaletteView: View {
+     }
+ 
+     private func pageWidget(_ delta: Int, modifiers: EventModifiers) -> Bool {
++        if WidgetRowKeyboard(core: core).page(by: delta, modifiers: modifiers) { return true }  // tinycast-rosebled
+         guard modifiers.intersection([.command, .control, .shift, .option]) == [.command, .shift],
+             vm.selection == 0, let launcher = screen as? LauncherScreen, let widget = launcher.selectedWidget
+         else { return false }
+@@ -1617,7 +1626,7 @@ struct RootPaletteView: View {
+             }
+             guard !menuOpen, !vm.isControlListOpen, !vm.isComposing else { return false }
+             if vm.mode == .launcher, vm.selection == 0, vm.query.isEmpty,
+-                !settings.widgetLayout.visible.isEmpty
++                WidgetStrip.shows(core)  // tinycast-rosebled
+             {
+                 return moveHorizontally(boundary == .leading ? -1 : 1, modifiers: [])
+             }
+diff --git a/Tinycast/Resources/Localizable.xcstrings b/Tinycast/Resources/Localizable.xcstrings
+index 52c180aa5f69efc3b27eeb31d9cce45e1ce5a4d6..9025ca5e56b510f58efbf7c4c5859544595f45df 100644
+--- a/Tinycast/Resources/Localizable.xcstrings
++++ b/Tinycast/Resources/Localizable.xcstrings
+@@ -54950,6 +54950,58 @@
+         }
+       }
+     },
++    "Download and upload speed." : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Download- und Upload-Geschwindigkeit."
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Velocidad de descarga y subida."
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Débit de téléchargement et d’envoi."
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "ダウンロードとアップロードの速度。"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "다운로드 및 업로드 속도."
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Velocidade de download e upload."
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Скорость загрузки и отдачи."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "下载和上传速度。"
++          }
++        }
++      }
++    },
+     "Download failed: %@" : {
+       "localizations" : {
+         "de" : {
+@@ -67648,6 +67700,214 @@
+         }
+       }
+     },
++    "Hide chat titles" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Chat-Titel ausblenden"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Ocultar títulos de chats"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Masquer les titres des discussions"
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "チャットのタイトルを隠す"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "채팅 제목 숨기기"
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Ocultar títulos das conversas"
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Скрывать названия чатов"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "隐藏聊天标题"
++          }
++        }
++      }
++    },
++    "How busy your Mac's processor is." : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Wie stark der Prozessor deines Mac ausgelastet ist."
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Qué tan ocupado está el procesador de tu Mac."
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "La charge du processeur de votre Mac."
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Mac のプロセッサの使用状況。"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Mac 프로세서의 사용량."
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "O quanto o processador do seu Mac está ocupado."
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Насколько загружен процессор Mac."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Mac 处理器的繁忙程度。"
++          }
++        }
++      }
++    },
++    "How much memory is in use." : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Wie viel Arbeitsspeicher belegt ist."
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Cuánta memoria está en uso."
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "La quantité de mémoire utilisée."
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "使用中のメモリ量。"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "사용 중인 메모리 양."
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Quanta memória está em uso."
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Сколько памяти занято."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "已使用的内存量。"
++          }
++        }
++      }
++    },
++    "How much of your AI plans you have used." : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Wie viel deiner KI-Tarife du verbraucht hast."
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Cuánto has usado de tus planes de IA."
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "La part de vos forfaits IA déjà utilisée."
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "AI プランの使用量。"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "AI 요금제를 얼마나 사용했는지."
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Quanto dos seus planos de IA você já usou."
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Сколько из ваших тарифов ИИ израсходовано."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "你的 AI 套餐已用量。"
++          }
++        }
++      }
++    },
+     "HSL with Alpha" : {
+       "localizations" : {
+         "de" : {
+@@ -89079,6 +89339,58 @@
+         }
+       }
+     },
++    "No cities" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Keine Städte"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Sin ciudades"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Aucune ville"
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "都市がありません"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "도시 없음"
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Nenhuma cidade"
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Нет городов"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "没有城市"
++          }
++        }
++      }
++    },
+     "No Codex model is available for this account." : {
+       "localizations" : {
+         "de" : {
+@@ -139925,6 +140237,58 @@
+         }
+       }
+     },
++    "The time in the cities you choose." : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Die Uhrzeit in den Städten deiner Wahl."
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "La hora en las ciudades que elijas."
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "L’heure dans les villes de votre choix."
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "選んだ都市の時刻。"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "선택한 도시의 시각."
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "A hora nas cidades que você escolher."
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Время в выбранных городах."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "你所选城市的时间。"
++          }
++        }
++      }
++    },
+     "The value of “%@” contains a line break or control character." : {
+       "localizations" : {
+         "de" : {
+@@ -153039,6 +153403,58 @@
+         }
+       }
+     },
++    "User %@ · System %@" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Benutzer %1$@ · System %2$@"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Usuario %1$@ · Sistema %2$@"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Utilisateur %1$@ · Système %2$@"
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "ユーザ %1$@ · システム %2$@"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "사용자 %1$@ · 시스템 %2$@"
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Usuário %1$@ · Sistema %2$@"
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Пользователь %1$@ · Система %2$@"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "用户 %1$@ · 系统 %2$@"
++          }
++        }
++      }
++    },
+     "Uses one of your %lld free resets. Your 5-hour and weekly limits start over." : {
+       "localizations" : {
+         "de" : {
+@@ -155519,6 +155935,58 @@
+         }
+       }
+     },
++    "Where a flight is, by its number." : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Wo ein Flug gerade ist, nach Flugnummer."
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Dónde está un vuelo, por su número."
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "La position d’un vol, d’après son numéro."
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "便名からフライトの現在地を表示。"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "편명으로 항공편 위치 확인."
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Onde está um voo, pelo número."
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Где сейчас рейс, по его номеру."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "按航班号显示航班位置。"
++          }
++        }
++      }
++    },
+     "Where the app supports it." : {
+       "localizations" : {
+         "de" : {
+@@ -156455,6 +156923,58 @@
+         }
+       }
+     },
++    "With search empty, press ↑ to select a widget, ← and → to move between them, ↩ to open one and ⌘K for its actions." : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Drücke bei leerer Suche ↑, um ein Widget auszuwählen, ← und →, um zwischen ihnen zu wechseln, ↩, um eines zu öffnen, und ⌘K für seine Aktionen."
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Con la búsqueda vacía, pulsa ↑ para seleccionar un widget, ← y → para moverte entre ellos, ↩ para abrir uno y ⌘K para ver sus acciones."
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Recherche vide, appuyez sur ↑ pour sélectionner un widget, ← et → pour passer de l’un à l’autre, ↩ pour en ouvrir un et ⌘K pour ses actions."
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "検索欄が空のときに ↑ でウィジェットを選択、← と → で移動、↩ で開き、⌘K でアクションを表示します。"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "검색이 비어 있을 때 ↑로 위젯을 선택하고, ←와 →로 이동하고, ↩로 열고, ⌘K로 동작을 봅니다."
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Com a busca vazia, pressione ↑ para selecionar um widget, ← e → para alternar entre eles, ↩ para abrir um e ⌘K para ver suas ações."
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "При пустом поиске нажмите ↑, чтобы выбрать виджет, ← и → — чтобы переходить между ними, ↩ — чтобы открыть, и ⌘K — для действий."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "搜索为空时，按 ↑ 选择小组件，按 ← 和 → 在它们之间切换，按 ↩ 打开，按 ⌘K 查看操作。"
++          }
++        }
++      }
++    },
+     "Words" : {
+       "localizations" : {
+         "de" : {
+@@ -157288,6 +157808,58 @@
+         }
+       }
+     },
++    "Your recent AI chats." : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Deine letzten KI-Chats."
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Tus chats de IA recientes."
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Vos discussions IA récentes."
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "最近の AI チャット。"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "최근 AI 채팅."
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Suas conversas recentes de IA."
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Ваши недавние чаты с ИИ."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "你最近的 AI 聊天。"
++          }
++        }
++      }
++    },
+     "Your row is full. Remove a widget to add another." : {
+       "localizations" : {
+         "de" : {
+diff --git a/docs/features/palette.md b/docs/features/palette.md
+index 325f0fd00fbd374fbe8dd8fda4b1cd0337d8cd63..48cae358b59c78898d7f03a5287121811db558ee 100644
+--- a/docs/features/palette.md
++++ b/docs/features/palette.md
+@@ -337,9 +337,20 @@ does every screen but the launcher.
+   side and clipped to an 18-point corner (concentric with the panel's 26 across the strip's 8-point
+   inset), so the glass's own rim is cut away and a one-point hairline at 12 % white, the brightness of the
+   window's edge, is the card's only edge.
+-- **It takes no selection index.** `PaletteRowIndex`, `LauncherScreen.rows` and the flat `selection` are
+-  untouched: the strip is mouse only in this change, so a card click runs the widget's own primary action
+-  and never moves the highlight. Keyboard access (↑ into the row, ←/→, ⌘⌥1…9) is a later change.
++- **The keyboard reaches it as upstream's widget row is reached** (`WidgetRowKeyboard`, behind
++  one-line hooks in `LauncherScreen`, `RootPaletteView` and `PaletteWindowController`): the row is
++  upstream's `.widgets` row at flat index 0, and the selected card is `WidgetRowStore.keyboardCard`,
++  never `PaletteState.selectedWidget`. The list lands on the first result; a fresh ↑ from it (or from
++  compact search, which expands) selects a card, drawn with the row's selection fill
++  (`widgetSelection`); ← and → move between the shown cards and stop at the ends; Return runs the
++  card's action, named in the footer; ⌘K searches its actions; ⇧⌘↑/↓ page upstream's cards; ⌘+ / ⌘−
++  make it larger or smaller. A card's ⌘K menu is its own actions, then the right-click menu's row
++  edits. A fresh launcher or a ↑ from compact search starts on the first card; a moved card keeps
++  the selection, and a card removed under it hands it to the one now in its place. When the row or the meeting card comes or goes
++  under an open launcher, the selection stays on the same row (`WidgetRowNavigation`, as upstream's
++  `WidgetNavigation`). Upstream's own layout is kept empty (`AppCore.startWidgetRowGlue()`), so
++  `LauncherList` never draws upstream's `WidgetRow` and upstream's keys never act. A click still
++  runs the card's own action without moving the selection.
+ - **A card is Tinycast's own or an extension's.** `WidgetSource` is `.builtIn(BuiltInWidget)` or
+   `.extensionWidget(name:widget:)`. The strip draws the first from `Features/Widgets/UI/BuiltIn/` and
+   hands the second to `ExtensionWidgetManager`, so only extension placements reach the manager and a
+@@ -386,6 +397,19 @@ does every screen but the launcher.
+     past its end counts as paused. When the bridge cannot answer, or answers nothing while Spotify or
+     Music runs, the card falls back to those two over AppleScript, preferring a playing app, and says
+     "Nothing playing" when neither is.
++- **Upstream's cards join the row** as `BuiltInWidget` cases with a `launcherWidget`: World Clocks,
++  Flight Tracker, AI Usage, AI Chat Sessions, CPU, Memory and Network, drawn in this row's style
++  (`UpstreamWidgetCard`) from upstream's services on `WidgetCoordinator` (clock zones and title
++  privacy from settings, flights, plan usage, chats, the system sampler). Upstream acts only on cards
++  in its own layout, which stays empty, so `UpstreamWidgetCards` runs the row's: their pages at the
++  row's spans, Return, and ⌘K items, as upstream's. Upstream's flight follows the row's card (a hook
++  in `WidgetCoordinator.flightNumber`), and the plan monitor tracks providers while the row holds AI
++  Usage (one in `PlanUsageCoordinator.applyEnabled`). `UpstreamWidgetFeed` runs the
++  shared CPU/memory/network sampler and the plan monitor while a shown strip (or the manager) holds
++  those cards, and the strip polls the flight (`UpstreamWidgetFlightFeed`). Upstream's Weather,
++  Agenda, Notes and Now Playing are left out: this row has its own. Settings › Widgets (in the
++  sidebar's Launcher group, where upstream put it) adds upstream's World Clocks and Flight Number
++  sections and its chat-title privacy toggle.
+ - **One owner feeds them.** `WidgetFeedCoordinator` on `AppCore` holds `WeatherStore` and
+   `NowPlayingStore`. `AppCore.synchronizeWidgetFeed()` tracks the palette, the row and the Extensions
+   switch, not the strip, so swapping the compact strip for the expanded one never stops a feed; every
+diff --git a/docs/features/widgets.md b/docs/features/widgets.md
+index a5a1f9074567f50a060867bb2d0b445af14fb016..5135c3861229903f04001fbbb21b48e71bca8f1c 100644
+--- a/docs/features/widgets.md
++++ b/docs/features/widgets.md
+@@ -1,5 +1,9 @@
+ # Launcher widgets
+ 
++> **tinycast-rosebled:** this fork draws its own widget row instead (see
++> [palette.md](palette.md#widget-strip)). Upstream's row, Settings pane and gallery never show, and its
++> layout is kept empty; its sources and seven of its cards are reused there.
++
+ ## Invariants
+ 
+ - The expanded launcher shows one optional row only for an empty query. An empty or hidden layout
