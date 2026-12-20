@@ -23,20 +23,20 @@ struct UpdateTrackTests {
 
     @Test func betaTakesABetaNewerThanTheLastRelease() {
         let body = Self.feed(("v0.3.0", false), ("v0.4.0-beta.2", true))
-        let newest = ReleaseFeed.newest(from: body, channel: .stableAndBeta, architecture: .appleSilicon)
+        let newest = ReleaseFeed.newest(from: body, channel: .stableAndBeta)
         #expect(newest?.version == AppVersion("0.4.0-beta.2"))
     }
 
     @Test func aReleaseSupersedesItsBetasOnBeta() throws {
         let body = Self.feed(("v0.4.0-beta.2", true), ("v0.4.0", false))
-        let newest = ReleaseFeed.newest(from: body, channel: .stableAndBeta, architecture: .appleSilicon)
+        let newest = ReleaseFeed.newest(from: body, channel: .stableAndBeta)
         #expect(newest?.version == AppVersion("0.4.0"))
         #expect(ReleaseFeed.offer(newest, running: try #require(AppVersion("0.4.0-beta.2"))) != nil)
     }
 
     @Test func leavingBetaNeverOffersAnOlderRelease() throws {
         let body = Self.feed(("v0.3.0", false), ("v0.4.0-beta.2", true))
-        let newest = ReleaseFeed.newest(from: body, channel: .stable, architecture: .appleSilicon)
+        let newest = ReleaseFeed.newest(from: body, channel: .stable)
         #expect(ReleaseFeed.offer(newest, running: try #require(AppVersion("0.4.0-beta.2"))) == nil)
     }
 
@@ -45,7 +45,7 @@ struct UpdateTrackTests {
         let file = scratch.url.appending(path: "update-check.json")
         let beta = try #require(
             ReleaseFeed.newest(
-                from: Self.feed(("v1.1.0-beta.3", true)), channel: .stableAndBeta, architecture: .current))
+                from: Self.feed(("v1.1.0-beta.3", true)), channel: .stableAndBeta))
         let cache: [String: Any] = [
             "lastCheckedAt": Date.distantPast.timeIntervalSinceReferenceDate,
             "latest": try JSONSerialization.jsonObject(with: JSONEncoder().encode(beta))
@@ -64,7 +64,7 @@ struct UpdateTrackTests {
             let version = tag.dropFirst()
             return """
                 {"tag_name":"\(tag)","prerelease":\(prerelease),"draft":false,"assets":[
-                    {"name":"Tinycast-Universal-\(version).zip","size":100,
+                    {"name":"Tinycast-\(version).zip","size":100,
                      "browser_download_url":"https://example.com/update.zip"}]}
                 """
         }
