@@ -84,6 +84,7 @@ extension SettingsAnchor {
 
     static let snippetsSnippets = Self(tab: .snippets, title: "Snippets")
     static let snippetsCommands = Self(tab: .snippets, title: "Commands")
+    static let widgetsCommands = Self(tab: .widgets, title: "Commands")  // tinycast-rosebled
     static let snippetsLibrary = Self(tab: .snippets, title: "Library")
 
     static let navigationNavigation = Self(tab: .navigation, title: "Navigation")

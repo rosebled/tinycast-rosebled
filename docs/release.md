@@ -73,7 +73,7 @@ it also announces the release on Discord. A stable run also dispatches the Websi
 the site reads the latest version and the [changelog](https://tinycast.dev/changelog/) from GitHub at
 build time.
 
-The workflow verifies that the app, `ClipboardTextHelper`, `FileIndexHelper` and `Tinycast Dictation`
+The workflow verifies that the app, `ClipboardTextHelper`, `FileIndexHelper`, `libNowPlayingBridge.dylib` and `Tinycast Dictation`
 each contain only arm64 code and target macOS 26.0. The app’s `LSMinimumSystemVersion` must
 also be `26.0`.
 

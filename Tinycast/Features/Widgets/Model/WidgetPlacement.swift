@@ -14,14 +14,24 @@ struct WidgetPlacement: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
-/// Where a card's content comes from; built-in cards join the extension one in a later change.
+/// Where a card's content comes from: one of Tinycast's own cards, or one an extension supplies.
 enum WidgetSource: Codable, Sendable, Hashable {
+    case builtIn(BuiltInWidget)
     case extensionWidget(extensionName: String, widgetName: String)
 
-    /// The manifest widget behind this card, for the extension manager; nil once built-ins exist.
+    /// The manifest widget behind this card, for the extension manager; nil for a built-in.
     var extensionWidget: (extensionName: String, widgetName: String)? {
         switch self {
+        case .builtIn: nil
         case .extensionWidget(let extensionName, let widgetName): (extensionName, widgetName)
+        }
+    }
+
+    /// The built-in card behind this source; nil for an extension widget.
+    var builtInWidget: BuiltInWidget? {
+        switch self {
+        case .builtIn(let widget): widget
+        case .extensionWidget: nil
         }
     }
 }

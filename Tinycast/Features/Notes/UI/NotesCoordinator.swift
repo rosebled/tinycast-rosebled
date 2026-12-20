@@ -149,6 +149,12 @@ final class NotesCoordinator {
         }
     }
 
+    /// Opens the window and leaves an already open one alone; a card or command means "show it".
+    func show() {
+        guard !windowController.isVisible else { return }
+        request(.editor)
+    }
+
     func createNote() {
         createNote(text: "")
     }

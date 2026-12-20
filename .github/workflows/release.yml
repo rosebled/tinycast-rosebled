@@ -133,6 +133,7 @@ jobs:
           for BIN in "$APP/Contents/MacOS/${DISPLAY_NAME}" \
             "$APP/Contents/Helpers/ClipboardTextHelper" \
             "$APP/Contents/Helpers/FileIndexHelper" \
+            "$APP/Contents/Helpers/libNowPlayingBridge.dylib" \
             "$APP/Contents/Helpers/Tinycast Dictation.app/Contents/MacOS/Tinycast Dictation"; do
             SLICES="$(lipo -archs "$BIN")"
             if [ "$SLICES" != "arm64" ]; then

@@ -561,7 +561,7 @@ struct LauncherScreen: PaletteScreen {
         VStack(spacing: 0) {
             // Pinned above the list and outside it, so the strip takes no selection index.
             if WidgetStrip.shows(core) {
-                WidgetStrip(chrome: .panel)
+                WidgetStrip()
             }
             LauncherList(
                 results: results,

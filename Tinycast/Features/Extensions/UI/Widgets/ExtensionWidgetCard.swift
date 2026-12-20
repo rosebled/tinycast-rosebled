@@ -14,7 +14,6 @@ struct ExtensionWidgetCard: View {
     let span: Int
     /// Row geometry comes in from the strip: the extension card draws it, never decides it.
     let height: CGFloat
-    let chrome: WidgetCardChrome
     var onCard: () -> Void = {}
     var onItem: (String) -> Void = { _ in }
     var onMedia: (ExtensionWidgetManager.Activation) -> Void = { _ in }
@@ -44,19 +43,17 @@ struct ExtensionWidgetCard: View {
         .accessibilityLabel(owner?.title ?? card.widgetName)
     }
 
-    private var shape: some Shape {
+    private var shape: some InsettableShape {
         RoundedRectangle(
             cornerRadius: metrics.scaled(ExtensionWidgetStyle.radius), style: .continuous)
     }
 
-    @ViewBuilder
     private var surface: some View {
-        switch chrome {
-        case .glass:
-            shape.fill(.clear).glassEffect(.regular, in: shape)
-        case .panel:
-            shape.fill(ExtensionWidgetStyle.fill)
-        }
+        // Glass past the card on every side, so its own rim is clipped away and the hairline is the edge.
+        Color.clear.glassEffect(SpaceTheme.tinted(.regular), in: Rectangle())
+            .padding(-metrics.scaled(ExtensionWidgetStyle.glassBleed))
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(ExtensionWidgetStyle.rim, lineWidth: ExtensionWidgetStyle.rimWidth) }
     }
 
     private var pages: Int {
@@ -233,8 +230,12 @@ private struct WidgetPager: View {
 /// Card colours and type the extension surface owns; `Theme` stays the token source.
 enum ExtensionWidgetStyle {
     static let padding: CGFloat = 14
-    /// Concentric with the panel's 26, as `Radius.roomCard` is.
-    static let radius: CGFloat = 16
+    /// Concentric with the panel's 26 across the strip's 8-point inset.
+    static let radius: CGFloat = 18
+    /// The hairline macOS draws round the palette's window, traced round each card as well.
+    static var rim: Color { Theme.Colors.ramp(dark: 0.12, light: 0.5) }
+    static let rimWidth: CGFloat = 1
+    static let glassBleed: CGFloat = 4
     static let gap: CGFloat = 8
     static let messageSpacing: CGFloat = 4
     static let messageIcon: CGFloat = 18
@@ -247,7 +248,6 @@ enum ExtensionWidgetStyle {
     static let mediaButton: CGFloat = 26
     static let mediaControl: CGFloat = 18
 
-    static var fill: Color { Theme.Colors.ramp(dark: 0.06, light: 0.045) }
     static var track: Color { Theme.Colors.ramp(dark: 0.10, light: 0.09) }
     static var tile: Color { Theme.Colors.ramp(dark: 0.045, light: 0.035) }
     /// The media button is white on the dark card, so its light branch inverts to stay visible.

@@ -67,6 +67,20 @@ struct WidgetRowLayoutTests {
         #expect(WidgetRowLayout.smaller([3, 3, 3, 3], index: 3) == nil)
     }
 
+    @Test func aCardOffersOnlyTheWidthsItsRowCanTake() {
+        #expect(WidgetRowLayout.widths([6, 6], index: 0) == [3, 4, 6, 8, 9])
+        #expect(WidgetRowLayout.widths([4, 4, 4], index: 0) == [3, 4, 6])
+        #expect(WidgetRowLayout.widths([12], index: 0) == [12])
+        #expect(WidgetRowLayout.widths([3, 3, 3, 3], index: 4).isEmpty)
+    }
+
+    @Test func pickingAWidthMovesTheOtherCardsTheLeast() {
+        #expect(WidgetRowLayout.resized([6, 6], index: 1, to: 9) == [3, 9])
+        #expect(WidgetRowLayout.resized([4, 4, 4], index: 2, to: 6) == [3, 3, 6])
+        #expect(WidgetRowLayout.resized([6, 3, 3], index: 1, to: 4) == [4, 4, 4])
+        #expect(WidgetRowLayout.resized([4, 4, 4], index: 0, to: 8) == nil)
+    }
+
     @Test func anIndexOutsideTheRowHasNowhereToGrow() {
         #expect(WidgetRowLayout.larger([6, 6], index: 2) == nil)
         #expect(WidgetRowLayout.smaller([], index: 0) == nil)
