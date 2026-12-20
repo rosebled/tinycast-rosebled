@@ -12,12 +12,12 @@ export async function runModuleFixtures(check) {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, typeof content === "string" ? content : JSON.stringify(content));
   };
-  const command = async (label, body, expected) => {
+  const command = async (label, body, expected, folder = extension) => {
     const harness = createHarness();
     harness.boot(bootConfig());
     try {
       harness.start("modules", `module.exports.default = () => { ${body} };`,
-        join(extension, "cmd.js"), extension, "no-view", {});
+        join(folder, "cmd.js"), folder, "no-view", {}, extension);
       await new Promise((resolve) => setTimeout(resolve, 20));
       const result = harness.call("globalThis.result");
       check(label, harness.state.failures.length === 0 && JSON.stringify(result) === JSON.stringify(expected),
@@ -81,6 +81,9 @@ export async function runModuleFixtures(check) {
     await command("packages above the extension root are not resolved", `
       try { require("outside"); globalThis.result = false; }
       catch { globalThis.result = true; }`, true);
+
+    await command("a bundle below the root still finds the extension's packages",
+      'globalThis.result = require("subpkg");', 42, join(extension, "widgets"));
 
     write("node_modules/cycle/index.js", 'exports.first = true; exports.peer = require("./peer").first;');
     write("node_modules/cycle/peer.js", 'exports.first = require("./index").first;');

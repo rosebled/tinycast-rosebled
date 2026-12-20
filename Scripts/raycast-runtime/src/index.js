@@ -118,7 +118,7 @@ globalThis.__tinycast = {
   },
 
   // Menu-bar and view commands mount components; no-view commands await their default export.
-  start(sessionId, code, filename, dirname, mode, contextJson) {
+  start(sessionId, code, filename, dirname, mode, contextJson, root) {
     const context = JSON.parse(contextJson || "{}");
     configureSystem(context);
     const session = new Session(sessionId, hostCalls);
@@ -130,7 +130,7 @@ globalThis.__tinycast = {
       ...(context.launchProps ?? {}),
     };
     try {
-      const exports = evaluateCommonJS(code, filename, dirname);
+      const exports = evaluateCommonJS(code, filename, dirname, root || dirname);
       const entry = exports?.default ?? exports;
       if (mode !== "no-view") {
         if (typeof entry !== "function") {
