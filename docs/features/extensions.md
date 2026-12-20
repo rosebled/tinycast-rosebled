@@ -7,7 +7,7 @@ produces, rendered natively into the palette. No Electron, no browser, no Node.j
   [The Swift host](#the-swift-host) · [Rendering](#rendering)
 - [Turning it on](#turning-it-on) · [Installing extensions](#installing-extensions) ·
   [Installing from GitHub](#installing-from-github) · [Updates](#updates) · [Shortcuts](#shortcuts) · [Aliases](#aliases) · [Deeplinks](#deeplinks) ·
-  [What's supported](#whats-supported) ·
+  [What's supported](#whats-supported) · [Widgets](#widgets) ·
   [What isn't](#what-isnt-supported-yet) · [Working on the runtime](#working-on-the-runtime)
 
 ## Invariants
@@ -140,6 +140,13 @@ than shared-memory coordination. If native shared buffers are available, both gl
 | `Service/ExtensionManager.swift`              | the single owner: installed set, foreground session, no-view refreshes, menu-bar manager, launcher entries |
 | `Service/ExtensionMenuBarManager.swift`       | serialized refreshes, short-lived menu sessions and their deadlines                                        |
 | `Service/ExtensionMenuBarHost.swift`          | immutable per-session namespace and menu-specific host behavior                                            |
+| `Service/ExtensionWidgetManager.swift`        | widget card sessions: serialized runs, their deadlines, snapshots and schedules                            |
+| `Service/ExtensionWidgetStore.swift`          | the card row and every card's last frame, in `extension-widgets.json`                                      |
+| `Service/ExtensionWidgetHost.swift`           | a widget session's namespace: storage and preferences with no surface to drive                              |
+| `Model/ExtensionWidget.swift`                 | a manifest `widgets` entry: name, title, icon, interval and its own preferences                            |
+| `Model/ExtensionWidgetContent.swift`          | one settled render flattened by template, shared by a live card and its snapshot                           |
+| `Model/ExtensionWidgetActions.swift`          | the click handlers a render offered; session-scoped, never persisted                                       |
+| `Model/ExtensionWidgetLayout.swift`           | Raycast's twelve-column span rules and every allowed arrangement                                           |
 | `UI/ExtensionMenuBarController.swift`         | native `NSStatusItem` and `NSMenu` rendering and dispatch                                                  |
 | `UI/ExtensionMenuBarImage.swift`              | small native icons with light/dark variants                                                                |
 | `Model/ExtensionManifest.swift`               | `package.json` → commands, preferences, arguments                                                          |
@@ -706,6 +713,8 @@ interval floor instead of sixty.
 `Action` with every convenience variant (`CopyToClipboard`, `Paste`, `OpenInBrowser`, `Open`, `OpenWith`,
 `ShowInFinder`, `Trash`, `Push`, `SubmitForm`, `PickDate`). Deprecated aliases (`ActionPanel.Item`,
 `Form.DropdownItem`, `CopyToClipboardAction`, …) are present too: shipped bundles still use them.
+`Widget` is there too: `List` (+ `Item`, `Layout`), `Stats` (+ `Item`), `Gauges` (+ `Item`, `Variant`),
+`Charts` (+ `Item`), `Media`, `Timer`, `Status` and `EmptyState` (see [Widgets](#widgets)).
 
 **APIs**: `Clipboard`, `LocalStorage`, `Cache`, `environment`, `getPreferenceValues`, `showToast`,
 `showHUD`, `confirmAlert`, `closeMainWindow`, `popToRoot`, `clearSearchBar`, `open`, `trash`,
@@ -857,6 +866,57 @@ Launch contexts also carry JSON `props.launchContext`.
 Measured against the 37 extensions installed in a real Raycast on the development machine: **32
 extensions / 114 of 147 view commands** boot and render. `Scripts/raycast-runtime/test.mjs <dir>` reproduces that measurement.
 
+## Widgets
+
+A widget is a card an extension draws above root search: one of Raycast's fixed templates, refreshing on
+a schedule of its own. **This half runs them** — manifest, install, the JS components, the content model
+and the host lifecycle; the palette strip, its host menu and the Settings pane come next, so nothing
+draws a card yet.
+
+A manifest carries a top-level `widgets` array beside `commands`, and an extension with widgets but no
+commands is a valid extension (`ExtensionManifest` still refuses one with neither). Each entry is
+`name`, `title`, `description`, `icon`, an optional `interval` and its own `preferences`, which arrive
+alongside the extension's in the launch context. `ray build` emits the bundle to `widgets/<name>.js`, so
+`ExtensionCatalog.install` copies that folder (never a `.js.map`) and counts a built widget as
+installable, the same rule `importableFromRaycast()` applies.
+
+The runtime's `Widget.*` components each render one host node (`Widget.List`, `Widget.List.Item`, …),
+with `actions` re-emitted as a `__slot` child exactly as `List` and `Grid` do. Instants (`endsAt`,
+`startedAt`, `pausedAt`, a chart point's `time`, its `start`/`end`) cross as epoch milliseconds rather
+than `$date`, so a card never parses a string; `Widget.List.Layout` and `Widget.Gauges.Variant` come from
+`enums.generated.js` like every other enum.
+
+`ExtensionWidgetContent` is the settled render flattened by template (`list`, `stats`, `gauges`,
+`charts`, `media`, `timer`, `status`), capped at twelve items, with colours kept as the extension gave
+them. A live card and its saved snapshot decode from the same model. A widget runs a click itself, so
+`ExtensionWidgetActions` keeps only the first callback action of the card's and each item's panel, plus
+`Media`'s play/pause, next and previous handlers. Copy, open, paste and trash actions are plain callbacks
+and run; an action that needs a surface a card lacks (push, a form submit, open-with, quick look, a
+snippet or quicklink form) is marked `nonCallback` by the runtime and refused with "Widgets support
+callback actions only." Handler ids are session-scoped and stay out of the snapshot.
+
+`ExtensionWidgetManager` owns the row, modelled on the menu-bar manager: one serial queue of runs, each
+booting a fresh `JSContext` for `widgets/<name>.js` with `launchType` background and mode `view` (so a
+widget mounts like a view command), settling on the first render whose `isLoading` is false — or an empty
+one — then recording the frame and discarding the context. A root that is not a `Widget.*` template fails
+at once. A run has 30 seconds, and a timeout ends it and frees the queue; a failure keeps the last
+frame and its age, records its reason and backs off through `ExtensionRefreshPolicy.nextDue`. A refresh
+never displaces a queued click, and a click jumps the queue. Each placement refreshes
+on its widget's `interval` (ten-second floor); a widget with no interval runs only when the row appears or
+a click asks. A click starts a fresh session, waits for its first settled render, dispatches the matching
+handler, waits for the handler to finish and its last state to commit, and snapshots that, with host
+alerts, HUDs and dialogs enabled for the run (the widget still sees `launchType` background). System
+sleep ends any run and clears the queue; waking re-arms the schedule.
+
+`ExtensionWidgetLayout` holds Raycast's size rule: one row on twelve columns, so one card is 12 wide, two
+are 3+9, 4+8, 6+6 or the mirror of the first two, three split 4/4/4 or 6/3/3, and four are 3 each. A
+stored row that no longer fills the board falls back to an equal split, and a larger or smaller step takes
+the nearest arrangement where that one card changes size.
+
+The row and every card's last frame live in `extension-widgets.json`, beside `extension-commands.json`:
+channel-local Application Support data, outside the settings file and never in a settings backup. Each
+frame records the extension build it came from, so an update discards the frame it replaced.
+
 ## What isn't supported yet
 
 | Gap                                                          | Why                                                                                                                                                                                                                                                                                                                                         |
@@ -868,6 +928,7 @@ extensions / 114 of 147 view commands** boot and render. `Scripts/raycast-runtim
 | **`net` / `tls`**                                            | Resolve but throw on use. Nothing bridges a raw socket; a bundled `ws` reaches the network through the WebSocket bridge instead. `tls.TLSSocket` is the one exception: `http2-wrapper`, inside `got`, derives a class from one at import time, so it constructs as an inert duplex.                                                         |
 | **Streaming HTTP**                                           | The bridge answers a request with the whole body at once, so `http.request` delivers one chunk and `Response.body` replays bytes that already arrived. Server-sent events, network-level progress and backpressure onto the socket are all out of reach; `stream` itself is real enough to carry them the day the bridge is.                |
 | **Tool/AI-extension entry points (`tools/`)**                | Not surfaced.                                                                                                                                                                                                                                                                                                                               |
+| **Widget cards in the palette**                              | A widget's manifest, bundle, content and refresh schedule all run, but nothing draws the row, offers its host menu or lets one be added from Settings yet; that surface is the next change.                                                                                                                                                  |
 
 ## Working on the runtime
 
@@ -918,6 +979,7 @@ never shares with an installed copy.
 | Installed store version                            | `extension-versions.json`                             | yes               |
 | `environment.supportPath`                          | `extension-support/<safe name>/`                      | yes               |
 | Menu-bar activation and snapshot                   | `extension-commands.json`                             | yes               |
+| Widget row and card frames                         | `extension-widgets.json`                              | yes               |
 | Icon override                                      | `UserDefaults` → `extensionAppearances`               | yes               |
 | Command shortcuts                                  | `UserDefaults` → `hotkey.extensionCommand.<entry id>` | yes               |
 | Favorites, hidden items                            | `UserDefaults` → `favoriteApps`, `hiddenItemKeys`     | yes               |

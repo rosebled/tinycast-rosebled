@@ -32,6 +32,16 @@ struct InstalledExtension: Sendable, Hashable, Identifiable {
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
+    /// A widget's bundle lives in `widgets/`, beside the commands at the root.
+    func bundleURL(for widget: ExtensionWidget) -> URL? {
+        let url = directory.appendingPathComponent("widgets/\(widget.name).js")
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    func widget(named name: String) -> ExtensionWidget? {
+        manifest.widgets.first { $0.name == name }
+    }
+
     func command(named name: String) -> ExtensionCommand? {
         manifest.commands.first { $0.name == name }
     }
@@ -221,7 +231,12 @@ enum ExtensionCatalog {
         let built = manifest.commands.filter {
             fm.fileExists(atPath: source.appendingPathComponent("\($0.name).js").path)
         }
-        guard !built.isEmpty else { throw InstallError.noBuiltCommands(manifest.title) }
+        let builtWidgets = manifest.widgets.filter {
+            fm.fileExists(atPath: source.appendingPathComponent("widgets/\($0.name).js").path)
+        }
+        guard !built.isEmpty || !builtWidgets.isEmpty else {
+            throw InstallError.noBuiltCommands(manifest.title)
+        }
 
         let destination = directory.appendingPathComponent(
             manifest.name.replacingOccurrences(of: "/", with: "-"), isDirectory: true)
@@ -236,6 +251,16 @@ enum ExtensionCatalog {
                 try fm.copyItem(
                     at: source.appendingPathComponent(file),
                     to: destination.appendingPathComponent(file))
+            }
+            if !builtWidgets.isEmpty {
+                let widgets = destination.appendingPathComponent("widgets", isDirectory: true)
+                try fm.createDirectory(at: widgets, withIntermediateDirectories: true)
+                for widget in builtWidgets {
+                    let file = "\(widget.name).js"
+                    try fm.copyItem(
+                        at: source.appendingPathComponent("widgets/\(file)"),
+                        to: widgets.appendingPathComponent(file))
+                }
             }
             let assets = source.appendingPathComponent("assets")
             if fm.fileExists(atPath: assets.path) {
@@ -278,6 +303,10 @@ enum ExtensionCatalog {
                     manifest.commands.contains(where: {
                         fm.fileExists(atPath: directory.appendingPathComponent("\($0.name).js").path)
                     })
+                        || manifest.widgets.contains(where: {
+                            fm.fileExists(
+                                atPath: directory.appendingPathComponent("widgets/\($0.name).js").path)
+                        })
                 else { return nil }
                 return InstalledExtension(manifest: manifest, directory: directory)
             }
