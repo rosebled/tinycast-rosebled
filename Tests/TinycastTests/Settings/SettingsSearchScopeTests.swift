@@ -8,8 +8,8 @@ struct SettingsSearchScopeTests {
     @Test(arguments: ["", "   "])
     func aBareScopeListsEveryPaneOnce(_ query: String) {
         let panes = SettingsSearchCatalog.scopeResults(for: query)
-        #expect(panes.count == SettingsTab.allCases.count)
-        #expect(Set(panes.map(\.tab)) == Set(SettingsTab.allCases))
+        #expect(panes.count == SettingsTab.allCases.filter(\.isAvailable).count)
+        #expect(Set(panes.map(\.tab)) == Set(SettingsTab.allCases.filter(\.isAvailable)))
         #expect(panes.allSatisfy { $0.target == nil }, "every row opens its pane")
     }
 

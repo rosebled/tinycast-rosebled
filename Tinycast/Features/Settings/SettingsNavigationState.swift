@@ -15,7 +15,7 @@ final class SettingsNavigationState {
     }
 
     init(tab: SettingsTab) {
-        history = SettingsHistory(current: tab)
+        history = SettingsHistory(current: tab.availableOrGeneral)
     }
 
     var tab: SettingsTab { history.current }
@@ -29,6 +29,7 @@ final class SettingsNavigationState {
 
     /// A search result navigates and asks the pane to reveal one section; a sidebar row just navigates.
     func select(_ tab: SettingsTab, revealing target: SettingsTarget? = nil) {
+        guard tab.isAvailable else { return select(.general) }
         history.select(tab)
         // Any navigation puts the previous pulse out, so a stale light can't outlive its pane.
         flashing = nil
