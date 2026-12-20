@@ -9,6 +9,19 @@ Download it from this repository's **[Releases](https://github.com/rosebled/tiny
 the steps are the same as in the [Install](#install) section below. Installed copies update themselves
 from here.
 
+> [!IMPORTANT]
+> **Raycast extensions stay.** Tinycast is dropping Raycast extension support in favor of native
+> Tinycast extensions. This fork keeps running Raycast extensions, widgets included, and will keep that
+> support working as Tinycast changes.
+
+> [!NOTE]
+> **Widgets work this fork's way.** Tinycast 0.22 added its own widget row, but this fork keeps the
+> one it built first: Raycast-style cards that also run widgets from Raycast extensions, a
+> drag-and-drop *Manage Widgets* window, a right-click menu to resize or remove a card, and keyboard
+> control from an empty search. Tinycast's row never shows. Its World Clocks, Flight Tracker, AI Usage,
+> AI Chat Sessions, CPU, Memory and Network cards appear in this fork's row instead, in its style, and
+> are set up in this fork's Settings → Widgets. Details are under **Widgets** below.
+
 Nothing this fork automates posts to the original repositories: the automation only writes here, and
 the commit messages it copies from upstream have their issue and pull-request links removed, so no
 build or release here shows up on an upstream issue.

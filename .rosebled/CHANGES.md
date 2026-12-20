@@ -1,9 +1,9 @@
-- **Widgets.** A row of Raycast-style cards above the search bar: Calendar, Note, Currency, Weather,
-  Now Playing, World Clocks, Flight Tracker, AI Usage, AI Chat Sessions, CPU, Memory and Network, plus
-  widgets from Raycast extensions. Drag them into place in *Manage Widgets*, and right-click a card to
-  resize or remove it. From an empty search, press ↑ to select a card, ← and → to move, ↩ to open it
-  and ⌘K for its actions. Settings → Widgets (under Launcher) turns the row on and off and sets up the
-  cards.
+- **Widgets.** A row of Raycast-style cards in the launcher until you type: Calendar, Note, Currency,
+  Weather, Now Playing, World Clocks, Flight Tracker, AI Usage, AI Chat Sessions, CPU, Memory and
+  Network, plus widgets from Raycast extensions. Drag them into place in *Manage Widgets*, and
+  right-click a card to resize or remove it. From an empty search, press ↑ to select a card, ← and → to
+  move, ↩ to open it and ⌘K for its actions. Settings → Widgets (under Launcher) turns the row on and
+  off and sets up the cards.
 - **Apple SpeechAnalyzer dictation.** A third recognizer (Settings → Dictation → Recognizer) that uses
   the speech recognition built into macOS: no model to download, and it follows your system language.
   With *Insert while recording* on, text is pasted as each phrase settles.

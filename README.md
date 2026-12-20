@@ -9,6 +9,19 @@ Download it from this repository's **[Releases](https://github.com/rosebled/tiny
 the steps are the same as in the [Install](#install) section below. Installed copies update themselves
 from here.
 
+> [!IMPORTANT]
+> **Raycast extensions stay.** Tinycast is dropping Raycast extension support in favor of native
+> Tinycast extensions. This fork keeps running Raycast extensions, widgets included, and will keep that
+> support working as Tinycast changes.
+
+> [!NOTE]
+> **Widgets work this fork's way.** Tinycast 0.22 added its own widget row, but this fork keeps the
+> one it built first: Raycast-style cards that also run widgets from Raycast extensions, a
+> drag-and-drop *Manage Widgets* window, a right-click menu to resize or remove a card, and keyboard
+> control from an empty search. Tinycast's row never shows. Its World Clocks, Flight Tracker, AI Usage,
+> AI Chat Sessions, CPU, Memory and Network cards appear in this fork's row instead, in its style, and
+> are set up in this fork's Settings → Widgets. Details are under **Widgets** below.
+
 Nothing this fork automates posts to the original repositories: the automation only writes here, and
 the commit messages it copies from upstream have their issue and pull-request links removed, so no
 build or release here shows up on an upstream issue.
@@ -20,12 +33,12 @@ asks, and editing a message changes the commit's ID.
 
 ## What Rosebled adds
 
-- **Widgets.** A row of Raycast-style cards above the search bar: Calendar, Note, Currency, Weather,
-  Now Playing, World Clocks, Flight Tracker, AI Usage, AI Chat Sessions, CPU, Memory and Network, plus
-  widgets from Raycast extensions. Drag them into place in *Manage Widgets*, and right-click a card to
-  resize or remove it. From an empty search, press ↑ to select a card, ← and → to move, ↩ to open it
-  and ⌘K for its actions. Settings → Widgets (under Launcher) turns the row on and off and sets up the
-  cards.
+- **Widgets.** A row of Raycast-style cards in the launcher until you type: Calendar, Note, Currency,
+  Weather, Now Playing, World Clocks, Flight Tracker, AI Usage, AI Chat Sessions, CPU, Memory and
+  Network, plus widgets from Raycast extensions. Drag them into place in *Manage Widgets*, and
+  right-click a card to resize or remove it. From an empty search, press ↑ to select a card, ← and → to
+  move, ↩ to open it and ⌘K for its actions. Settings → Widgets (under Launcher) turns the row on and
+  off and sets up the cards.
 - **Apple SpeechAnalyzer dictation.** A third recognizer (Settings → Dictation → Recognizer) that uses
   the speech recognition built into macOS: no model to download, and it follows your system language.
   With *Insert while recording* on, text is pasted as each phrase settles.
