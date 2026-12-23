@@ -85,10 +85,10 @@ index 46f5169c4c5d0de1a375e881f775b22ef8124bd7..768891ffd105c23ee3c190ea2768bc2b
          context,
        );
      },
-diff --git a/Tinycast/Features/Extensions/Service/ExtensionRuntime.swift b/Tinycast/Features/Extensions/Service/ExtensionRuntime.swift
+diff --git a/Tinycast/Features/RaycastExtensions/Service/ExtensionRuntime.swift b/Tinycast/Features/RaycastExtensions/Service/ExtensionRuntime.swift
 index 281e48c2e8458734896d3a0af7b4a5a49c049de9..0bae787e1ae2ad0b056dee8294664679245adbee 100644
---- a/Tinycast/Features/Extensions/Service/ExtensionRuntime.swift
-+++ b/Tinycast/Features/Extensions/Service/ExtensionRuntime.swift
+--- a/Tinycast/Features/RaycastExtensions/Service/ExtensionRuntime.swift
++++ b/Tinycast/Features/RaycastExtensions/Service/ExtensionRuntime.swift
 @@ -103,11 +103,13 @@ final class ExtensionRuntime: @unchecked Sendable {
              .invokeMethod("boot", withArguments: [payload])
      }
@@ -114,10 +114,10 @@ index 281e48c2e8458734896d3a0af7b4a5a49c049de9..0bae787e1ae2ad0b056dee8294664679
                  ])
          }
      }
-diff --git a/Tinycast/Features/Extensions/Service/ExtensionWidgetManager.swift b/Tinycast/Features/Extensions/Service/ExtensionWidgetManager.swift
+diff --git a/Tinycast/Features/RaycastExtensions/Service/ExtensionWidgetManager.swift b/Tinycast/Features/RaycastExtensions/Service/ExtensionWidgetManager.swift
 index 1ba04748f9a317c74f4c4ce03b2dd8eba6253d7b..7d10dda92469ada991816635efb138717106a1b8 100644
---- a/Tinycast/Features/Extensions/Service/ExtensionWidgetManager.swift
-+++ b/Tinycast/Features/Extensions/Service/ExtensionWidgetManager.swift
+--- a/Tinycast/Features/RaycastExtensions/Service/ExtensionWidgetManager.swift
++++ b/Tinycast/Features/RaycastExtensions/Service/ExtensionWidgetManager.swift
 @@ -334,7 +334,8 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
              try await session.runtime.boot(config: .current(supportDirectory: support))
              guard isCurrent(session) else { return }

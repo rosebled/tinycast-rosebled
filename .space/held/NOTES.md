@@ -27,8 +27,13 @@ what each held item became:
   to it, so a Raycast command's row edits its shortcut again.
 - 0007 (confetti): resolved in 0121 stage d — `raycast://confetti` fires with the restored
   `raycast`/`com.raycast` schemes; the bridge forwarding was already in the snapshot.
-- `.rosebled/held/0113–0118`: the widget patches, still held; they come back re-cut on 0120/0121 as
-  0130–0134.
+- `.rosebled/held/0113–0118`: the widget patches, restored on the refresh to upstream `d86200bc`
+  as `.rosebled` 0130–0134 (0130 widgets-runtime, 0131 widgets-ui, 0132 widgets-built-in,
+  0133 widget-package-root, 0134 widget-keys), adapted to `Features/RaycastExtensions/` and the
+  `Raycast*` names, and coexisting with upstream's #2162/#2164/#2165 widget features (upstream's
+  layout stays empty, our row shows in Compact Mode). 0115's Now Playing helper is the native
+  project's `NowPlayingBridge` target (`Helpers/NowPlayingBridge/`), embedded signed into
+  `Contents/Helpers`. The held files are deleted.
 
 ## Retired (upstream now does it)
 

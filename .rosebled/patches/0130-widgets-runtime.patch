@@ -1291,11 +1291,11 @@ index 3efa045042a7d2c0da92592c1e1bfed6b625abc1..46f5169c4c5d0de1a375e881f775b22e
 -  await run();
 +  process.exitCode = (await run()) === 0 ? 0 : 1;
  }
-diff --git a/Tests/TinycastTests/Extensions/ExtensionWidgetCatalogTests.swift b/Tests/TinycastTests/Extensions/ExtensionWidgetCatalogTests.swift
+diff --git a/Tests/TinycastTests/Features/RaycastExtensions/ExtensionWidgetCatalogTests.swift b/Tests/TinycastTests/Features/RaycastExtensions/ExtensionWidgetCatalogTests.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..be85d64ec3d80b18af31c4ba485be601a3eedaec
+index 0000000000000000000000000000000000000000..8f9286ab87683c62a60cb17187a876499ad4bcb2
 --- /dev/null
-+++ b/Tests/TinycastTests/Extensions/ExtensionWidgetCatalogTests.swift
++++ b/Tests/TinycastTests/Features/RaycastExtensions/ExtensionWidgetCatalogTests.swift
 @@ -0,0 +1,69 @@
 +import Foundation
 +import Testing
@@ -1344,7 +1344,7 @@ index 0000000000000000000000000000000000000000..be85d64ec3d80b18af31c4ba485be601
 +            withIntermediateDirectories: true)
 +        try Self.write(Self.manifest, to: directory.appending(path: "package.json"))
 +        try Self.write("export default 1", to: directory.appending(path: "widgets/now-playing.js"))
-+        let manifest = try ExtensionManifest.load(directory: directory)
++        let manifest = try RaycastExtensionManifest.load(directory: directory)
 +        let installed = InstalledExtension(manifest: manifest, directory: directory)
 +        let widget = try #require(installed.widget(named: "now-playing"))
 +        #expect(installed.bundleURL(for: widget)?.lastPathComponent == "now-playing.js")
@@ -1366,11 +1366,11 @@ index 0000000000000000000000000000000000000000..be85d64ec3d80b18af31c4ba485be601
 +        }
 +        """
 +}
-diff --git a/Tests/TinycastTests/Extensions/ExtensionWidgetContentTests.swift b/Tests/TinycastTests/Extensions/ExtensionWidgetContentTests.swift
+diff --git a/Tests/TinycastTests/Features/RaycastExtensions/ExtensionWidgetContentTests.swift b/Tests/TinycastTests/Features/RaycastExtensions/ExtensionWidgetContentTests.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..706e21ca25dce9a56953c73967224df85430e58f
 --- /dev/null
-+++ b/Tests/TinycastTests/Extensions/ExtensionWidgetContentTests.swift
++++ b/Tests/TinycastTests/Features/RaycastExtensions/ExtensionWidgetContentTests.swift
 @@ -0,0 +1,235 @@
 +import Foundation
 +import Testing
@@ -1607,11 +1607,11 @@ index 0000000000000000000000000000000000000000..706e21ca25dce9a56953c73967224df8
 +         "children": []}
 +        """
 +}
-diff --git a/Tests/TinycastTests/Extensions/ExtensionWidgetLayoutTests.swift b/Tests/TinycastTests/Extensions/ExtensionWidgetLayoutTests.swift
+diff --git a/Tests/TinycastTests/Features/RaycastExtensions/ExtensionWidgetLayoutTests.swift b/Tests/TinycastTests/Features/RaycastExtensions/ExtensionWidgetLayoutTests.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..0e53a40adb79e940063e8f7682c2d2d5d6db5c0d
 --- /dev/null
-+++ b/Tests/TinycastTests/Extensions/ExtensionWidgetLayoutTests.swift
++++ b/Tests/TinycastTests/Features/RaycastExtensions/ExtensionWidgetLayoutTests.swift
 @@ -0,0 +1,74 @@
 +import Foundation
 +import Testing
@@ -1687,11 +1687,11 @@ index 0000000000000000000000000000000000000000..0e53a40adb79e940063e8f7682c2d2d5
 +        #expect(ExtensionWidgetLayout.smaller([], index: 0) == nil)
 +    }
 +}
-diff --git a/Tests/TinycastTests/Extensions/ExtensionWidgetManifestTests.swift b/Tests/TinycastTests/Extensions/ExtensionWidgetManifestTests.swift
+diff --git a/Tests/TinycastTests/Features/RaycastExtensions/ExtensionWidgetManifestTests.swift b/Tests/TinycastTests/Features/RaycastExtensions/ExtensionWidgetManifestTests.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..ce6a29ba80e76e2cd0f2bb07c0825cb4fea83c4a
+index 0000000000000000000000000000000000000000..e68868f9f16d9c0e5d3073d482a6f5cd84916e2b
 --- /dev/null
-+++ b/Tests/TinycastTests/Extensions/ExtensionWidgetManifestTests.swift
++++ b/Tests/TinycastTests/Features/RaycastExtensions/ExtensionWidgetManifestTests.swift
 @@ -0,0 +1,79 @@
 +import Foundation
 +import Testing
@@ -1700,19 +1700,19 @@ index 0000000000000000000000000000000000000000..ce6a29ba80e76e2cd0f2bb07c0825cb4
 +
 +struct ExtensionWidgetManifestTests {
 +    @Test func aWidgetsOnlyManifestIsAnExtension() throws {
-+        let manifest = try #require(ExtensionManifest(json: Self.manifest))
++        let manifest = try #require(RaycastExtensionManifest(json: Self.manifest))
 +        #expect(manifest.commands.isEmpty)
 +        #expect(manifest.widgets.map(\.name) == ["now-playing-widget"])
 +    }
 +
 +    @Test func aManifestWithNeitherCommandsNorWidgetsIsNotAnExtension() {
-+        #expect(ExtensionManifest(json: ["name": "empty", "commands": []]) == nil)
-+        #expect(ExtensionManifest(json: ["name": "empty", "widgets": []]) == nil)
-+        #expect(ExtensionManifest(json: ["name": "empty"]) == nil)
++        #expect(RaycastExtensionManifest(json: ["name": "empty", "commands": []]) == nil)
++        #expect(RaycastExtensionManifest(json: ["name": "empty", "widgets": []]) == nil)
++        #expect(RaycastExtensionManifest(json: ["name": "empty"]) == nil)
 +    }
 +
 +    @Test func aWidgetArrivesWithItsTitleIconAndDescription() throws {
-+        let widget = try #require(ExtensionManifest(json: Self.manifest)?.widgets.first)
++        let widget = try #require(RaycastExtensionManifest(json: Self.manifest)?.widgets.first)
 +        #expect(widget.title == "Spotify Player")
 +        #expect(widget.description == "What's playing right now.")
 +        #expect(widget.icon == "extension-icon.png")
@@ -1723,7 +1723,7 @@ index 0000000000000000000000000000000000000000..ce6a29ba80e76e2cd0f2bb07c0825cb4
 +    func aWidgetIntervalKeepsTheMenuBarFloor(_ raw: String, _ expected: TimeInterval?) throws {
 +        var json = Self.manifest
 +        json["widgets"] = [["name": "now-playing-widget", "interval": raw]]
-+        let widget = try #require(ExtensionManifest(json: json)?.widgets.first)
++        let widget = try #require(RaycastExtensionManifest(json: json)?.widgets.first)
 +        #expect(widget.interval == expected)
 +        #expect(widget.intervalRaw == raw)
 +    }
@@ -1731,13 +1731,13 @@ index 0000000000000000000000000000000000000000..ce6a29ba80e76e2cd0f2bb07c0825cb4
 +    @Test func aWidgetWithNoIntervalHasNoSchedule() throws {
 +        var json = Self.manifest
 +        json["widgets"] = [["name": "now-playing-widget"]]
-+        let widget = try #require(ExtensionManifest(json: json)?.widgets.first)
++        let widget = try #require(RaycastExtensionManifest(json: json)?.widgets.first)
 +        #expect(widget.interval == nil)
 +        #expect(widget.intervalRaw == nil)
 +    }
 +
 +    @Test func aWidgetCarriesItsOwnPreferences() throws {
-+        let widget = try #require(ExtensionManifest(json: Self.manifest)?.widgets.first)
++        let widget = try #require(RaycastExtensionManifest(json: Self.manifest)?.widgets.first)
 +        let preference = try #require(widget.preferences.first)
 +        #expect(preference.name == "mode")
 +        #expect(preference.kind == .dropdown)
@@ -1772,11 +1772,11 @@ index 0000000000000000000000000000000000000000..ce6a29ba80e76e2cd0f2bb07c0825cb4
 +        ]
 +    ] }
 +}
-diff --git a/Tests/TinycastTests/Extensions/ExtensionWidgetStoreTests.swift b/Tests/TinycastTests/Extensions/ExtensionWidgetStoreTests.swift
+diff --git a/Tests/TinycastTests/Features/RaycastExtensions/ExtensionWidgetStoreTests.swift b/Tests/TinycastTests/Features/RaycastExtensions/ExtensionWidgetStoreTests.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..8883b6076efa71c0ce547098d78cdf2e3a0f32e5
 --- /dev/null
-+++ b/Tests/TinycastTests/Extensions/ExtensionWidgetStoreTests.swift
++++ b/Tests/TinycastTests/Features/RaycastExtensions/ExtensionWidgetStoreTests.swift
 @@ -0,0 +1,135 @@
 +import Foundation
 +import Testing
@@ -1913,11 +1913,11 @@ index 0000000000000000000000000000000000000000..8883b6076efa71c0ce547098d78cdf2e
 +        return try #require(ExtensionWidgetContent(node: root))
 +    }
 +}
-diff --git a/Tinycast/Features/Extensions/Model/ExtensionManifest.swift b/Tinycast/Features/Extensions/Model/ExtensionManifest.swift
-index 88aa3e2a3d1f49e2fc8e4237ea93d729f456a5ff..e8df95918effa68c223629a95dd3d4a00483aef9 100644
---- a/Tinycast/Features/Extensions/Model/ExtensionManifest.swift
-+++ b/Tinycast/Features/Extensions/Model/ExtensionManifest.swift
-@@ -202,6 +202,7 @@ struct ExtensionManifest: Sendable, Hashable {
+diff --git a/Tinycast/Features/RaycastExtensions/Model/ExtensionManifest.swift b/Tinycast/Features/RaycastExtensions/Model/ExtensionManifest.swift
+index 2b5d10405f26aea76ce7dcd92a28a8f0b8aabfd5..53831a32a17a0c4dd7f284bc684c71cf1e7beb1a 100644
+--- a/Tinycast/Features/RaycastExtensions/Model/ExtensionManifest.swift
++++ b/Tinycast/Features/RaycastExtensions/Model/ExtensionManifest.swift
+@@ -202,6 +202,7 @@ struct RaycastExtensionManifest: Sendable, Hashable {
      let categories: [String]
      let platforms: [String]?
      let commands: [ExtensionCommand]
@@ -1925,7 +1925,7 @@ index 88aa3e2a3d1f49e2fc8e4237ea93d729f456a5ff..e8df95918effa68c223629a95dd3d4a0
      let preferences: [ExtensionPreferenceSchema]
  
      var storeHandle: String { owner ?? author }
-@@ -241,7 +242,8 @@ struct ExtensionManifest: Sendable, Hashable {
+@@ -241,7 +242,8 @@ struct RaycastExtensionManifest: Sendable, Hashable {
      init?(json: [String: Any]) {
          guard let name = json["name"] as? String else { return nil }
          let commands = (json["commands"] as? [Any] ?? []).compactMap(ExtensionCommand.init(json:))
@@ -1935,7 +1935,7 @@ index 88aa3e2a3d1f49e2fc8e4237ea93d729f456a5ff..e8df95918effa68c223629a95dd3d4a0
          self.name = name
          title = json["title"] as? String ?? name
          description = json["description"] as? String ?? ""
-@@ -251,6 +253,7 @@ struct ExtensionManifest: Sendable, Hashable {
+@@ -251,6 +253,7 @@ struct RaycastExtensionManifest: Sendable, Hashable {
          categories = json["categories"] as? [String] ?? []
          platforms = json["platforms"] as? [String]
          self.commands = commands
@@ -1943,11 +1943,11 @@ index 88aa3e2a3d1f49e2fc8e4237ea93d729f456a5ff..e8df95918effa68c223629a95dd3d4a0
          preferences = (json["preferences"] as? [Any] ?? []).compactMap(ExtensionPreferenceSchema.init(json:))
      }
  }
-diff --git a/Tinycast/Features/Extensions/Model/ExtensionWidget.swift b/Tinycast/Features/Extensions/Model/ExtensionWidget.swift
+diff --git a/Tinycast/Features/RaycastExtensions/Model/ExtensionWidget.swift b/Tinycast/Features/RaycastExtensions/Model/ExtensionWidget.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..3200a3f807521abf71df6a3dd335e637187207a0
 --- /dev/null
-+++ b/Tinycast/Features/Extensions/Model/ExtensionWidget.swift
++++ b/Tinycast/Features/RaycastExtensions/Model/ExtensionWidget.swift
 @@ -0,0 +1,29 @@
 +import Foundation
 +
@@ -1978,11 +1978,11 @@ index 0000000000000000000000000000000000000000..3200a3f807521abf71df6a3dd335e637
 +            .compactMap(ExtensionPreferenceSchema.init(json:))
 +    }
 +}
-diff --git a/Tinycast/Features/Extensions/Model/ExtensionWidgetActions.swift b/Tinycast/Features/Extensions/Model/ExtensionWidgetActions.swift
+diff --git a/Tinycast/Features/RaycastExtensions/Model/ExtensionWidgetActions.swift b/Tinycast/Features/RaycastExtensions/Model/ExtensionWidgetActions.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..49ba1a8f5d2eaa56f1606d4c184227bddf116e30
 --- /dev/null
-+++ b/Tinycast/Features/Extensions/Model/ExtensionWidgetActions.swift
++++ b/Tinycast/Features/RaycastExtensions/Model/ExtensionWidgetActions.swift
 @@ -0,0 +1,58 @@
 +import Foundation
 +
@@ -2042,11 +2042,11 @@ index 0000000000000000000000000000000000000000..49ba1a8f5d2eaa56f1606d4c184227bd
 +        }
 +    }
 +}
-diff --git a/Tinycast/Features/Extensions/Model/ExtensionWidgetContent.swift b/Tinycast/Features/Extensions/Model/ExtensionWidgetContent.swift
+diff --git a/Tinycast/Features/RaycastExtensions/Model/ExtensionWidgetContent.swift b/Tinycast/Features/RaycastExtensions/Model/ExtensionWidgetContent.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..0d7d5ccb31e01dc88602ea65dbcf3b7f55537763
 --- /dev/null
-+++ b/Tinycast/Features/Extensions/Model/ExtensionWidgetContent.swift
++++ b/Tinycast/Features/RaycastExtensions/Model/ExtensionWidgetContent.swift
 @@ -0,0 +1,308 @@
 +import Foundation
 +
@@ -2356,11 +2356,11 @@ index 0000000000000000000000000000000000000000..0d7d5ccb31e01dc88602ea65dbcf3b7f
 +        instant(node.props[key])
 +    }
 +}
-diff --git a/Tinycast/Features/Extensions/Model/ExtensionWidgetLayout.swift b/Tinycast/Features/Extensions/Model/ExtensionWidgetLayout.swift
+diff --git a/Tinycast/Features/RaycastExtensions/Model/ExtensionWidgetLayout.swift b/Tinycast/Features/RaycastExtensions/Model/ExtensionWidgetLayout.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..f2e5f0846e43514e04a452d0eb3f69a8ab6c5087
 --- /dev/null
-+++ b/Tinycast/Features/Extensions/Model/ExtensionWidgetLayout.swift
++++ b/Tinycast/Features/RaycastExtensions/Model/ExtensionWidgetLayout.swift
 @@ -0,0 +1,53 @@
 +import Foundation
 +
@@ -2415,11 +2415,11 @@ index 0000000000000000000000000000000000000000..f2e5f0846e43514e04a452d0eb3f69a8
 +        return candidates.min { abs($0[index] - span) < abs($1[index] - span) }
 +    }
 +}
-diff --git a/Tinycast/Features/Extensions/Model/ExtensionWidgetPlacement.swift b/Tinycast/Features/Extensions/Model/ExtensionWidgetPlacement.swift
+diff --git a/Tinycast/Features/RaycastExtensions/Model/ExtensionWidgetPlacement.swift b/Tinycast/Features/RaycastExtensions/Model/ExtensionWidgetPlacement.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..fb57fcc02c19110d73e6fc0ca88a313c38eb00f2
 --- /dev/null
-+++ b/Tinycast/Features/Extensions/Model/ExtensionWidgetPlacement.swift
++++ b/Tinycast/Features/RaycastExtensions/Model/ExtensionWidgetPlacement.swift
 @@ -0,0 +1,17 @@
 +import Foundation
 +
@@ -2438,11 +2438,11 @@ index 0000000000000000000000000000000000000000..fb57fcc02c19110d73e6fc0ca88a313c
 +        self.span = span
 +    }
 +}
-diff --git a/Tinycast/Features/Extensions/Model/ExtensionWidgetSnapshot.swift b/Tinycast/Features/Extensions/Model/ExtensionWidgetSnapshot.swift
+diff --git a/Tinycast/Features/RaycastExtensions/Model/ExtensionWidgetSnapshot.swift b/Tinycast/Features/RaycastExtensions/Model/ExtensionWidgetSnapshot.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..e119fdfcc70db11e31cb62eeb723f47c889174bf
 --- /dev/null
-+++ b/Tinycast/Features/Extensions/Model/ExtensionWidgetSnapshot.swift
++++ b/Tinycast/Features/RaycastExtensions/Model/ExtensionWidgetSnapshot.swift
 @@ -0,0 +1,13 @@
 +import Foundation
 +
@@ -2457,10 +2457,10 @@ index 0000000000000000000000000000000000000000..e119fdfcc70db11e31cb62eeb723f47c
 +    var lastRun: Date
 +    var consecutiveFailures: Int
 +}
-diff --git a/Tinycast/Features/Extensions/Service/ExtensionCatalog.swift b/Tinycast/Features/Extensions/Service/ExtensionCatalog.swift
-index e4fa02e475b7c0296f224c070422ef23d4335248..c5ff6d3c3e343cf29728ae3466635d9245a1eefe 100644
---- a/Tinycast/Features/Extensions/Service/ExtensionCatalog.swift
-+++ b/Tinycast/Features/Extensions/Service/ExtensionCatalog.swift
+diff --git a/Tinycast/Features/RaycastExtensions/Service/ExtensionCatalog.swift b/Tinycast/Features/RaycastExtensions/Service/ExtensionCatalog.swift
+index ef4a4fa66fdd66cc4420dfaef687d667b908e2bf..134a5998d7fc0620ec5aa8b1a93a598466f64fa3 100644
+--- a/Tinycast/Features/RaycastExtensions/Service/ExtensionCatalog.swift
++++ b/Tinycast/Features/RaycastExtensions/Service/ExtensionCatalog.swift
 @@ -32,6 +32,16 @@ struct InstalledExtension: Sendable, Hashable, Identifiable {
          return FileManager.default.fileExists(atPath: url.path) ? url : nil
      }
@@ -2520,83 +2520,11 @@ index e4fa02e475b7c0296f224c070422ef23d4335248..c5ff6d3c3e343cf29728ae3466635d92
                  else { return nil }
                  return InstalledExtension(manifest: manifest, directory: directory)
              }
-diff --git a/Tinycast/Features/Extensions/Service/ExtensionManager.swift b/Tinycast/Features/Extensions/Service/ExtensionManager.swift
-index 1a1490d62119dab3b0cf2b6a8ee8ab8f3bb46d3a..19979c315417d38da0e6d99c18400645b5315539 100644
---- a/Tinycast/Features/Extensions/Service/ExtensionManager.swift
-+++ b/Tinycast/Features/Extensions/Service/ExtensionManager.swift
-@@ -20,6 +20,7 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
-     private(set) var updates: [String: ExtensionListing] = [:]
-     private(set) var updating: Set<String> = []
-     private(set) var menuBars: ExtensionMenuBarManager?
-+    private(set) var widgets: ExtensionWidgetManager?
-     private(set) var state: ExtensionSessionState = .idle
-     private(set) var running: ExtensionCommandRef?
-     /// The command waits on a browser sign-in; resetting the palette now would end it.
-@@ -42,6 +43,7 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
-     private let commandMetadata = ExtensionCommandMetadataStore(
-         fileURL: ExtensionCatalog.commandMetadataFile())
-     private let storeVersions = ExtensionVersionStore(fileURL: ExtensionCatalog.storeVersionsFile())
-+    private let widgetStore = ExtensionWidgetStore()
-     @ObservationIgnored private let runtime: ExtensionRuntime
-     @ObservationIgnored private let bridge: ExtensionHostBridge
-     @ObservationIgnored private weak var appIndex: AppIndex?
-@@ -85,6 +87,8 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
-         guard enabled else {
-             menuBars?.stop()
-             menuBars = nil
-+            widgets?.stop()
-+            widgets = nil
-             await stop()
-             backgroundTask?.cancel()
-             backgroundTask = nil
-@@ -115,6 +119,26 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
-                     coordinator?.showHUD(message)
-                     if needsPreferences { coordinator?.showExtensionSettings(for: owner) }
-                 })
-+            widgets = ExtensionWidgetManager(
-+                storage: storage, store: widgetStore,
-+                supportDirectory: ExtensionCatalog.supportRoot(),
-+                makeExecution: { [weak self, weak coordinator] owner, _, type in
-+                    guard let self, let coordinator else { return nil }
-+                    let host = ExtensionWidgetHost(
-+                        owner: owner, launchType: type, storage: self.storage,
-+                        manager: self, coordinator: coordinator)
-+                    let bridge = self.bridge.scoped(to: host)
-+                    return .init(
-+                        runtime: ExtensionRuntime(
-+                            hostAPI: bridge,
-+                            priority: type == .background ? .utility : .userInitiated),
-+                        stop: {
-+                            bridge.context = nil
-+                        }, enableInteraction: { host.enableInteraction() })
-+                },
-+                onError: { [weak coordinator] message, _, _ in
-+                    coordinator?.showHUD(message)
-+                })
-         }
-         await refresh()
-         ensureBackgroundLoop()
-@@ -138,6 +162,7 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
-             restartBackgroundLoop()
-         }
-         menuBars?.synchronize(found)
-+        widgets?.synchronize(found)
-     }
- 
-     func extensionNamed(_ name: String) -> InstalledExtension? {
-@@ -350,6 +375,7 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
-     /// Takes everything keyed to it: files, storage, icon, and its shortcuts.
-     func uninstall(_ installedExtension: InstalledExtension) async {
-         menuBars?.remove(extensionName: installedExtension.manifest.name)
-+        widgets?.remove(extensionName: installedExtension.manifest.name)
-         if running?.extensionName == installedExtension.manifest.name { await stop() }
-         if backgroundRef?.extensionName == installedExtension.manifest.name {
-             await abortBackgroundRun()
-diff --git a/Tinycast/Features/Extensions/Service/ExtensionWidgetHost.swift b/Tinycast/Features/Extensions/Service/ExtensionWidgetHost.swift
+diff --git a/Tinycast/Features/RaycastExtensions/Service/ExtensionWidgetHost.swift b/Tinycast/Features/RaycastExtensions/Service/ExtensionWidgetHost.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..e91d4618739f5fac60d09bdc894cac5e24cab498
+index 0000000000000000000000000000000000000000..65562edabe33a2b135e4f3592a2d6a1700b4c49c
 --- /dev/null
-+++ b/Tinycast/Features/Extensions/Service/ExtensionWidgetHost.swift
++++ b/Tinycast/Features/RaycastExtensions/Service/ExtensionWidgetHost.swift
 @@ -0,0 +1,65 @@
 +import AppKit
 +
@@ -2606,12 +2534,12 @@ index 0000000000000000000000000000000000000000..e91d4618739f5fac60d09bdc894cac5e
 +    let owner: InstalledExtension
 +    let storage: ExtensionStorage
 +    private var isInteractive: Bool
-+    private weak var manager: ExtensionManager?
-+    private weak var coordinator: ExtensionCoordinator?
++    private weak var manager: RaycastExtensionManager?
++    private weak var coordinator: RaycastExtensionCoordinator?
 +
 +    init(
 +        owner: InstalledExtension, launchType: ExtensionLaunchType, storage: ExtensionStorage,
-+        manager: ExtensionManager, coordinator: ExtensionCoordinator
++        manager: RaycastExtensionManager, coordinator: RaycastExtensionCoordinator
 +    ) {
 +        self.owner = owner
 +        isInteractive = launchType == .userInitiated
@@ -2663,11 +2591,11 @@ index 0000000000000000000000000000000000000000..e91d4618739f5fac60d09bdc894cac5e
 +
 +    func launch(_ link: ExtensionDeepLink) throws { try manager?.launch(link) }
 +}
-diff --git a/Tinycast/Features/Extensions/Service/ExtensionWidgetManager.swift b/Tinycast/Features/Extensions/Service/ExtensionWidgetManager.swift
+diff --git a/Tinycast/Features/RaycastExtensions/Service/ExtensionWidgetManager.swift b/Tinycast/Features/RaycastExtensions/Service/ExtensionWidgetManager.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..a0c1d92caec715a37a0cef739a3ca9831ac61c23
 --- /dev/null
-+++ b/Tinycast/Features/Extensions/Service/ExtensionWidgetManager.swift
++++ b/Tinycast/Features/RaycastExtensions/Service/ExtensionWidgetManager.swift
 @@ -0,0 +1,536 @@
 +import AppKit
 +import os
@@ -3205,11 +3133,11 @@ index 0000000000000000000000000000000000000000..a0c1d92caec715a37a0cef739a3ca983
 +        }
 +    }
 +}
-diff --git a/Tinycast/Features/Extensions/Service/ExtensionWidgetStore.swift b/Tinycast/Features/Extensions/Service/ExtensionWidgetStore.swift
+diff --git a/Tinycast/Features/RaycastExtensions/Service/ExtensionWidgetStore.swift b/Tinycast/Features/RaycastExtensions/Service/ExtensionWidgetStore.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..ef3e553732b283c02ad5eae7d8a854236b2b4269
 --- /dev/null
-+++ b/Tinycast/Features/Extensions/Service/ExtensionWidgetStore.swift
++++ b/Tinycast/Features/RaycastExtensions/Service/ExtensionWidgetStore.swift
 @@ -0,0 +1,150 @@
 +import Foundation
 +
@@ -3361,11 +3289,83 @@ index 0000000000000000000000000000000000000000..ef3e553732b283c02ad5eae7d8a85423
 +        }
 +    }
 +}
+diff --git a/Tinycast/Features/RaycastExtensions/Service/RaycastExtensionManager.swift b/Tinycast/Features/RaycastExtensions/Service/RaycastExtensionManager.swift
+index 69421e3828531b9c26c1e060c306aee83de31486..522a9531d532b5c1c170ff876374df3b43fc9535 100644
+--- a/Tinycast/Features/RaycastExtensions/Service/RaycastExtensionManager.swift
++++ b/Tinycast/Features/RaycastExtensions/Service/RaycastExtensionManager.swift
+@@ -26,6 +26,7 @@ final class RaycastExtensionManager: ExtensionRuntimeDelegate, ExtensionHostCont
+     private(set) var updates: [String: ExtensionListing] = [:]
+     private(set) var updating: Set<String> = []
+     private(set) var menuBars: ExtensionMenuBarManager?
++    private(set) var widgets: ExtensionWidgetManager?
+     private(set) var state: ExtensionSessionState = .idle {
+         didSet { coordinator?.syncPaletteFormState() }
+     }
+@@ -50,6 +51,7 @@ final class RaycastExtensionManager: ExtensionRuntimeDelegate, ExtensionHostCont
+     private let commandMetadata = ExtensionCommandMetadataStore(
+         fileURL: ExtensionCatalog.commandMetadataFile())
+     private let storeVersions = ExtensionVersionStore(fileURL: ExtensionCatalog.storeVersionsFile())
++    private let widgetStore = ExtensionWidgetStore()
+     @ObservationIgnored private let runtime: ExtensionRuntime
+     @ObservationIgnored private let bridge: ExtensionHostBridge
+     @ObservationIgnored private weak var appIndex: AppIndex?
+@@ -93,6 +95,8 @@ final class RaycastExtensionManager: ExtensionRuntimeDelegate, ExtensionHostCont
+         guard enabled else {
+             menuBars?.stop()
+             menuBars = nil
++            widgets?.stop()
++            widgets = nil
+             await stop()
+             backgroundTask?.cancel()
+             backgroundTask = nil
+@@ -123,6 +127,26 @@ final class RaycastExtensionManager: ExtensionRuntimeDelegate, ExtensionHostCont
+                     coordinator?.showHUD(message)
+                     if needsPreferences { coordinator?.showExtensionSettings(for: owner) }
+                 })
++            widgets = ExtensionWidgetManager(
++                storage: storage, store: widgetStore,
++                supportDirectory: ExtensionCatalog.supportRoot(),
++                makeExecution: { [weak self, weak coordinator] owner, _, type in
++                    guard let self, let coordinator else { return nil }
++                    let host = ExtensionWidgetHost(
++                        owner: owner, launchType: type, storage: self.storage,
++                        manager: self, coordinator: coordinator)
++                    let bridge = self.bridge.scoped(to: host)
++                    return .init(
++                        runtime: ExtensionRuntime(
++                            hostAPI: bridge,
++                            priority: type == .background ? .utility : .userInitiated),
++                        stop: {
++                            bridge.context = nil
++                        }, enableInteraction: { host.enableInteraction() })
++                },
++                onError: { [weak coordinator] message, _, _ in
++                    coordinator?.showHUD(message)
++                })
+         }
+         await refresh()
+         ensureBackgroundLoop()
+@@ -146,6 +170,7 @@ final class RaycastExtensionManager: ExtensionRuntimeDelegate, ExtensionHostCont
+             restartBackgroundLoop()
+         }
+         menuBars?.synchronize(found)
++        widgets?.synchronize(found)
+     }
+ 
+     func extensionNamed(_ name: String) -> InstalledExtension? {
+@@ -358,6 +383,7 @@ final class RaycastExtensionManager: ExtensionRuntimeDelegate, ExtensionHostCont
+     /// Takes everything keyed to it: files, storage, icon, and its shortcuts.
+     func uninstall(_ installedExtension: InstalledExtension) async {
+         menuBars?.remove(extensionName: installedExtension.manifest.name)
++        widgets?.remove(extensionName: installedExtension.manifest.name)
+         if running?.extensionName == installedExtension.manifest.name { await stop() }
+         if backgroundRef?.extensionName == installedExtension.manifest.name {
+             await abortBackgroundRun()
 diff --git a/Tinycast/Resources/Localizable.xcstrings b/Tinycast/Resources/Localizable.xcstrings
-index 0eab71552d0988e9672868afd61503cb119ca554..d357e6d73a0c978daaf606b459eb3590af8d4d96 100644
+index 14d7815b9327e1b52bcc52195c48f473e2586113..113fb9f30596a8f565dc650f701863f6c385bd4a 100644
 --- a/Tinycast/Resources/Localizable.xcstrings
 +++ b/Tinycast/Resources/Localizable.xcstrings
-@@ -18521,6 +18521,58 @@
+@@ -19004,6 +19004,58 @@
          }
        }
      },
@@ -3424,7 +3424,7 @@ index 0eab71552d0988e9672868afd61503cb119ca554..d357e6d73a0c978daaf606b459eb3590
      "A window layout with this name already exists." : {
        "localizations" : {
          "de" : {
-@@ -137943,6 +137995,58 @@
+@@ -136268,6 +136320,58 @@
          }
        }
      },
@@ -3483,7 +3483,7 @@ index 0eab71552d0988e9672868afd61503cb119ca554..d357e6d73a0c978daaf606b459eb3590
      "Their menus are never searched." : {
        "localizations" : {
          "de" : {
-@@ -141009,6 +141113,58 @@
+@@ -139438,6 +139542,58 @@
          }
        }
      },
@@ -3542,7 +3542,7 @@ index 0eab71552d0988e9672868afd61503cb119ca554..d357e6d73a0c978daaf606b459eb3590
      "Thought for %@" : {
        "localizations" : {
          "de" : {
-@@ -153277,6 +153433,58 @@
+@@ -151102,6 +151258,58 @@
          }
        }
      },
@@ -3602,45 +3602,14 @@ index 0eab71552d0988e9672868afd61503cb119ca554..d357e6d73a0c978daaf606b459eb3590
        "localizations" : {
          "de" : {
 diff --git a/docs/features/extensions.md b/docs/features/extensions.md
-index 642750e7436100febd873569a6eae1ce07ad16f4..8bd39be0f96e90fcffc50bf417ac1754fc4a1be7 100644
+index 1c8ffaf931713c908cbf6c4752a53acc08f5e582..4503761de67c0c8f64582ef9489616084db43ac0 100644
 --- a/docs/features/extensions.md
 +++ b/docs/features/extensions.md
-@@ -7,7 +7,7 @@ produces, rendered natively into the palette. No Electron, no browser, no Node.j
-   [The Swift host](#the-swift-host) · [Rendering](#rendering)
- - [Turning it on](#turning-it-on) · [Installing extensions](#installing-extensions) ·
-   [Installing from GitHub](#installing-from-github) · [Updates](#updates) · [Shortcuts](#shortcuts) · [Aliases](#aliases) · [Deeplinks](#deeplinks) ·
--  [What's supported](#whats-supported) ·
-+  [What's supported](#whats-supported) · [Widgets](#widgets) ·
-   [What isn't](#what-isnt-supported-yet) · [Working on the runtime](#working-on-the-runtime)
- 
- ## Invariants
-@@ -140,6 +140,13 @@ than shared-memory coordination. If native shared buffers are available, both gl
- | `Service/ExtensionManager.swift`              | the single owner: installed set, foreground session, no-view refreshes, menu-bar manager, launcher entries |
- | `Service/ExtensionMenuBarManager.swift`       | serialized refreshes, short-lived menu sessions and their deadlines                                        |
- | `Service/ExtensionMenuBarHost.swift`          | immutable per-session namespace and menu-specific host behavior                                            |
-+| `Service/ExtensionWidgetManager.swift`        | widget card sessions: serialized runs, their deadlines, snapshots and schedules                            |
-+| `Service/ExtensionWidgetStore.swift`          | the card row and every card's last frame, in `extension-widgets.json`                                      |
-+| `Service/ExtensionWidgetHost.swift`           | a widget session's namespace: storage and preferences with no surface to drive                              |
-+| `Model/ExtensionWidget.swift`                 | a manifest `widgets` entry: name, title, icon, interval and its own preferences                            |
-+| `Model/ExtensionWidgetContent.swift`          | one settled render flattened by template, shared by a live card and its snapshot                           |
-+| `Model/ExtensionWidgetActions.swift`          | the click handlers a render offered; session-scoped, never persisted                                       |
-+| `Model/ExtensionWidgetLayout.swift`           | Raycast's twelve-column span rules and every allowed arrangement                                           |
- | `UI/ExtensionMenuBarController.swift`         | native `NSStatusItem` and `NSMenu` rendering and dispatch                                                  |
- | `UI/ExtensionMenuBarImage.swift`              | small native icons with light/dark variants                                                                |
- | `Model/ExtensionManifest.swift`               | `package.json` → commands, preferences, arguments                                                          |
-@@ -706,6 +713,8 @@ interval floor instead of sixty.
- `Action` with every convenience variant (`CopyToClipboard`, `Paste`, `OpenInBrowser`, `Open`, `OpenWith`,
- `ShowInFinder`, `Trash`, `Push`, `SubmitForm`, `PickDate`). Deprecated aliases (`ActionPanel.Item`,
- `Form.DropdownItem`, `CopyToClipboardAction`, …) are present too: shipped bundles still use them.
-+`Widget` is there too: `List` (+ `Item`, `Layout`), `Stats` (+ `Item`), `Gauges` (+ `Item`, `Variant`),
-+`Charts` (+ `Item`), `Media`, `Timer`, `Status` and `EmptyState` (see [Widgets](#widgets)).
- 
- **APIs**: `Clipboard`, `LocalStorage`, `Cache`, `environment`, `getPreferenceValues`, `showToast`,
- `showHUD`, `confirmAlert`, `closeMainWindow`, `popToRoot`, `clearSearchBar`, `open`, `trash`,
-@@ -857,6 +866,57 @@ Launch contexts also carry JSON `props.launchContext`.
- Measured against the 37 extensions installed in a real Raycast on the development machine: **32
- extensions / 114 of 147 view commands** boot and render. `Scripts/raycast-runtime/test.mjs <dir>` reproduces that measurement.
- 
+@@ -22,3 +22,54 @@ lists installed Raycast themes and switches slots through `tinycast://theme` lin
+   `hotkey.extensionCommand.<entryID>` are the 0.22.0 names existing installs already carry.
+ - **`raycastExtensionsEnabled` is never carried by a backup or a settings.json import.** It is
+   seeded once from the legacy `extensionsEnabled` value; see `RaycastConsent`.
++
 +## Widgets
 +
 +A widget is a card an extension draws above root search: one of Raycast's fixed templates, refreshing on
@@ -3649,7 +3618,7 @@ index 642750e7436100febd873569a6eae1ce07ad16f4..8bd39be0f96e90fcffc50bf417ac1754
 +draws a card yet.
 +
 +A manifest carries a top-level `widgets` array beside `commands`, and an extension with widgets but no
-+commands is a valid extension (`ExtensionManifest` still refuses one with neither). Each entry is
++commands is a valid extension (`RaycastExtensionManifest` still refuses one with neither). Each entry is
 +`name`, `title`, `description`, `icon`, an optional `interval` and its own `preferences`, which arrive
 +alongside the extension's in the launch context. `ray build` emits the bundle to `widgets/<name>.js`, so
 +`ExtensionCatalog.install` copies that folder (never a `.js.map`) and counts a built widget as
@@ -3691,23 +3660,3 @@ index 642750e7436100febd873569a6eae1ce07ad16f4..8bd39be0f96e90fcffc50bf417ac1754
 +The row and every card's last frame live in `extension-widgets.json`, beside `extension-commands.json`:
 +channel-local Application Support data, outside the settings file and never in a settings backup. Each
 +frame records the extension build it came from, so an update discards the frame it replaced.
-+
- ## What isn't supported yet
- 
- | Gap                                                          | Why                                                                                                                                                                                                                                                                                                                                         |
-@@ -868,6 +928,7 @@ extensions / 114 of 147 view commands** boot and render. `Scripts/raycast-runtim
- | **`net` / `tls`**                                            | Resolve but throw on use. Nothing bridges a raw socket; a bundled `ws` reaches the network through the WebSocket bridge instead. `tls.TLSSocket` is the one exception: `http2-wrapper`, inside `got`, derives a class from one at import time, so it constructs as an inert duplex.                                                         |
- | **Streaming HTTP**                                           | The bridge answers a request with the whole body at once, so `http.request` delivers one chunk and `Response.body` replays bytes that already arrived. Server-sent events, network-level progress and backpressure onto the socket are all out of reach; `stream` itself is real enough to carry them the day the bridge is.                |
- | **Tool/AI-extension entry points (`tools/`)**                | Not surfaced.                                                                                                                                                                                                                                                                                                                               |
-+| **Widget cards in the palette**                              | A widget's manifest, bundle, content and refresh schedule all run, but nothing draws the row, offers its host menu or lets one be added from Settings yet; that surface is the next change.                                                                                                                                                  |
- 
- ## Working on the runtime
- 
-@@ -918,6 +979,7 @@ never shares with an installed copy.
- | Installed store version                            | `extension-versions.json`                             | yes               |
- | `environment.supportPath`                          | `extension-support/<safe name>/`                      | yes               |
- | Menu-bar activation and snapshot                   | `extension-commands.json`                             | yes               |
-+| Widget row and card frames                         | `extension-widgets.json`                              | yes               |
- | Icon override                                      | `UserDefaults` → `extensionAppearances`               | yes               |
- | Command shortcuts                                  | `UserDefaults` → `hotkey.extensionCommand.<entry id>` | yes               |
- | Favorites, hidden items                            | `UserDefaults` → `favoriteApps`, `hiddenItemKeys`     | yes               |

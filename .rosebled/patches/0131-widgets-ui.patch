@@ -1,7 +1,7 @@
-diff --git a/Tests/TinycastTests/Extensions/ExtensionWidgetLayoutTests.swift b/Tests/TinycastTests/Extensions/ExtensionWidgetLayoutTests.swift
+diff --git a/Tests/TinycastTests/Features/RaycastExtensions/ExtensionWidgetLayoutTests.swift b/Tests/TinycastTests/Features/RaycastExtensions/ExtensionWidgetLayoutTests.swift
 deleted file mode 100644
 index 0e53a40adb79e940063e8f7682c2d2d5d6db5c0d..0000000000000000000000000000000000000000
---- a/Tests/TinycastTests/Extensions/ExtensionWidgetLayoutTests.swift
+--- a/Tests/TinycastTests/Features/RaycastExtensions/ExtensionWidgetLayoutTests.swift
 +++ /dev/null
 @@ -1,74 +0,0 @@
 -import Foundation
@@ -78,11 +78,11 @@ index 0e53a40adb79e940063e8f7682c2d2d5d6db5c0d..00000000000000000000000000000000
 -        #expect(ExtensionWidgetLayout.smaller([], index: 0) == nil)
 -    }
 -}
-diff --git a/Tests/TinycastTests/Extensions/ExtensionWidgetManagerTests.swift b/Tests/TinycastTests/Extensions/ExtensionWidgetManagerTests.swift
+diff --git a/Tests/TinycastTests/Features/RaycastExtensions/ExtensionWidgetManagerTests.swift b/Tests/TinycastTests/Features/RaycastExtensions/ExtensionWidgetManagerTests.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..c81587bf5bf615f9e3a73b167a1a4030d3709560
+index 0000000000000000000000000000000000000000..25a59b204216152fe453aed3a3a1883180eedbc5
 --- /dev/null
-+++ b/Tests/TinycastTests/Extensions/ExtensionWidgetManagerTests.swift
++++ b/Tests/TinycastTests/Features/RaycastExtensions/ExtensionWidgetManagerTests.swift
 @@ -0,0 +1,123 @@
 +import Foundation
 +import Testing
@@ -193,7 +193,7 @@ index 0000000000000000000000000000000000000000..c81587bf5bf615f9e3a73b167a1a4030
 +            to: directory.appending(path: "widgets/now-playing.js"), atomically: true,
 +            encoding: .utf8)
 +        return InstalledExtension(
-+            manifest: try ExtensionManifest.load(directory: directory), directory: directory)
++            manifest: try RaycastExtensionManifest.load(directory: directory), directory: directory)
 +    }
 +
 +    private static let manifest = """
@@ -207,10 +207,10 @@ index 0000000000000000000000000000000000000000..c81587bf5bf615f9e3a73b167a1a4030
 +        }
 +        """
 +}
-diff --git a/Tests/TinycastTests/Extensions/ExtensionWidgetStoreTests.swift b/Tests/TinycastTests/Extensions/ExtensionWidgetStoreTests.swift
+diff --git a/Tests/TinycastTests/Features/RaycastExtensions/ExtensionWidgetStoreTests.swift b/Tests/TinycastTests/Features/RaycastExtensions/ExtensionWidgetStoreTests.swift
 index 8883b6076efa71c0ce547098d78cdf2e3a0f32e5..a5095aa4b95d8623e2a93bafa39302e472a16f7c 100644
---- a/Tests/TinycastTests/Extensions/ExtensionWidgetStoreTests.swift
-+++ b/Tests/TinycastTests/Extensions/ExtensionWidgetStoreTests.swift
+--- a/Tests/TinycastTests/Features/RaycastExtensions/ExtensionWidgetStoreTests.swift
++++ b/Tests/TinycastTests/Features/RaycastExtensions/ExtensionWidgetStoreTests.swift
 @@ -5,58 +5,63 @@ import Testing
  
  @MainActor
@@ -375,11 +375,11 @@ index 8883b6076efa71c0ce547098d78cdf2e3a0f32e5..a5095aa4b95d8623e2a93bafa39302e4
      }
  
      private static func content() throws -> ExtensionWidgetContent {
-diff --git a/Tests/TinycastTests/Widgets/WidgetRowLayoutTests.swift b/Tests/TinycastTests/Widgets/WidgetRowLayoutTests.swift
+diff --git a/Tests/TinycastTests/Features/Widgets/WidgetRowLayoutTests.swift b/Tests/TinycastTests/Features/Widgets/WidgetRowLayoutTests.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..ab5536767d0f1afdc51d8714a2c54e4f293a01e5
 --- /dev/null
-+++ b/Tests/TinycastTests/Widgets/WidgetRowLayoutTests.swift
++++ b/Tests/TinycastTests/Features/Widgets/WidgetRowLayoutTests.swift
 @@ -0,0 +1,74 @@
 +import Foundation
 +import Testing
@@ -455,11 +455,11 @@ index 0000000000000000000000000000000000000000..ab5536767d0f1afdc51d8714a2c54e4f
 +        #expect(WidgetRowLayout.smaller([], index: 0) == nil)
 +    }
 +}
-diff --git a/Tests/TinycastTests/Widgets/WidgetRowStoreTests.swift b/Tests/TinycastTests/Widgets/WidgetRowStoreTests.swift
+diff --git a/Tests/TinycastTests/Features/Widgets/WidgetRowStoreTests.swift b/Tests/TinycastTests/Features/Widgets/WidgetRowStoreTests.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..0ccbb545e8aa6b2656b1ed21d4fe05a4975a8807
 --- /dev/null
-+++ b/Tests/TinycastTests/Widgets/WidgetRowStoreTests.swift
++++ b/Tests/TinycastTests/Features/Widgets/WidgetRowStoreTests.swift
 @@ -0,0 +1,98 @@
 +import Foundation
 +import Testing
@@ -560,42 +560,42 @@ index 0000000000000000000000000000000000000000..0ccbb545e8aa6b2656b1ed21d4fe05a4
 +    }
 +}
 diff --git a/Tinycast/App/AppCore.swift b/Tinycast/App/AppCore.swift
-index 6714eb5ce5aa3e8b96051a852fee741a3e71c096..e6106790fe01ee47c6e25cb5ff1382c4b65757d5 100644
+index 340063566394206625031f998b1ff7cd0b170d4a..f443da20775d55d8e24612ffe5fd1039831c89ab 100644
 --- a/Tinycast/App/AppCore.swift
 +++ b/Tinycast/App/AppCore.swift
 @@ -49,6 +49,8 @@ final class AppCore {
      let currencyRates = CurrencyRateStore()
      let regionNumberFormat = RegionNumberFormatMonitor()
-     let calendarStore = CalendarStore()
+     let calendarStore: CalendarStore
 +    /// The launcher's widget row: what shows above root search, whether extension or built-in.
 +    let widgetRow = WidgetRowStore()
      let meetingClock = MeetingClock()
      let updateChecker = UpdateCheckStore()
      let supportReminders: SupportReminderStore
-@@ -353,6 +355,13 @@ final class AppCore {
+@@ -443,6 +445,13 @@ final class AppCore {
+ 
              clipboardCoordinator.applyEnabled()
-             extensions.start(appIndex: appIndex, coordinator: extensionCoordinator)
-             extensionCoordinator.applyEnabled()
+             raycastExtensions.start()
 +            // The row is the only source of widget cards; the manager runs what it names.
 +            track(widgetRow, { _ = $0.placements }) { $0.synchronizeWidgetRow() }
 +            track(widgetRow, { _ = $0.isHidden }) { $0.synchronizeWidgetRow() }
-+            track(extensions, { _ = $0.installed }) { $0.synchronizeWidgetRow() }
++            track(raycastExtensions.manager, { _ = $0.installed }) { $0.synchronizeWidgetRow() }
 +            // The manager is built on the feature switch, after the row is already loaded.
-+            track(extensions, { _ = $0.widgets }) { $0.synchronizeWidgetRow() }
++            track(raycastExtensions.manager, { _ = $0.widgets }) { $0.synchronizeWidgetRow() }
 +            synchronizeWidgetRow()
              fileSearchCoordinator.applyEnabled()
              windowSwitchCoordinator.applyEnabled()
              menuSearchCoordinator.applyEnabled()
-@@ -738,6 +747,8 @@ final class AppCore {
+@@ -828,6 +837,8 @@ final class AppCore {
          textInjector.prepareForTermination()
          snippetListener.stop()
          snippetsStore.stop()
 +        widgetRow.flush()
-+        extensions.flushWidgetFrames()
++        raycastExtensions.manager.flushWidgetFrames()
          aiChats.reset()
          chatGPTSubscription.stop()
          mcpOAuth.stop()
-@@ -798,6 +809,24 @@ final class AppCore {
+@@ -888,6 +899,24 @@ final class AppCore {
              guardrails: .permissiveContentTransformations)
      }
  
@@ -603,7 +603,7 @@ index 6714eb5ce5aa3e8b96051a852fee741a3e71c096..e6106790fe01ee47c6e25cb5ff1382c4
 +
 +    /// Pushes the row's extension cards into the manager, which schedules, runs and drops them.
 +    func synchronizeWidgetRow() {
-+        guard let widgets = extensions.widgets else { return }
++        guard let widgets = raycastExtensions.manager.widgets else { return }
 +        // Hidden first, so the push neither schedules nor runs anything for a hidden row.
 +        widgets.setPaused(widgetRow.isHidden)
 +        widgets.onDropPlacements = { [weak self] ids in self?.widgetRow.remove(ids: ids) }
@@ -620,10 +620,117 @@ index 6714eb5ce5aa3e8b96051a852fee741a3e71c096..e6106790fe01ee47c6e25cb5ff1382c4
      // MARK: - Feature switches
  
      /// Both roles: what a shown surface or a recorder's conflict check reads.
-diff --git a/Tinycast/Features/Extensions/Model/ExtensionWidgetContent.swift b/Tinycast/Features/Extensions/Model/ExtensionWidgetContent.swift
+diff --git a/Tinycast/Features/Launcher/UI/LauncherScreen.swift b/Tinycast/Features/Launcher/UI/LauncherScreen.swift
+index 4979bfe792811c5557c77f50b299911e48cbb0d8..eb3fde3a13c952889cfde971a98b9535d413d4bd 100644
+--- a/Tinycast/Features/Launcher/UI/LauncherScreen.swift
++++ b/Tinycast/Features/Launcher/UI/LauncherScreen.swift
+@@ -572,51 +572,57 @@ struct LauncherScreen: PaletteScreen {
+ 
+     @ViewBuilder
+     private func content(selection: Int, scroll: ScrollIntent) -> some View {
+-        LauncherList(
+-            results: results,
+-            selectedRowID: row(at: selection)?.id,
+-            favorites: pinnedFavorites,
+-            meetingCount: meetingCount,
+-            suggestionCount: suggestionCount,
+-            matchCount: matchCount,
+-            numbersResults: !pinsFavorites,
+-            scroll: scroll,
+-            widgetsOnly: core.paletteCoordinator.presentation == .compactWidgets,
+-            widgetSlots: widgetSlots,
+-            selectedWidget: selection == 0 ? selectedWidget : nil,
+-            onWidgetActions: { kind in
+-                vm.selectedWidget = kind
+-                vm.selection = 0
+-                openActions()
+-            },
+-            card: leadCard,
+-            cardSelected: isCardSelected(selection),
+-            onActivateCard: {
+-                vm.selection = cardIndex
+-                activate(at: cardIndex)
+-            },
+-            onCardActions: {
+-                guard hasPrimaryAction(at: cardIndex) else { return }
+-                vm.selection = cardIndex
+-                openActions()
+-            },
+-            onActivate: {
+-                core.launcherCoordinator.launch(
+-                    $0, searchQuery: vm.query, arguments: core.launcherCoordinator.argumentValues(for: $0))
+-            },
+-            onActions: { app in
+-                if let index = rows.firstIndex(of: .entry(app)) { vm.selection = index }
+-                openActions()
+-            },
+-            onActivateFavorite: { _ = launchFavorite(at: $0) },
+-            onFavoriteActions: {
+-                vm.selection = $0 + entryStart
+-                openActions()
+-            },
+-            onDropped: { core.paletteCoordinator.dragLanded() },
+-            files: fileSection,
+-            fallbacks: fallbackSection
+-        )
++        VStack(spacing: 0) {
++            // Pinned above the list and outside it, so the strip takes no selection index.
++            if WidgetStrip.shows(core) {
++                WidgetStrip(chrome: .panel)
++            }
++            LauncherList(
++                results: results,
++                selectedRowID: row(at: selection)?.id,
++                favorites: pinnedFavorites,
++                meetingCount: meetingCount,
++                suggestionCount: suggestionCount,
++                matchCount: matchCount,
++                numbersResults: !pinsFavorites,
++                scroll: scroll,
++                widgetsOnly: core.paletteCoordinator.presentation == .compactWidgets,
++                widgetSlots: widgetSlots,
++                selectedWidget: selection == 0 ? selectedWidget : nil,
++                onWidgetActions: { kind in
++                    vm.selectedWidget = kind
++                    vm.selection = 0
++                    openActions()
++                },
++                card: leadCard,
++                cardSelected: isCardSelected(selection),
++                onActivateCard: {
++                    vm.selection = cardIndex
++                    activate(at: cardIndex)
++                },
++                onCardActions: {
++                    guard hasPrimaryAction(at: cardIndex) else { return }
++                    vm.selection = cardIndex
++                    openActions()
++                },
++                onActivate: {
++                    core.launcherCoordinator.launch(
++                        $0, searchQuery: vm.query, arguments: core.launcherCoordinator.argumentValues(for: $0))
++                },
++                onActions: { app in
++                    if let index = rows.firstIndex(of: .entry(app)) { vm.selection = index }
++                    openActions()
++                },
++                onActivateFavorite: { _ = launchFavorite(at: $0) },
++                onFavoriteActions: {
++                    vm.selection = $0 + entryStart
++                    openActions()
++                },
++                onDropped: { core.paletteCoordinator.dragLanded() },
++                files: fileSection,
++                fallbacks: fallbackSection
++            )
++        }
+     }
+ 
+     private var fileSection: LauncherList.FileSection? {
+diff --git a/Tinycast/Features/RaycastExtensions/Model/ExtensionWidgetContent.swift b/Tinycast/Features/RaycastExtensions/Model/ExtensionWidgetContent.swift
 index 0d7d5ccb31e01dc88602ea65dbcf3b7f55537763..4aad853f338d02a6078caf2a11a0ae1229806d35 100644
---- a/Tinycast/Features/Extensions/Model/ExtensionWidgetContent.swift
-+++ b/Tinycast/Features/Extensions/Model/ExtensionWidgetContent.swift
+--- a/Tinycast/Features/RaycastExtensions/Model/ExtensionWidgetContent.swift
++++ b/Tinycast/Features/RaycastExtensions/Model/ExtensionWidgetContent.swift
 @@ -140,6 +140,9 @@ struct ExtensionWidgetContent: Codable, Sendable, Equatable {
      var timer: Timer?
      var status: Status?
@@ -644,10 +751,10 @@ index 0d7d5ccb31e01dc88602ea65dbcf3b7f55537763..4aad853f338d02a6078caf2a11a0ae12
          switch template {
          case .list:
              list = List(
-diff --git a/Tinycast/Features/Extensions/Model/ExtensionWidgetPlacement.swift b/Tinycast/Features/Extensions/Model/ExtensionWidgetPlacement.swift
+diff --git a/Tinycast/Features/RaycastExtensions/Model/ExtensionWidgetPlacement.swift b/Tinycast/Features/RaycastExtensions/Model/ExtensionWidgetPlacement.swift
 deleted file mode 100644
 index fb57fcc02c19110d73e6fc0ca88a313c38eb00f2..0000000000000000000000000000000000000000
---- a/Tinycast/Features/Extensions/Model/ExtensionWidgetPlacement.swift
+--- a/Tinycast/Features/RaycastExtensions/Model/ExtensionWidgetPlacement.swift
 +++ /dev/null
 @@ -1,17 +0,0 @@
 -import Foundation
@@ -667,26 +774,10 @@ index fb57fcc02c19110d73e6fc0ca88a313c38eb00f2..00000000000000000000000000000000
 -        self.span = span
 -    }
 -}
-diff --git a/Tinycast/Features/Extensions/Service/ExtensionManager.swift b/Tinycast/Features/Extensions/Service/ExtensionManager.swift
-index 19979c315417d38da0e6d99c18400645b5315539..42efcf312f7a88a3388a2571ccf6a428bfb64726 100644
---- a/Tinycast/Features/Extensions/Service/ExtensionManager.swift
-+++ b/Tinycast/Features/Extensions/Service/ExtensionManager.swift
-@@ -152,6 +152,11 @@ final class ExtensionManager: ExtensionRuntimeDelegate, ExtensionHostContext {
- 
-     // MARK: - Installed set
- 
-+    /// A frame's debounced write must land before the process goes.
-+    func flushWidgetFrames() {
-+        widgetStore.flush()
-+    }
-+
-     func refresh() async {
-         guard isEnabled else { return }
-         let found = await Task.detached(priority: .utility) { ExtensionCatalog.scan() }.value
-diff --git a/Tinycast/Features/Extensions/Service/ExtensionWidgetManager.swift b/Tinycast/Features/Extensions/Service/ExtensionWidgetManager.swift
+diff --git a/Tinycast/Features/RaycastExtensions/Service/ExtensionWidgetManager.swift b/Tinycast/Features/RaycastExtensions/Service/ExtensionWidgetManager.swift
 index a0c1d92caec715a37a0cef739a3ca9831ac61c23..c912baf4e8be2c60deb8aed0676ecbe5451863f0 100644
---- a/Tinycast/Features/Extensions/Service/ExtensionWidgetManager.swift
-+++ b/Tinycast/Features/Extensions/Service/ExtensionWidgetManager.swift
+--- a/Tinycast/Features/RaycastExtensions/Service/ExtensionWidgetManager.swift
++++ b/Tinycast/Features/RaycastExtensions/Service/ExtensionWidgetManager.swift
 @@ -10,10 +10,18 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
          var id: UUID
          var extensionName: String
@@ -952,10 +1043,10 @@ index a0c1d92caec715a37a0cef739a3ca9831ac61c23..c912baf4e8be2c60deb8aed0676ecbe5
              guard let owner = installed.first(where: { $0.manifest.name == placement.extensionName })
              else { continue }
              digests[placement.id] = Self.digest(of: owner)
-diff --git a/Tinycast/Features/Extensions/Service/ExtensionWidgetStore.swift b/Tinycast/Features/Extensions/Service/ExtensionWidgetStore.swift
+diff --git a/Tinycast/Features/RaycastExtensions/Service/ExtensionWidgetStore.swift b/Tinycast/Features/RaycastExtensions/Service/ExtensionWidgetStore.swift
 index ef3e553732b283c02ad5eae7d8a854236b2b4269..d192244247d3eed766cb691a794a87bc6868026e 100644
---- a/Tinycast/Features/Extensions/Service/ExtensionWidgetStore.swift
-+++ b/Tinycast/Features/Extensions/Service/ExtensionWidgetStore.swift
+--- a/Tinycast/Features/RaycastExtensions/Service/ExtensionWidgetStore.swift
++++ b/Tinycast/Features/RaycastExtensions/Service/ExtensionWidgetStore.swift
 @@ -1,21 +1,18 @@
  import Foundation
  
@@ -1104,29 +1195,39 @@ index ef3e553732b283c02ad5eae7d8a854236b2b4269..d192244247d3eed766cb691a794a87bc
      private func scheduleFlush() {
          isDirty = true
          guard flushTask == nil else { return }
-diff --git a/Tinycast/Features/Extensions/Settings/ExtensionLibrary.swift b/Tinycast/Features/Extensions/Settings/ExtensionLibrary.swift
-index 4a42dc41ec94441c4177035198b62d8e36509a1d..e20ebc252281a540671aafb348b18741f97f570e 100644
---- a/Tinycast/Features/Extensions/Settings/ExtensionLibrary.swift
-+++ b/Tinycast/Features/Extensions/Settings/ExtensionLibrary.swift
-@@ -146,6 +146,13 @@ final class ExtensionLibrary {
-         mainApp.send(.setExtensionMenuBar(reference, enabled))
-     }
+diff --git a/Tinycast/Features/RaycastExtensions/Service/RaycastExtensionManager.swift b/Tinycast/Features/RaycastExtensions/Service/RaycastExtensionManager.swift
+index 522a9531d532b5c1c170ff876374df3b43fc9535..6ddf77a77b30d9f382588350444d23216b9f1924 100644
+--- a/Tinycast/Features/RaycastExtensions/Service/RaycastExtensionManager.swift
++++ b/Tinycast/Features/RaycastExtensions/Service/RaycastExtensionManager.swift
+@@ -160,6 +160,11 @@ final class RaycastExtensionManager: ExtensionRuntimeDelegate, ExtensionHostCont
  
-+    /// The launcher's widget row as the main app holds it; every change is asked of it.
-+    var widgetRow: [WidgetSource] { mirrored.widgets }
-+
-+    func setInWidgetRow(_ source: WidgetSource, isInRow: Bool) {
-+        mainApp.send(.setWidgetInRow(source, isInRow: isInRow))
+     // MARK: - Installed set
+ 
++    /// A frame's debounced write must land before the process goes.
++    func flushWidgetFrames() {
++        widgetStore.flush()
 +    }
 +
-     func preference(extension name: String, key: String) -> ExtensionPreferenceValue? {
-         if let edited = editedPreferences[name + "/" + key] { return edited }
-         return storage.preference(extension: name, key: key)
-diff --git a/Tinycast/Features/Extensions/Settings/ExtensionWidgetRow.swift b/Tinycast/Features/Extensions/Settings/ExtensionWidgetRow.swift
+     func refresh() async {
+         guard isEnabled else { return }
+         let found = await Task.detached(priority: .utility) { ExtensionCatalog.scan() }.value
+diff --git a/Tinycast/Features/RaycastExtensions/Service/RaycastExtensions.swift b/Tinycast/Features/RaycastExtensions/Service/RaycastExtensions.swift
+index fa71c7a9fe2da7eb79203b5ba118f32b8dac7ad2..316bccdf662a720762e0b8877f54c022697116be 100644
+--- a/Tinycast/Features/RaycastExtensions/Service/RaycastExtensions.swift
++++ b/Tinycast/Features/RaycastExtensions/Service/RaycastExtensions.swift
+@@ -162,6 +162,7 @@ final class RaycastExtensions {
+         var status = MainAppStatus.RaycastExtensions(
+             catalogRevision: manager.installed.hashValue,
+             updates: manager.updates.mapValues(\.title), updating: manager.updating)
++        status.widgets = core.widgetRow.placements.map(\.source)
+         for owner in manager.installed {
+             let name = owner.manifest.name
+             status.appearances[name] = manager.appearances.appearance(for: name)
+diff --git a/Tinycast/Features/RaycastExtensions/Settings/ExtensionWidgetRow.swift b/Tinycast/Features/RaycastExtensions/Settings/ExtensionWidgetRow.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..293335d501ba122042863f9a1295b5a3aba2838a
+index 0000000000000000000000000000000000000000..86bd241f6f6fc075446303b18b6a3a98c88ada89
 --- /dev/null
-+++ b/Tinycast/Features/Extensions/Settings/ExtensionWidgetRow.swift
++++ b/Tinycast/Features/RaycastExtensions/Settings/ExtensionWidgetRow.swift
 @@ -0,0 +1,61 @@
 +import SwiftUI
 +
@@ -1134,7 +1235,7 @@ index 0000000000000000000000000000000000000000..293335d501ba122042863f9a1295b5a3
 +struct ExtensionWidgetRow: View {
 +    let installed: InstalledExtension
 +    let widget: ExtensionWidget
-+    @Environment(ExtensionLibrary.self) private var library
++    @Environment(RaycastExtensionLibrary.self) private var library
 +
 +    private var source: WidgetSource {
 +        .extensionWidget(
@@ -1189,19 +1290,37 @@ index 0000000000000000000000000000000000000000..293335d501ba122042863f9a1295b5a3
 +
 +    private static var controlWidth: CGFloat { 160 }
 +}
-diff --git a/Tinycast/Features/Extensions/Settings/ExtensionsSettingsView.swift b/Tinycast/Features/Extensions/Settings/ExtensionsSettingsView.swift
-index e3070a0bcd1a7cb2c581d9938c9637a3fd572c2c..00237bf59c8068575edb3032b6018c4e58d7e745 100644
---- a/Tinycast/Features/Extensions/Settings/ExtensionsSettingsView.swift
-+++ b/Tinycast/Features/Extensions/Settings/ExtensionsSettingsView.swift
-@@ -211,6 +211,7 @@ struct ExtensionsSettingsView: View {
+diff --git a/Tinycast/Features/RaycastExtensions/Settings/RaycastExtensionLibrary.swift b/Tinycast/Features/RaycastExtensions/Settings/RaycastExtensionLibrary.swift
+index b8012a16939b8e65f9eaa406dfe16b7344830b0c..0bd92f946d0421f9c61be1a1bb0786a5baae36a3 100644
+--- a/Tinycast/Features/RaycastExtensions/Settings/RaycastExtensionLibrary.swift
++++ b/Tinycast/Features/RaycastExtensions/Settings/RaycastExtensionLibrary.swift
+@@ -146,6 +146,13 @@ final class RaycastExtensionLibrary {
+         mainApp.send(.setRaycastExtensionMenuBar(reference, enabled))
+     }
+ 
++    /// The launcher's widget row as the main app holds it; every change is asked of it.
++    var widgetRow: [WidgetSource] { mirrored.widgets }
++
++    func setInWidgetRow(_ source: WidgetSource, isInRow: Bool) {
++        mainApp.send(.setWidgetInRow(source, isInRow: isInRow))
++    }
++
+     func preference(extension name: String, key: String) -> ExtensionPreferenceValue? {
+         if let edited = editedPreferences[name + "/" + key] { return edited }
+         return storage.preference(extension: name, key: key)
+diff --git a/Tinycast/Features/RaycastExtensions/Settings/RaycastExtensionsSettingsView.swift b/Tinycast/Features/RaycastExtensions/Settings/RaycastExtensionsSettingsView.swift
+index 9a978ac5dfa5f8c47977a90520cfa117a1235ccb..0e56867376f941d783056a6a70e79848ca108114 100644
+--- a/Tinycast/Features/RaycastExtensions/Settings/RaycastExtensionsSettingsView.swift
++++ b/Tinycast/Features/RaycastExtensions/Settings/RaycastExtensionsSettingsView.swift
+@@ -309,6 +309,7 @@ struct RaycastExtensionsSettingsSections: View {
                  || entry.manifest.commands.contains {
-                     $0.title.localizedCaseInsensitiveContains(filter)
+                     $0.title.localizedCaseInsensitiveContains(state.filter)
                  }
-+                || entry.manifest.widgets.contains { $0.title.localizedCaseInsensitiveContains(filter) }
++                || entry.manifest.widgets.contains { $0.title.localizedCaseInsensitiveContains(state.filter) }
          }
      }
  
-@@ -472,7 +473,7 @@ private struct ExtensionDisclosure: View {
+@@ -541,7 +542,7 @@ private struct ExtensionDisclosure: View {
              verticalSpacing: Theme.Spacing.md
          ) {
              // No heading: these two are one idea, and first so 19 commands can't bury them.
@@ -1210,7 +1329,7 @@ index e3070a0bcd1a7cb2c581d9938c9637a3fd572c2c..00237bf59c8068575edb3032b6018c4e
              ExtensionIconRow(installed: installed)
  
              if !installed.manifest.preferences.isEmpty {
-@@ -487,14 +488,30 @@ private struct ExtensionDisclosure: View {
+@@ -556,14 +557,30 @@ private struct ExtensionDisclosure: View {
                  }
              }
  
@@ -1245,7 +1364,7 @@ index e3070a0bcd1a7cb2c581d9938c9637a3fd572c2c..00237bf59c8068575edb3032b6018c4e
          }
          // Indented under the row's icon, so the settings read as belonging to the row above them.
          .padding(.leading, Theme.Size.rowIcon + Theme.Spacing.lg)
-@@ -521,7 +538,10 @@ private struct ExtensionDisclosure: View {
+@@ -590,7 +607,10 @@ private struct ExtensionDisclosure: View {
  
      private var subtitle: String {
          let count = installed.manifest.commands.count
@@ -1257,277 +1376,11 @@ index e3070a0bcd1a7cb2c581d9938c9637a3fd572c2c..00237bf59c8068575edb3032b6018c4e
          let author = installed.manifest.author
          return author.isEmpty ? commands : "\(commands) · \(author)"
      }
-diff --git a/Tinycast/Features/Extensions/UI/Widgets/ExtensionWidgetCard.swift b/Tinycast/Features/Extensions/UI/Widgets/ExtensionWidgetCard.swift
-new file mode 100644
-index 0000000000000000000000000000000000000000..1734d05f2f909b29bdf5c77c3d2cfecb8fda68b8
---- /dev/null
-+++ b/Tinycast/Features/Extensions/UI/Widgets/ExtensionWidgetCard.swift
-@@ -0,0 +1,260 @@
-+import SwiftUI
-+
-+/// One extension widget drawn at a row width: a fixed-height card, whatever the template.
-+struct ExtensionWidgetCard: View {
-+    /// The extension behind a card, for the states that name it rather than draw a frame.
-+    struct Owner: Equatable {
-+        let title: String
-+        let iconPath: String?
-+        let assetsPath: String?
-+    }
-+
-+    let card: ExtensionWidgetManager.Card
-+    var owner: Owner?
-+    let span: Int
-+    /// Row geometry comes in from the strip: the extension card draws it, never decides it.
-+    let height: CGFloat
-+    let chrome: WidgetCardChrome
-+    var onCard: () -> Void = {}
-+    var onItem: (String) -> Void = { _ in }
-+    var onMedia: (ExtensionWidgetManager.Activation) -> Void = { _ in }
-+
-+    @Environment(\.metrics) private var metrics
-+    @State private var page = 0
-+
-+    var body: some View {
-+        HStack(spacing: metrics.scaled(ExtensionWidgetStyle.gap)) {
-+            content
-+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-+            if pages > 1 {
-+                WidgetPager(pages: pages, page: $page)
-+            }
-+        }
-+        .padding(metrics.scaled(ExtensionWidgetStyle.padding))
-+        .frame(maxWidth: .infinity)
-+        .frame(height: height)
-+        .background { surface }
-+        .contentShape(shape)
-+        .onTapGesture { if let content = card.content, content.hasCardAction != false { onCard() } }
-+        .environment(\.extensionWidgetActionableItems, card.content?.actionableItemIDs.map(Set.init))
-+        .onChange(of: pages) {
-+            page = min(page, max(pages - 1, 0))
-+        }
-+        .accessibilityElement(children: .contain)
-+        .accessibilityLabel(owner?.title ?? card.widgetName)
-+    }
-+
-+    private var shape: some Shape {
-+        RoundedRectangle(
-+            cornerRadius: metrics.scaled(ExtensionWidgetStyle.radius), style: .continuous)
-+    }
-+
-+    @ViewBuilder
-+    private var surface: some View {
-+        switch chrome {
-+        case .glass:
-+            shape.fill(.clear).glassEffect(.regular, in: shape)
-+        case .panel:
-+            shape.fill(ExtensionWidgetStyle.fill)
-+        }
-+    }
-+
-+    private var pages: Int {
-+        guard let widget = card.content else { return 1 }
-+        return ExtensionWidgetPaging.pages(of: widget, span: span)
-+    }
-+
-+    private var assetsPath: String? { owner?.assetsPath }
-+
-+    // MARK: - States
-+
-+    @ViewBuilder
-+    private var content: some View {
-+        if let widget = card.content {
-+            if let empty = widget.emptyState {
-+                message(empty.title, detail: empty.subtitle)
-+            } else {
-+                template(widget)
-+            }
-+        } else if card.needsSetup {
-+            message(owner?.title ?? card.extensionName, detail: String(localized: "Set Up Extension"))
-+        } else if let error = card.error {
-+            message(owner?.title ?? card.extensionName, detail: error)
-+        } else {
-+            placeholder
-+        }
-+    }
-+
-+    @ViewBuilder
-+    private func template(_ widget: ExtensionWidgetContent) -> some View {
-+        switch widget.template {
-+        case .list:
-+            if let list = widget.list {
-+                ExtensionWidgetListCard(
-+                    list: list, span: span, page: page, assetsPath: assetsPath, onItem: onItem)
-+            }
-+        case .stats:
-+            ExtensionWidgetStatsCard(
-+                stats: widget.stats ?? [], span: span, page: page, onItem: onItem)
-+        case .gauges:
-+            if let gauges = widget.gauges {
-+                ExtensionWidgetGaugesCard(gauges: gauges, span: span, page: page, onItem: onItem)
-+            }
-+        case .charts:
-+            ExtensionWidgetChartsCard(
-+                charts: widget.charts ?? [], span: span, page: page, onItem: onItem)
-+        case .media:
-+            if let media = widget.media {
-+                ExtensionWidgetMediaCard(media: media, assetsPath: assetsPath, onMedia: onMedia)
-+            }
-+        case .timer:
-+            if let timer = widget.timer {
-+                ExtensionWidgetTimerCard(timer: timer)
-+            }
-+        case .status:
-+            if let status = widget.status {
-+                ExtensionWidgetStatusCard(status: status)
-+            }
-+        }
-+    }
-+
-+    /// An extension's own icon over its name, then one line: what went wrong, or what to set up.
-+    private func message(_ title: String, detail: String?) -> some View {
-+        VStack(alignment: .leading, spacing: metrics.scaled(ExtensionWidgetStyle.messageSpacing)) {
-+            HStack(spacing: metrics.scaled(ExtensionWidgetStyle.gap)) {
-+                ExtensionIconView(
-+                    resolved: owner?.iconPath.map { ExtensionImage.Resolved(source: .file($0)) },
-+                    size: metrics.scaled(ExtensionWidgetStyle.messageIcon))
-+                Text(title)
-+                    .font(.system(size: metrics.scaled(ExtensionWidgetStyle.title), weight: .semibold))
-+                    .lineLimit(1)
-+            }
-+            if let detail {
-+                Text(detail)
-+                    .font(.system(size: metrics.scaled(ExtensionWidgetStyle.caption)))
-+                    .foregroundStyle(Theme.Colors.textSecondary)
-+                    .lineLimit(1)
-+            }
-+        }
-+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-+    }
-+
-+    private var placeholder: some View {
-+        VStack(alignment: .leading, spacing: metrics.scaled(ExtensionWidgetStyle.gap)) {
-+            RoundedRectangle(cornerRadius: metrics.scaled(3), style: .continuous)
-+                .fill(Theme.Colors.textPrimary.opacity(0.10))
-+                .frame(width: metrics.scaled(56), height: metrics.scaled(14))
-+            RoundedRectangle(cornerRadius: metrics.scaled(3), style: .continuous)
-+                .fill(Theme.Colors.textPrimary.opacity(0.06))
-+                .frame(width: metrics.scaled(92), height: metrics.scaled(8))
-+        }
-+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-+        .accessibilityHidden(true)
-+    }
-+}
-+
-+/// How many items one card page holds at a given width: Raycast scales a page with the span.
-+enum ExtensionWidgetPaging {
-+    static func columns(span: Int) -> Int {
-+        switch span {
-+        case 12...: 4
-+        case 9..<12: 3
-+        case 6..<9: 2
-+        default: 1
-+        }
-+    }
-+
-+    static func listSize(_ layout: ExtensionWidgetContent.List.Layout, span: Int) -> Int {
-+        layout == .tiles ? columns(span: span) : min(3, columns(span: span))
-+    }
-+
-+    /// Stats and gauges share the row of cells, so they share the count.
-+    static func rowSize(span: Int) -> Int { columns(span: span) }
-+
-+    static func chartSize(span: Int) -> Int { span >= 9 ? 2 : 1 }
-+
-+    /// An item count as pages: at most four, and one page when everything fits.
-+    static func pages(count: Int, perPage: Int) -> Int {
-+        guard perPage > 0, count > perPage else { return 1 }
-+        return min(4, (count + perPage - 1) / perPage)
-+    }
-+
-+    static func pages(of widget: ExtensionWidgetContent, span: Int) -> Int {
-+        pages(count: itemCount(of: widget), perPage: size(of: widget, span: span))
-+    }
-+
-+    static func size(of widget: ExtensionWidgetContent, span: Int) -> Int {
-+        switch widget.template {
-+        case .list:
-+            listSize(widget.list?.layout ?? .tiles, span: span)
-+        case .stats, .gauges: rowSize(span: span)
-+        case .charts: chartSize(span: span)
-+        case .media, .timer, .status: 1
-+        }
-+    }
-+
-+    static func slice<Item>(_ items: [Item], perPage: Int, page: Int) -> ArraySlice<Item> {
-+        guard perPage > 0 else { return items[...] }
-+        let start = min(page * perPage, items.count)
-+        return items[start..<min(start + perPage, items.count)]
-+    }
-+
-+    private static func itemCount(of widget: ExtensionWidgetContent) -> Int {
-+        switch widget.template {
-+        case .list: widget.list?.items.count ?? 0
-+        case .stats: widget.stats?.count ?? 0
-+        case .gauges: widget.gauges?.items.count ?? 0
-+        case .charts: widget.charts?.count ?? 0
-+        case .media, .timer, .status: 1
-+        }
-+    }
-+}
-+
-+/// Small vertical dots on the trailing edge: one per page, the current one inked.
-+private struct WidgetPager: View {
-+    let pages: Int
-+    @Binding var page: Int
-+
-+    var body: some View {
-+        VStack(spacing: Theme.Spacing.xxs) {
-+            ForEach(0..<pages, id: \.self) { index in
-+                Circle()
-+                    .fill(index == page ? Theme.Colors.textSecondary : Theme.Colors.textTertiary)
-+                    .frame(width: 3, height: 3)
-+                    .frame(width: 9, height: 9)
-+                    .contentShape(.circle)
-+                    .onTapGesture { page = index }
-+            }
-+        }
-+        .accessibilityHidden(true)
-+    }
-+}
-+
-+/// Card colours and type the extension surface owns; `Theme` stays the token source.
-+enum ExtensionWidgetStyle {
-+    static let padding: CGFloat = 14
-+    /// Concentric with the panel's 26, as `Radius.roomCard` is.
-+    static let radius: CGFloat = 16
-+    static let gap: CGFloat = 8
-+    static let messageSpacing: CGFloat = 4
-+    static let messageIcon: CGFloat = 18
-+    static let artwork: CGFloat = 48
-+    static let title: CGFloat = 13
-+    static let caption: CGFloat = 11
-+    static let hero: CGFloat = 24
-+    static let status: CGFloat = 17
-+    static let bar: CGFloat = 3
-+    static let mediaButton: CGFloat = 26
-+    static let mediaControl: CGFloat = 18
-+
-+    static var fill: Color { Theme.Colors.ramp(dark: 0.06, light: 0.045) }
-+    static var track: Color { Theme.Colors.ramp(dark: 0.10, light: 0.09) }
-+    static var tile: Color { Theme.Colors.ramp(dark: 0.045, light: 0.035) }
-+    /// The media button is white on the dark card, so its light branch inverts to stay visible.
-+    static var buttonFill: Color {
-+        Theme.Colors.adaptive(dark: .srgbInk(1, alpha: 1), light: .srgbInk(0.12, alpha: 1))
-+    }
-+    static var buttonInk: Color {
-+        Theme.Colors.adaptive(dark: .srgbInk(0, alpha: 0.9), light: .srgbInk(1, alpha: 1))
-+    }
-+}
-diff --git a/Tinycast/Features/Extensions/UI/Widgets/ExtensionWidgetTemplateViews.swift b/Tinycast/Features/Extensions/UI/Widgets/ExtensionWidgetTemplateViews.swift
+diff --git a/Tinycast/Features/RaycastExtensions/UI/Widgets/ExtensionWidgetTemplateViews.swift b/Tinycast/Features/RaycastExtensions/UI/Widgets/ExtensionWidgetTemplateViews.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..4c0eb3c6936854e2a71e9a6ec6b650ad4baa2385
 --- /dev/null
-+++ b/Tinycast/Features/Extensions/UI/Widgets/ExtensionWidgetTemplateViews.swift
++++ b/Tinycast/Features/RaycastExtensions/UI/Widgets/ExtensionWidgetTemplateViews.swift
 @@ -0,0 +1,742 @@
 +import SwiftUI
 +
@@ -2271,116 +2124,277 @@ index 0000000000000000000000000000000000000000..4c0eb3c6936854e2a71e9a6ec6b650ad
 +    /// Item ids with an action of their own; nil for a frame saved before this was recorded.
 +    @Entry var extensionWidgetActionableItems: Set<String>?
 +}
-diff --git a/Tinycast/Features/Launcher/UI/LauncherScreen.swift b/Tinycast/Features/Launcher/UI/LauncherScreen.swift
-index 382bd4587d4c3166f55543243a58a785d9f420ea..f1c9122a3c91493e1894d249c9d5ef1563b9754c 100644
---- a/Tinycast/Features/Launcher/UI/LauncherScreen.swift
-+++ b/Tinycast/Features/Launcher/UI/LauncherScreen.swift
-@@ -558,50 +558,56 @@ struct LauncherScreen: PaletteScreen {
- 
-     @ViewBuilder
-     private func content(selection: Int, scroll: ScrollIntent) -> some View {
--        LauncherList(
--            results: results,
--            selectedRowID: row(at: selection)?.id,
--            favorites: pinnedFavorites,
--            meetingCount: meetingCount,
--            suggestionCount: suggestionCount,
--            matchCount: matchCount,
--            numbersResults: !pinsFavorites,
--            scroll: scroll,
--            widgetSlots: widgetSlots,
--            selectedWidget: selection == 0 ? selectedWidget : nil,
--            onWidgetActions: { kind in
--                vm.selectedWidget = kind
--                vm.selection = 0
--                openActions()
--            },
--            card: leadCard,
--            cardSelected: isCardSelected(selection),
--            onActivateCard: {
--                vm.selection = cardIndex
--                activate(at: cardIndex)
--            },
--            onCardActions: {
--                guard hasPrimaryAction(at: cardIndex) else { return }
--                vm.selection = cardIndex
--                openActions()
--            },
--            onActivate: {
--                core.launcherCoordinator.launch(
--                    $0, searchQuery: vm.query, arguments: core.launcherCoordinator.argumentValues(for: $0))
--            },
--            onActions: { app in
--                if let index = rows.firstIndex(of: .entry(app)) { vm.selection = index }
--                openActions()
--            },
--            onActivateFavorite: { _ = launchFavorite(at: $0) },
--            onFavoriteActions: {
--                vm.selection = $0 + entryStart
--                openActions()
--            },
--            onDropped: { core.paletteCoordinator.dragLanded() },
--            files: fileSection,
--            fallbacks: fallbackSection
--        )
-+        VStack(spacing: 0) {
-+            // Pinned above the list and outside it, so the strip takes no selection index.
-+            if WidgetStrip.shows(core) {
-+                WidgetStrip(chrome: .panel)
+diff --git a/Tinycast/Features/RaycastExtensions/UI/Widgets/RaycastExtensionWidgetCard.swift b/Tinycast/Features/RaycastExtensions/UI/Widgets/RaycastExtensionWidgetCard.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..ce3a7431da0cae0e0fbd7667791ef751a3b2b4b4
+--- /dev/null
++++ b/Tinycast/Features/RaycastExtensions/UI/Widgets/RaycastExtensionWidgetCard.swift
+@@ -0,0 +1,260 @@
++import SwiftUI
++
++/// One extension widget drawn at a row width: a fixed-height card, whatever the template.
++struct RaycastExtensionWidgetCard: View {
++    /// The extension behind a card, for the states that name it rather than draw a frame.
++    struct Owner: Equatable {
++        let title: String
++        let iconPath: String?
++        let assetsPath: String?
++    }
++
++    let card: ExtensionWidgetManager.Card
++    var owner: Owner?
++    let span: Int
++    /// Row geometry comes in from the strip: the extension card draws it, never decides it.
++    let height: CGFloat
++    let chrome: WidgetCardChrome
++    var onCard: () -> Void = {}
++    var onItem: (String) -> Void = { _ in }
++    var onMedia: (ExtensionWidgetManager.Activation) -> Void = { _ in }
++
++    @Environment(\.metrics) private var metrics
++    @State private var page = 0
++
++    var body: some View {
++        HStack(spacing: metrics.scaled(ExtensionWidgetStyle.gap)) {
++            content
++                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
++            if pages > 1 {
++                WidgetPager(pages: pages, page: $page)
 +            }
-+            LauncherList(
-+                results: results,
-+                selectedRowID: row(at: selection)?.id,
-+                favorites: pinnedFavorites,
-+                meetingCount: meetingCount,
-+                suggestionCount: suggestionCount,
-+                matchCount: matchCount,
-+                numbersResults: !pinsFavorites,
-+                scroll: scroll,
-+                widgetSlots: widgetSlots,
-+                selectedWidget: selection == 0 ? selectedWidget : nil,
-+                onWidgetActions: { kind in
-+                    vm.selectedWidget = kind
-+                    vm.selection = 0
-+                    openActions()
-+                },
-+                card: leadCard,
-+                cardSelected: isCardSelected(selection),
-+                onActivateCard: {
-+                    vm.selection = cardIndex
-+                    activate(at: cardIndex)
-+                },
-+                onCardActions: {
-+                    guard hasPrimaryAction(at: cardIndex) else { return }
-+                    vm.selection = cardIndex
-+                    openActions()
-+                },
-+                onActivate: {
-+                    core.launcherCoordinator.launch(
-+                        $0, searchQuery: vm.query, arguments: core.launcherCoordinator.argumentValues(for: $0))
-+                },
-+                onActions: { app in
-+                    if let index = rows.firstIndex(of: .entry(app)) { vm.selection = index }
-+                    openActions()
-+                },
-+                onActivateFavorite: { _ = launchFavorite(at: $0) },
-+                onFavoriteActions: {
-+                    vm.selection = $0 + entryStart
-+                    openActions()
-+                },
-+                onDropped: { core.paletteCoordinator.dragLanded() },
-+                files: fileSection,
-+                fallbacks: fallbackSection
-+            )
 +        }
-     }
- 
-     private var fileSection: LauncherList.FileSection? {
++        .padding(metrics.scaled(ExtensionWidgetStyle.padding))
++        .frame(maxWidth: .infinity)
++        .frame(height: height)
++        .background { surface }
++        .contentShape(shape)
++        .onTapGesture { if let content = card.content, content.hasCardAction != false { onCard() } }
++        .environment(\.extensionWidgetActionableItems, card.content?.actionableItemIDs.map(Set.init))
++        .onChange(of: pages) {
++            page = min(page, max(pages - 1, 0))
++        }
++        .accessibilityElement(children: .contain)
++        .accessibilityLabel(owner?.title ?? card.widgetName)
++    }
++
++    private var shape: some Shape {
++        RoundedRectangle(
++            cornerRadius: metrics.scaled(ExtensionWidgetStyle.radius), style: .continuous)
++    }
++
++    @ViewBuilder
++    private var surface: some View {
++        switch chrome {
++        case .glass:
++            shape.fill(.clear).glassEffect(.regular, in: shape)
++        case .panel:
++            shape.fill(ExtensionWidgetStyle.fill)
++        }
++    }
++
++    private var pages: Int {
++        guard let widget = card.content else { return 1 }
++        return ExtensionWidgetPaging.pages(of: widget, span: span)
++    }
++
++    private var assetsPath: String? { owner?.assetsPath }
++
++    // MARK: - States
++
++    @ViewBuilder
++    private var content: some View {
++        if let widget = card.content {
++            if let empty = widget.emptyState {
++                message(empty.title, detail: empty.subtitle)
++            } else {
++                template(widget)
++            }
++        } else if card.needsSetup {
++            message(owner?.title ?? card.extensionName, detail: String(localized: "Set Up Extension"))
++        } else if let error = card.error {
++            message(owner?.title ?? card.extensionName, detail: error)
++        } else {
++            placeholder
++        }
++    }
++
++    @ViewBuilder
++    private func template(_ widget: ExtensionWidgetContent) -> some View {
++        switch widget.template {
++        case .list:
++            if let list = widget.list {
++                ExtensionWidgetListCard(
++                    list: list, span: span, page: page, assetsPath: assetsPath, onItem: onItem)
++            }
++        case .stats:
++            ExtensionWidgetStatsCard(
++                stats: widget.stats ?? [], span: span, page: page, onItem: onItem)
++        case .gauges:
++            if let gauges = widget.gauges {
++                ExtensionWidgetGaugesCard(gauges: gauges, span: span, page: page, onItem: onItem)
++            }
++        case .charts:
++            ExtensionWidgetChartsCard(
++                charts: widget.charts ?? [], span: span, page: page, onItem: onItem)
++        case .media:
++            if let media = widget.media {
++                ExtensionWidgetMediaCard(media: media, assetsPath: assetsPath, onMedia: onMedia)
++            }
++        case .timer:
++            if let timer = widget.timer {
++                ExtensionWidgetTimerCard(timer: timer)
++            }
++        case .status:
++            if let status = widget.status {
++                ExtensionWidgetStatusCard(status: status)
++            }
++        }
++    }
++
++    /// An extension's own icon over its name, then one line: what went wrong, or what to set up.
++    private func message(_ title: String, detail: String?) -> some View {
++        VStack(alignment: .leading, spacing: metrics.scaled(ExtensionWidgetStyle.messageSpacing)) {
++            HStack(spacing: metrics.scaled(ExtensionWidgetStyle.gap)) {
++                ExtensionIconView(
++                    resolved: owner?.iconPath.map { ExtensionImage.Resolved(source: .file($0)) },
++                    size: metrics.scaled(ExtensionWidgetStyle.messageIcon))
++                Text(title)
++                    .font(.system(size: metrics.scaled(ExtensionWidgetStyle.title), weight: .semibold))
++                    .lineLimit(1)
++            }
++            if let detail {
++                Text(detail)
++                    .font(.system(size: metrics.scaled(ExtensionWidgetStyle.caption)))
++                    .foregroundStyle(Theme.Colors.textSecondary)
++                    .lineLimit(1)
++            }
++        }
++        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
++    }
++
++    private var placeholder: some View {
++        VStack(alignment: .leading, spacing: metrics.scaled(ExtensionWidgetStyle.gap)) {
++            RoundedRectangle(cornerRadius: metrics.scaled(3), style: .continuous)
++                .fill(Theme.Colors.textPrimary.opacity(0.10))
++                .frame(width: metrics.scaled(56), height: metrics.scaled(14))
++            RoundedRectangle(cornerRadius: metrics.scaled(3), style: .continuous)
++                .fill(Theme.Colors.textPrimary.opacity(0.06))
++                .frame(width: metrics.scaled(92), height: metrics.scaled(8))
++        }
++        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
++        .accessibilityHidden(true)
++    }
++}
++
++/// How many items one card page holds at a given width: Raycast scales a page with the span.
++enum ExtensionWidgetPaging {
++    static func columns(span: Int) -> Int {
++        switch span {
++        case 12...: 4
++        case 9..<12: 3
++        case 6..<9: 2
++        default: 1
++        }
++    }
++
++    static func listSize(_ layout: ExtensionWidgetContent.List.Layout, span: Int) -> Int {
++        layout == .tiles ? columns(span: span) : min(3, columns(span: span))
++    }
++
++    /// Stats and gauges share the row of cells, so they share the count.
++    static func rowSize(span: Int) -> Int { columns(span: span) }
++
++    static func chartSize(span: Int) -> Int { span >= 9 ? 2 : 1 }
++
++    /// An item count as pages: at most four, and one page when everything fits.
++    static func pages(count: Int, perPage: Int) -> Int {
++        guard perPage > 0, count > perPage else { return 1 }
++        return min(4, (count + perPage - 1) / perPage)
++    }
++
++    static func pages(of widget: ExtensionWidgetContent, span: Int) -> Int {
++        pages(count: itemCount(of: widget), perPage: size(of: widget, span: span))
++    }
++
++    static func size(of widget: ExtensionWidgetContent, span: Int) -> Int {
++        switch widget.template {
++        case .list:
++            listSize(widget.list?.layout ?? .tiles, span: span)
++        case .stats, .gauges: rowSize(span: span)
++        case .charts: chartSize(span: span)
++        case .media, .timer, .status: 1
++        }
++    }
++
++    static func slice<Item>(_ items: [Item], perPage: Int, page: Int) -> ArraySlice<Item> {
++        guard perPage > 0 else { return items[...] }
++        let start = min(page * perPage, items.count)
++        return items[start..<min(start + perPage, items.count)]
++    }
++
++    private static func itemCount(of widget: ExtensionWidgetContent) -> Int {
++        switch widget.template {
++        case .list: widget.list?.items.count ?? 0
++        case .stats: widget.stats?.count ?? 0
++        case .gauges: widget.gauges?.items.count ?? 0
++        case .charts: widget.charts?.count ?? 0
++        case .media, .timer, .status: 1
++        }
++    }
++}
++
++/// Small vertical dots on the trailing edge: one per page, the current one inked.
++private struct WidgetPager: View {
++    let pages: Int
++    @Binding var page: Int
++
++    var body: some View {
++        VStack(spacing: Theme.Spacing.xxs) {
++            ForEach(0..<pages, id: \.self) { index in
++                Circle()
++                    .fill(index == page ? Theme.Colors.textSecondary : Theme.Colors.textTertiary)
++                    .frame(width: 3, height: 3)
++                    .frame(width: 9, height: 9)
++                    .contentShape(.circle)
++                    .onTapGesture { page = index }
++            }
++        }
++        .accessibilityHidden(true)
++    }
++}
++
++/// Card colours and type the extension surface owns; `Theme` stays the token source.
++enum ExtensionWidgetStyle {
++    static let padding: CGFloat = 14
++    /// Concentric with the panel's 26, as `Radius.roomCard` is.
++    static let radius: CGFloat = 16
++    static let gap: CGFloat = 8
++    static let messageSpacing: CGFloat = 4
++    static let messageIcon: CGFloat = 18
++    static let artwork: CGFloat = 48
++    static let title: CGFloat = 13
++    static let caption: CGFloat = 11
++    static let hero: CGFloat = 24
++    static let status: CGFloat = 17
++    static let bar: CGFloat = 3
++    static let mediaButton: CGFloat = 26
++    static let mediaControl: CGFloat = 18
++
++    static var fill: Color { Theme.Colors.ramp(dark: 0.06, light: 0.045) }
++    static var track: Color { Theme.Colors.ramp(dark: 0.10, light: 0.09) }
++    static var tile: Color { Theme.Colors.ramp(dark: 0.045, light: 0.035) }
++    /// The media button is white on the dark card, so its light branch inverts to stay visible.
++    static var buttonFill: Color {
++        Theme.Colors.adaptive(dark: .srgbInk(1, alpha: 1), light: .srgbInk(0.12, alpha: 1))
++    }
++    static var buttonInk: Color {
++        Theme.Colors.adaptive(dark: .srgbInk(0, alpha: 0.9), light: .srgbInk(1, alpha: 1))
++    }
++}
 diff --git a/Tinycast/Features/Settings/Service/MainAppStatus.swift b/Tinycast/Features/Settings/Service/MainAppStatus.swift
-index f3376a80d28e4deec4c456084190cf4b867c1b69..616c75e00dd6e954bfc78ff590e0e2728dca841e 100644
+index db24e4ab7ee718e4cdec8c92f193fa88cc215384..76ad614146e3a90337072e3677c98944ca5d0c2e 100644
 --- a/Tinycast/Features/Settings/Service/MainAppStatus.swift
 +++ b/Tinycast/Features/Settings/Service/MainAppStatus.swift
-@@ -45,6 +45,8 @@ struct MainAppStatus: Codable, Equatable, Sendable {
+@@ -46,6 +46,8 @@ struct MainAppStatus: Codable, Equatable, Sendable {
          var appearances: [String: ExtensionAppearance] = [:]
          /// By command entry ID; the menu-bar snapshot stays behind, as no pane draws it.
          var commands: [String: ExtensionCommandMetadata] = [:]
@@ -2390,31 +2404,30 @@ index f3376a80d28e4deec4c456084190cf4b867c1b69..616c75e00dd6e954bfc78ff590e0e272
  
      struct Updates: Codable, Equatable, Sendable {
 diff --git a/Tinycast/Features/Settings/Service/SettingsAction.swift b/Tinycast/Features/Settings/Service/SettingsAction.swift
-index a7a67a1ac89f50584d753bf130af333057ade219..065aae035920064a11d9bada892c60c8ba2a28b3 100644
+index a7a3bfd9c90848e56935b8d22cdcfb00e8609257..cf57088ca9468335e679bccde3eaef4a79380f94 100644
 --- a/Tinycast/Features/Settings/Service/SettingsAction.swift
 +++ b/Tinycast/Features/Settings/Service/SettingsAction.swift
-@@ -41,6 +41,7 @@ enum SettingsAction: Codable, Sendable {
-     case setExtensionBackground(ExtensionCommandRef, Bool)
-     case setExtensionMenuBar(ExtensionCommandRef, Bool)
-     case setExtensionPreference(String, key: String, ExtensionPreferenceValue?)
+@@ -42,6 +42,7 @@ enum SettingsAction: Codable, Sendable {
+     case setRaycastExtensionBackground(ExtensionCommandRef, Bool)
+     case setRaycastExtensionMenuBar(ExtensionCommandRef, Bool)
+     case setRaycastExtensionPreference(String, key: String, ExtensionPreferenceValue?)
 +    case setWidgetInRow(WidgetSource, isInRow: Bool)
      case discardBackup(UUID)
      case checkForUpdates
      case setUpdateTrack(UpdateTrack)  // tinycast-rosebled
 diff --git a/Tinycast/Features/Settings/Service/SettingsProcessController.swift b/Tinycast/Features/Settings/Service/SettingsProcessController.swift
-index 22eefe6036ab33b215aa330957e0b7d4bc0cb594..f1d78ac3687272de2089b46a0b2912a1b9352d51 100644
+index b5145db2acd2378e84885800b9584547a9ca6a5e..90057b3c65c4605cf1383dedd624e7a64167d3b4 100644
 --- a/Tinycast/Features/Settings/Service/SettingsProcessController.swift
 +++ b/Tinycast/Features/Settings/Service/SettingsProcessController.swift
-@@ -231,7 +231,18 @@ final class SettingsProcessController {
-             core.extensionCoordinator.setMenuBarEnabled(enabled, reference: reference)
-             send(makeStatus())
-         case .setExtensionPreference(let name, let key, let value):
--            core.extensions.storage.setPreference(extension: name, key: key, value: value)
-+            let storage = core.extensions.storage
+@@ -228,7 +228,18 @@ final class SettingsProcessController {
+         case .setRaycastExtensionMenuBar(let reference, let enabled):
+             core.raycastExtensions.coordinator.setMenuBarEnabled(enabled, reference: reference)
+         case .setRaycastExtensionPreference(let name, let key, let value):
++            let storage = core.raycastExtensions.manager.storage
 +            // A settings row re-saves its value on appear, which must not rerun every widget.
 +            guard storage.preference(extension: name, key: key) != value else { break }
-+            storage.setPreference(extension: name, key: key, value: value)
-+            core.extensions.widgets?.refresh(extensionName: name)
+             core.raycastExtensions.setPreference(extension: name, key: key, value: value)
++            core.raycastExtensions.manager.widgets?.refresh(extensionName: name)
 +        case .setWidgetInRow(let source, let isInRow):
 +            if isInRow {
 +                core.widgetRow.add(source)
@@ -2425,14 +2438,6 @@ index 22eefe6036ab33b215aa330957e0b7d4bc0cb594..f1d78ac3687272de2089b46a0b2912a1
          case .discardBackup(let id):
              if stagedBackup?.preview.id == id { discardStagedBackup() }
          case .checkForUpdates:
-@@ -442,6 +453,7 @@ final class SettingsProcessController {
-         var status = MainAppStatus.Extensions(
-             catalogRevision: extensions.installed.hashValue,
-             updates: extensions.updates.mapValues(\.title), updating: extensions.updating)
-+        status.widgets = core.widgetRow.placements.map(\.source)
-         for owner in extensions.installed {
-             let name = owner.manifest.name
-             status.appearances[name] = extensions.appearances.appearance(for: name)
 diff --git a/Tinycast/Features/Widgets/Model/WidgetPlacement.swift b/Tinycast/Features/Widgets/Model/WidgetPlacement.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..ebb424c5ccee8731f579dacdda2d24bce79168b8
@@ -2466,12 +2471,12 @@ index 0000000000000000000000000000000000000000..ebb424c5ccee8731f579dacdda2d24bc
 +        }
 +    }
 +}
-diff --git a/Tinycast/Features/Extensions/Model/ExtensionWidgetLayout.swift b/Tinycast/Features/Widgets/Model/WidgetRowLayout.swift
+diff --git a/Tinycast/Features/RaycastExtensions/Model/ExtensionWidgetLayout.swift b/Tinycast/Features/Widgets/Model/WidgetRowLayout.swift
 similarity index 98%
-rename from Tinycast/Features/Extensions/Model/ExtensionWidgetLayout.swift
+rename from Tinycast/Features/RaycastExtensions/Model/ExtensionWidgetLayout.swift
 rename to Tinycast/Features/Widgets/Model/WidgetRowLayout.swift
 index f2e5f0846e43514e04a452d0eb3f69a8ab6c5087..5e3107312f8c79f4eaeb31439c87ed9f260c15bb 100644
---- a/Tinycast/Features/Extensions/Model/ExtensionWidgetLayout.swift
+--- a/Tinycast/Features/RaycastExtensions/Model/ExtensionWidgetLayout.swift
 +++ b/Tinycast/Features/Widgets/Model/WidgetRowLayout.swift
 @@ -1,7 +1,7 @@
  import Foundation
@@ -2622,12 +2627,12 @@ index 0000000000000000000000000000000000000000..9084ff6411f1aba818bf60fa12d1c251
 +    }
 +}
 diff --git a/Tinycast/Features/Widgets/Settings/WidgetsSettingsView.swift b/Tinycast/Features/Widgets/Settings/WidgetsSettingsView.swift
-index 87a582b12652dfd6c0ef3fc4b1a04d123ad60037..9b6277a3aa266470d1028896567ddb3a615ddab7 100644
+index c506c95b20b763b5cbb7207bbfb95878073debb2..44f63f3bedc040ed7c4bc8f2e3daeb86d77eaeba 100644
 --- a/Tinycast/Features/Widgets/Settings/WidgetsSettingsView.swift
 +++ b/Tinycast/Features/Widgets/Settings/WidgetsSettingsView.swift
-@@ -34,7 +34,7 @@ struct WidgetsSettingsView: View {
-                     }
+@@ -47,7 +47,7 @@ struct WidgetsSettingsView: View {
                  }
+                 compactModeRow
                  if !layout.slots.isEmpty {
 -                    WidgetStrip(slots: layout.slots) { slot in
 +                    WidgetSlotStrip(slots: layout.slots) { slot in
@@ -2645,10 +2650,10 @@ index 0000000000000000000000000000000000000000..9b4626513f8988f88ce6f665be3c0683
 +    case glass, panel
 +}
 diff --git a/Tinycast/Features/Widgets/UI/WidgetRow.swift b/Tinycast/Features/Widgets/UI/WidgetRow.swift
-index 59a2c981a068ec5bbf4155a4ac202f98d5bd027e..fc1f99f8cd362ae7666c94be3b7f7a8894a63d40 100644
+index eda7da1baeb07573c09236bb4c0401064ffa2699..59736585c55e9193edeb63e6e62c53bb47001e9d 100644
 --- a/Tinycast/Features/Widgets/UI/WidgetRow.swift
 +++ b/Tinycast/Features/Widgets/UI/WidgetRow.swift
-@@ -37,7 +37,7 @@ extension WidgetLayout {
+@@ -44,7 +44,7 @@ extension WidgetLayout {
      }
  }
  
@@ -2657,18 +2662,18 @@ index 59a2c981a068ec5bbf4155a4ac202f98d5bd027e..fc1f99f8cd362ae7666c94be3b7f7a88
      @Environment(\.metrics) private var metrics
      let slots: [WidgetLayout.Slot]
      @ViewBuilder let content: (WidgetLayout.Slot) -> Content
-@@ -79,7 +79,7 @@ struct WidgetRow: View {
+@@ -88,7 +88,7 @@ struct WidgetRow: View {
          let place = kinds.contains(.weather) ? widgets.settings.weatherPlace : nil
          let flight = kinds.contains(.flightTracker) ? widgets.flightNumber : nil
          let center = NSWorkspace.shared.notificationCenter
 -        WidgetStrip(slots: slots) { slot in
 +        WidgetSlotStrip(slots: slots) { slot in
-             WidgetCard(slot: slot, selected: selected == slot.kind, active: active)
-                 .contentShape(Rectangle())
-                 .onRightClick { onActions(slot.kind) }
+             WidgetCard(
+                 slot: slot, selected: selected == slot.kind, active: active, shape: shape(for: slot.kind)
+             )
 diff --git a/Tinycast/Features/Widgets/UI/WidgetStrip.swift b/Tinycast/Features/Widgets/UI/WidgetStrip.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..ce1413eb8cf7c014283425026eefae237f9fef6f
+index 0000000000000000000000000000000000000000..baaddd53e0254ed3fb9874be6edcc750d978e2c9
 --- /dev/null
 +++ b/Tinycast/Features/Widgets/UI/WidgetStrip.swift
 @@ -0,0 +1,99 @@
@@ -2681,7 +2686,7 @@ index 0000000000000000000000000000000000000000..ce1413eb8cf7c014283425026eefae23
 +    @Environment(\.metrics) private var metrics
 +    @Environment(WidgetRowStore.self) private var row
 +    @Environment(PaletteState.self) private var palette
-+    @Environment(ExtensionManager.self) private var extensions
++    @Environment(RaycastExtensionManager.self) private var extensions
 +
 +    /// The card height: the strip owns the row's geometry, whatever draws inside a card.
 +    static func cardHeight(metrics: InterfaceMetrics) -> CGFloat {
@@ -2701,7 +2706,7 @@ index 0000000000000000000000000000000000000000..ce1413eb8cf7c014283425026eefae23
 +        }
 +        guard core.palette.query.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
 +        let needsExtensions = row.placements.contains { $0.source.extensionWidget != nil }
-+        return !needsExtensions || core.extensions.isEnabled
++        return !needsExtensions || core.raycastExtensions.manager.isEnabled
 +    }
 +
 +    var body: some View {
@@ -2730,7 +2735,7 @@ index 0000000000000000000000000000000000000000..ce1413eb8cf7c014283425026eefae23
 +    }
 +
 +    private func cardView(_ card: ExtensionWidgetManager.Card, span: Int) -> some View {
-+        ExtensionWidgetCard(
++        RaycastExtensionWidgetCard(
 +            card: card, owner: owner(of: card), span: span,
 +            height: Self.cardHeight(metrics: metrics), chrome: chrome,
 +            onCard: {
@@ -2744,9 +2749,9 @@ index 0000000000000000000000000000000000000000..ce1413eb8cf7c014283425026eefae23
 +            })
 +    }
 +
-+    private func owner(of card: ExtensionWidgetManager.Card) -> ExtensionWidgetCard.Owner? {
++    private func owner(of card: ExtensionWidgetManager.Card) -> RaycastExtensionWidgetCard.Owner? {
 +        guard let installed = extensions.extensionNamed(card.extensionName) else { return nil }
-+        return ExtensionWidgetCard.Owner(
++        return RaycastExtensionWidgetCard.Owner(
 +            title: installed.title, iconPath: installed.iconPath,
 +            assetsPath: installed.assetsPath)
 +    }
@@ -2772,49 +2777,51 @@ index 0000000000000000000000000000000000000000..ce1413eb8cf7c014283425026eefae23
 +    }
 +}
 diff --git a/Tinycast/Palette/PaletteEnvironment.swift b/Tinycast/Palette/PaletteEnvironment.swift
-index a58b4d7e0ce2db40a9e4c78e9dab8e8c2c6440a5..aa37da2e8bb7ee84bd00109c0111864094be8639 100644
+index 868c4826cb3b18a3c13f465c7d4ea14d266175ae..5ece8034bfbf5873e1deeb84ae0cba659ed73908 100644
 --- a/Tinycast/Palette/PaletteEnvironment.swift
 +++ b/Tinycast/Palette/PaletteEnvironment.swift
 @@ -39,6 +39,7 @@ extension View {
+             .environment(core.quicklinks)
              .environment(core.snippetsStore)
-             .environment(core.extensions)
              .environment(core.calendarStore)
 +            .environment(core.widgetRow)
              .environment(core.meetingClock)
              .environment(core.updateCoordinator)
              .motionScope()
 diff --git a/Tinycast/Palette/PaletteWindowController.swift b/Tinycast/Palette/PaletteWindowController.swift
-index eaa60c0a520efcd4ec69909d2382d328425d8c10..5538b403e7d1a01c21492f2bcc3ff7599656fb85 100644
+index 302f338cca37fc25ddfd820337874c465795a6f4..0d00e03d561709b2c9741d66120c17e62b790b82 100644
 --- a/Tinycast/Palette/PaletteWindowController.swift
 +++ b/Tinycast/Palette/PaletteWindowController.swift
-@@ -500,7 +500,8 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
-     private func positionPanel(_ panel: NSPanel, collapsed: Bool) {
+@@ -542,7 +542,10 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
+     private func positionPanel(_ panel: NSPanel) {
          guard let anchor = resolveAnchor() else { return }
-         let size = metrics.size
--        let height = collapsed ? size.compactHeight : size.panelHeight
-+        let strip = collapsed && WidgetStrip.shows(core) ? WidgetStrip.height(metrics: metrics) : 0
-+        let height = (collapsed ? size.compactHeight : size.panelHeight) + strip
-         renderingOutset = collapsed ? Theme.Size.paletteGlassOutset : 0
-         let frame = PalettePlacement.frame(
-             at: anchor, size: CGSize(width: size.panelWidth, height: height), outset: renderingOutset)
+         let presentation = core.paletteCoordinator.presentation
+-        let size = CGSize(width: metrics.size.panelWidth, height: presentation.height(in: metrics))
++        let strip = presentation == .compactBar && WidgetStrip.shows(core)
++            ? WidgetStrip.height(metrics: metrics) : 0
++        let size = CGSize(
++            width: metrics.size.panelWidth, height: presentation.height(in: metrics) + strip)
+         renderingOutset = presentation.renderingOutset
+         let frame = PalettePlacement.frame(at: anchor, size: size, outset: renderingOutset)
+         panel.setFrame(frame, display: true)
 diff --git a/Tinycast/Palette/RootPaletteView.swift b/Tinycast/Palette/RootPaletteView.swift
-index 659a50c3056c11a39b8d625b16972697b1b9c826..5b7ee0ac1b4528ef936513e52a7cf4912f4e2816 100644
+index fe828462921eadd1557d6f30d2edff1547c7c57d..90e46872ede586806c2a73e3c78d3d54caa9f410 100644
 --- a/Tinycast/Palette/RootPaletteView.swift
 +++ b/Tinycast/Palette/RootPaletteView.swift
-@@ -49,6 +49,9 @@ struct RootPaletteView: View {
-     /// Compact vs. full; the source of truth is on `AppCore`, so the two can't disagree.
-     private var isCollapsed: Bool { core.paletteCoordinator.paletteIsCollapsed }
+@@ -58,6 +58,9 @@ struct RootPaletteView: View {
+         }
+     }
  
 +    /// The compact window grows by the strip, so the view and the controller read one rule.
 +    private var showsWidgetStrip: Bool { WidgetStrip.shows(core) }
 +
-     private var renderingOutset: CGFloat { isCollapsed ? Theme.Size.paletteGlassOutset : 0 }
- 
      private var screen: any PaletteScreen {
-@@ -353,7 +356,11 @@ struct RootPaletteView: View {
+         switch vm.mode {
+         case .launcher:
+@@ -369,7 +372,11 @@ struct RootPaletteView: View {
              stateObservers(
                  Group {
-                     if isCollapsed {
+                     if bareWindow {
 -                        Color.clear
 +                        if showsWidgetStrip {
 +                            WidgetStrip(chrome: .glass)
@@ -2824,7 +2831,7 @@ index 659a50c3056c11a39b8d625b16972697b1b9c826..5b7ee0ac1b4528ef936513e52a7cf491
                      } else {
                          screen.body(selection: sel, scroll: scroll)
                      }
-@@ -581,6 +588,8 @@ struct RootPaletteView: View {
+@@ -593,6 +600,8 @@ struct RootPaletteView: View {
                  resetCompactSelection()
                  core.paletteCoordinator.syncPaletteSize()
              }
@@ -2834,10 +2841,10 @@ index 659a50c3056c11a39b8d625b16972697b1b9c826..5b7ee0ac1b4528ef936513e52a7cf491
  
      /// Split from `body`: one chain of this length is past what the type-checker will infer.
 diff --git a/Tinycast/Resources/Localizable.xcstrings b/Tinycast/Resources/Localizable.xcstrings
-index d357e6d73a0c978daaf606b459eb3590af8d4d96..180815afae1b09e27ed5c4e8d3bda2cd3f5814bc 100644
+index 113fb9f30596a8f565dc650f701863f6c385bd4a..b6f4d423dc22e672e79efbda7fbf05d0169cb354 100644
 --- a/Tinycast/Resources/Localizable.xcstrings
 +++ b/Tinycast/Resources/Localizable.xcstrings
-@@ -18625,6 +18625,58 @@
+@@ -19108,6 +19108,58 @@
          }
        }
      },
@@ -2896,7 +2903,7 @@ index d357e6d73a0c978daaf606b459eb3590af8d4d96..180815afae1b09e27ed5c4e8d3bda2cd
      "AI" : {
        "comment" : "Speaker heading in exported Markdown; also the feature name",
        "localizations" : {
-@@ -95693,13 +95745,13 @@
+@@ -94558,13 +94610,13 @@
          "es" : {
            "stringUnit" : {
              "state" : "translated",
@@ -2912,7 +2919,7 @@ index d357e6d73a0c978daaf606b459eb3590af8d4d96..180815afae1b09e27ed5c4e8d3bda2cd
            }
          },
          "ja" : {
-@@ -95717,7 +95769,7 @@
+@@ -94582,7 +94634,7 @@
          "pt" : {
            "stringUnit" : {
              "state" : "translated",
@@ -2921,7 +2928,7 @@ index d357e6d73a0c978daaf606b459eb3590af8d4d96..180815afae1b09e27ed5c4e8d3bda2cd
            }
          },
          "ru" : {
-@@ -102052,7 +102104,7 @@
+@@ -101072,7 +101124,7 @@
          "fr" : {
            "stringUnit" : {
              "state" : "translated",
@@ -2930,7 +2937,7 @@ index d357e6d73a0c978daaf606b459eb3590af8d4d96..180815afae1b09e27ed5c4e8d3bda2cd
            }
          },
          "ja" : {
-@@ -103306,7 +103358,7 @@
+@@ -101906,7 +101958,7 @@
          "fr" : {
            "stringUnit" : {
              "state" : "translated",
@@ -2939,7 +2946,7 @@ index d357e6d73a0c978daaf606b459eb3590af8d4d96..180815afae1b09e27ed5c4e8d3bda2cd
            }
          },
          "ja" : {
-@@ -104771,6 +104823,58 @@
+@@ -103317,6 +103369,58 @@
          }
        }
      },
@@ -2998,7 +3005,7 @@ index d357e6d73a0c978daaf606b459eb3590af8d4d96..180815afae1b09e27ed5c4e8d3bda2cd
      "Previous Match  ⇧⌘G" : {
        "localizations" : {
          "de" : {
-@@ -110521,6 +110625,58 @@
+@@ -109061,6 +109165,58 @@
          }
        }
      },
@@ -3057,7 +3064,7 @@ index d357e6d73a0c978daaf606b459eb3590af8d4d96..180815afae1b09e27ed5c4e8d3bda2cd
      "Remove This Entry" : {
        "localizations" : {
          "de" : {
-@@ -120856,6 +121012,58 @@
+@@ -119131,6 +119287,58 @@
          }
        }
      },
@@ -3116,7 +3123,7 @@ index d357e6d73a0c978daaf606b459eb3590af8d4d96..180815afae1b09e27ed5c4e8d3bda2cd
      "Set Up Your Launcher" : {
        "localizations" : {
          "de" : {
-@@ -136279,6 +136487,58 @@
+@@ -134500,6 +134708,58 @@
          }
        }
      },
@@ -3175,7 +3182,7 @@ index d357e6d73a0c978daaf606b459eb3590af8d4d96..180815afae1b09e27ed5c4e8d3bda2cd
      "The saved key could not be read from Keychain." : {
        "localizations" : {
          "de" : {
-@@ -153329,6 +153589,58 @@
+@@ -151154,6 +151414,58 @@
          }
        }
      },
@@ -3235,39 +3242,23 @@ index d357e6d73a0c978daaf606b459eb3590af8d4d96..180815afae1b09e27ed5c4e8d3bda2cd
        "localizations" : {
          "de" : {
 diff --git a/docs/architecture.md b/docs/architecture.md
-index 24aefbb71d8263704a60035a5c14e17cb82597ba..605d63f0850d6dcb85fb8772dc6d07757e57f556 100644
+index ad96334c8d78394e78258f2b23bc2fd87f7aa7c4..426c262b6d9655ac3feecfc4e92dc8045f8b4a8c 100644
 --- a/docs/architecture.md
 +++ b/docs/architecture.md
-@@ -346,7 +346,7 @@ Tinycast/
-     PaletteRowIndex.swift   the flat selection index, palette-owned, so it sits at the top
-     Launcher/ Clipboard/ Calculator/ Calendar/ Emoji/ FileSearch/ MenuSearch/ Notes/
-     Quicklinks/ Snippets/ Uninstall/ SystemActions/ CustomCommands/ HotKeys/ Backup/
--    WindowManagement/ Onboarding/ Updates/ Support/ AI/ Settings/
-+    WindowManagement/ Onboarding/ Updates/ Support/ AI/ Settings/ Widgets/
-     Extensions/
-         Model/      pure: what the suites pin hardest
-         Service/    effects: stores, monitors, runners, AppKit glue
+@@ -343,6 +343,8 @@ Tinycast/
+     Calculator/     palette, history, preferences and exchange-rate fetching
+     Clipboard/      Model/, Service/, UI/ and Settings/
+     Extensions/     Model/, Service/, UI/ and Settings/
++    RaycastExtensions/  this fork's JavaScript runtime (Model/, Service/, UI/, Settings/)
++    Widgets/        the launcher widget row: built-in and extension cards in one strip
+     WindowManagement/
+                     shared placement and window access, Layouts/ and Rooms/
+     …               one directory per feature
 diff --git a/docs/features/extensions.md b/docs/features/extensions.md
-index 8bd39be0f96e90fcffc50bf417ac1754fc4a1be7..2313d2b79d1931ff784d90cff000ce0142c19797 100644
+index 4503761de67c0c8f64582ef9489616084db43ac0..2fb972cf491f5ae516fcc7f36358dc04b19d2dbc 100644
 --- a/docs/features/extensions.md
 +++ b/docs/features/extensions.md
-@@ -141,12 +141,13 @@ than shared-memory coordination. If native shared buffers are available, both gl
- | `Service/ExtensionMenuBarManager.swift`       | serialized refreshes, short-lived menu sessions and their deadlines                                        |
- | `Service/ExtensionMenuBarHost.swift`          | immutable per-session namespace and menu-specific host behavior                                            |
- | `Service/ExtensionWidgetManager.swift`        | widget card sessions: serialized runs, their deadlines, snapshots and schedules                            |
--| `Service/ExtensionWidgetStore.swift`          | the card row and every card's last frame, in `extension-widgets.json`                                      |
-+| `Service/ExtensionWidgetStore.swift`          | every card's last frame, keyed by its row placement, in `extension-widgets.json`                           |
- | `Service/ExtensionWidgetHost.swift`           | a widget session's namespace: storage and preferences with no surface to drive                              |
- | `Model/ExtensionWidget.swift`                 | a manifest `widgets` entry: name, title, icon, interval and its own preferences                            |
- | `Model/ExtensionWidgetContent.swift`          | one settled render flattened by template, shared by a live card and its snapshot                           |
- | `Model/ExtensionWidgetActions.swift`          | the click handlers a render offered; session-scoped, never persisted                                       |
--| `Model/ExtensionWidgetLayout.swift`           | Raycast's twelve-column span rules and every allowed arrangement                                           |
-+| `UI/Widgets/ExtensionWidgetCard.swift`        | one card at a row width: template dispatch, paging and the states that name their extension                |
-+| `UI/Widgets/ExtensionWidgetTemplateViews.swift` | one view per template, drawing only the flattened content                                               |
- | `UI/ExtensionMenuBarController.swift`         | native `NSStatusItem` and `NSMenu` rendering and dispatch                                                  |
- | `UI/ExtensionMenuBarImage.swift`              | small native icons with light/dark variants                                                                |
- | `Model/ExtensionManifest.swift`               | `package.json` → commands, preferences, arguments                                                          |
-@@ -869,9 +870,10 @@ extensions / 114 of 147 view commands** boot and render. `Scripts/raycast-runtim
+@@ -26,9 +26,10 @@ lists installed Raycast themes and switches slots through `tinycast://theme` lin
  ## Widgets
  
  A widget is a card an extension draws above root search: one of Raycast's fixed templates, refreshing on
@@ -3280,8 +3271,8 @@ index 8bd39be0f96e90fcffc50bf417ac1754fc4a1be7..2313d2b79d1931ff784d90cff000ce01
 +come next; the row is added to from an extension's own settings page (see [palette.md](palette.md#widget-strip)).
  
  A manifest carries a top-level `widgets` array beside `commands`, and an extension with widgets but no
- commands is a valid extension (`ExtensionManifest` still refuses one with neither). Each entry is
-@@ -895,7 +897,7 @@ and run; an action that needs a surface a card lacks (push, a form submit, open-
+ commands is a valid extension (`RaycastExtensionManifest` still refuses one with neither). Each entry is
+@@ -52,7 +53,7 @@ and run; an action that needs a surface a card lacks (push, a form submit, open-
  snippet or quicklink form) is marked `nonCallback` by the runtime and refused with "Widgets support
  callback actions only." Handler ids are session-scoped and stay out of the snapshot.
  
@@ -3290,23 +3281,16 @@ index 8bd39be0f96e90fcffc50bf417ac1754fc4a1be7..2313d2b79d1931ff784d90cff000ce01
  booting a fresh `JSContext` for `widgets/<name>.js` with `launchType` background and mode `view` (so a
  widget mounts like a view command), settling on the first render whose `isLoading` is false — or an empty
  one — then recording the frame and discarding the context. A root that is not a `Widget.*` template fails
-@@ -906,15 +908,62 @@ on its widget's `interval` (ten-second floor); a widget with no interval runs on
+@@ -63,13 +64,28 @@ on its widget's `interval` (ten-second floor); a widget with no interval runs on
  a click asks. A click starts a fresh session, waits for its first settled render, dispatches the matching
  handler, waits for the handler to finish and its last state to commit, and snapshots that, with host
  alerts, HUDs and dialogs enabled for the run (the widget still sees `launchType` background). System
 -sleep ends any run and clears the queue; waking re-arms the schedule.
--
--`ExtensionWidgetLayout` holds Raycast's size rule: one row on twelve columns, so one card is 12 wide, two
--are 3+9, 4+8, 6+6 or the mirror of the first two, three split 4/4/4 or 6/3/3, and four are 3 each. A
--stored row that no longer fills the board falls back to an equal split, and a larger or smaller step takes
--the nearest arrangement where that one card changes size.
--
--The row and every card's last frame live in `extension-widgets.json`, beside `extension-commands.json`:
--channel-local Application Support data, outside the settings file and never in a settings backup. Each
 +sleep ends any run and clears the queue; waking re-arms the schedule. "Hide All Widgets" pauses the
 +manager the same way sleep suspends it: `setPaused(_:)` ends the run, empties the queue and refuses every
 +enqueue and schedule, and every frame and placement is kept for the moment it is unpaused.
-+
+ 
+-`ExtensionWidgetLayout` holds Raycast's size rule: one row on twelve columns, so one card is 12 wide, two
 +Pruning waits for both halves of a launch. `synchronize(_:)` marks the scan and `setPlacements(_:)` marks
 +the row, and only once a scan **and** a row have landed does the manager drop cards whose extension or
 +widget is gone (through `onDropPlacements`) and frames whose build no longer matches; either can land
@@ -3317,81 +3301,29 @@ index 8bd39be0f96e90fcffc50bf417ac1754fc4a1be7..2313d2b79d1931ff784d90cff000ce01
 +Widgets), because Tinycast's own built-in cards use the same row. `AppCore` pushes the extension cards
 +into the manager with `setPlacements(_:)` whenever the row changes, and the manager treats that list
 +exactly as it treated the store's placements before: runs, schedules, due dates and pruned requests all
-+follow it. An uninstall, or an update that drops a widget, is reported back through
-+`onDropPlacements`, and `AppCore` removes those cards from the row. `cards` reads per placement, and a
-+card whose required preferences are unset says so (`needsSetup`), rather than reporting a failure to run.
-+`AppCore` also pushes the row as soon as `extensions.widgets` exists, since the manager is built on the
-+feature switch, after `widget-row.json` has loaded; it sets `onDropPlacements` before `setPlacements(_:)`,
-+and calls `setPaused(widgetRow.isHidden)` first, so a hidden row runs nothing while its frames stay put.
++follow the pushed list.
 +
-+`WidgetRowLayout` (in `Features/Widgets/Model/`) holds Raycast's size rule: one row on twelve columns, so
-+one card is 12 wide, two are 3+9, 4+8, 6+6 or the mirror of the first two, three split 4/4/4 or 6/3/3,
-+and four are 3 each. A stored row that no longer fills the board falls back to an equal split, and a
-+larger or smaller step takes the nearest arrangement where that one card changes size.
-+
-+The cards are `Features/Extensions/UI/Widgets/` and nothing outside that folder reaches inside them:
-+`ExtensionWidgetCard` draws one card at a given width, height and chrome, `ExtensionWidgetTemplateViews`
-+holds one view per template. The row owns that geometry: `WidgetStrip.cardHeight(metrics:)` is the one
-+card height, and `WidgetCardChrome` says whether a card sits on the compact bar's glass or the panel's
-+fill; both are plain inputs to the card, so palette code never names an extension type. A card is a fill
-+one step lighter than the panel, no border, a 16-point corner concentric with the panel's 26, and a
-+104-point height; two levels of type (one hero value, muted secondaries), text leading and one graphic
-+trailing, colour only where it means something. Charts are a thin line over a gradient that fades to
-+clear with no axes, and a gap in the points breaks both line and gradient rather than bridging them,
-+leaving a lone point as a dot. Timed points sit at their time between `start` and `end` (points outside
-+are left out), plain numbers are evenly spaced, `min`/`max` and `start`/`end` apply only as valid pairs,
-+and `referenceLine` is a faint dashed line the range stretches to include unless `min`/`max` exclude it;
-+gauges are round-capped arcs on a grey track (a dial is the top half) that draw no value arc at zero and
-+show the extension's own `value` in the centre when it gives one, else the percentage, and paging is a
-+column of small dots on the trailing edge, up to four pages. `Media` and `Timer` advance natively from
-+`position`/`observedAt`/`isPlaying` and `endsAt`/`startedAt` through a `TimelineView` that ticks only
-+while something moves; JavaScript is never ticked. A countdown counts down to `endsAt` and stays at
-+`00:00` after it. Loading with no frame draws a quiet placeholder, a failure with no frame names the
-+extension and its reason, and a missing required preference asks to be set up. A click on a card with a
-+primary action runs it (a display-only card, or one with no frame yet, ignores clicks), a click on an
-+item with an action of its own runs that item's, and any other item falls through to the card's; the
-+media buttons run their own, and a card takes no keyboard selection in this change. Each frame records
-+which of these exist (`hasCardAction`, `actionableItemIDs`), so a saved card knows before any JavaScript
-+runs. Changing an extension's preference in Settings reruns each of its cards at once. A widget's own
-+preferences are listed under it on the extension's settings page, and a widgets-only extension shows
-+no launcher row there.
-+
-+The row and every card's last frame live beside `extension-commands.json`, as channel-local Application
-+Support data outside the settings file and never in a settings backup: `widget-row.json` holds the cards,
-+their order, their spans and Hide All Widgets, and `extension-widgets.json` holds one frame per card. Each
++`WidgetRowLayout` holds Raycast's size rule: one row on twelve columns, so one card is 12 wide, two
+ are 3+9, 4+8, 6+6 or the mirror of the first two, three split 4/4/4 or 6/3/3, and four are 3 each. A
+ stored row that no longer fills the board falls back to an equal split, and a larger or smaller step takes
+ the nearest arrangement where that one card changes size.
+ 
+-The row and every card's last frame live in `extension-widgets.json`, beside `extension-commands.json`:
++Every card's last frame lives in `extension-widgets.json`, beside `extension-commands.json`, and the row
++itself in `widget-row.json`:
+ channel-local Application Support data, outside the settings file and never in a settings backup. Each
  frame records the extension build it came from, so an update discards the frame it replaced.
- 
- ## What isn't supported yet
-@@ -928,7 +977,7 @@ frame records the extension build it came from, so an update discards the frame
- | **`net` / `tls`**                                            | Resolve but throw on use. Nothing bridges a raw socket; a bundled `ws` reaches the network through the WebSocket bridge instead. `tls.TLSSocket` is the one exception: `http2-wrapper`, inside `got`, derives a class from one at import time, so it constructs as an inert duplex.                                                         |
- | **Streaming HTTP**                                           | The bridge answers a request with the whole body at once, so `http.request` delivers one chunk and `Response.body` replays bytes that already arrived. Server-sent events, network-level progress and backpressure onto the socket are all out of reach; `stream` itself is real enough to carry them the day the bridge is.                |
- | **Tool/AI-extension entry points (`tools/`)**                | Not surfaced.                                                                                                                                                                                                                                                                                                                               |
--| **Widget cards in the palette**                              | A widget's manifest, bundle, content and refresh schedule all run, but nothing draws the row, offers its host menu or lets one be added from Settings yet; that surface is the next change.                                                                                                                                                  |
-+| **A widget card's host menu, and keyboard access to the row** | Cards draw and answer clicks, but the host menu (refresh, resize, move, remove, Hide All Widgets, Manage Widgets) and keyboard access (Raycast's ↑ into the row, ←/→, ⌘⌥1…9) are the next change; adding one is the extension's settings page for now.                                                                                  |
- 
- ## Working on the runtime
- 
-@@ -979,7 +1028,8 @@ never shares with an installed copy.
- | Installed store version                            | `extension-versions.json`                             | yes               |
- | `environment.supportPath`                          | `extension-support/<safe name>/`                      | yes               |
- | Menu-bar activation and snapshot                   | `extension-commands.json`                             | yes               |
--| Widget row and card frames                         | `extension-widgets.json`                              | yes               |
-+| Widget row, Hide All Widgets                       | `widget-row.json`                                     | yes               |
-+| Widget card frames                                 | `extension-widgets.json`                              | yes               |
- | Icon override                                      | `UserDefaults` → `extensionAppearances`               | yes               |
- | Command shortcuts                                  | `UserDefaults` → `hotkey.extensionCommand.<entry id>` | yes               |
- | Favorites, hidden items                            | `UserDefaults` → `favoriteApps`, `hiddenItemKeys`     | yes               |
 diff --git a/docs/features/palette.md b/docs/features/palette.md
-index b65e513b1d977b301cfa267a0b0a6de6a1a6a0c0..9c4d916d098ffd282e46a1f7b5e95c72e1125387 100644
+index 5b0ee840825109814dfb557571b525838d340990..d5d09448cf8e79874244e38bcf33cc32801aa2d5 100644
 --- a/docs/features/palette.md
 +++ b/docs/features/palette.md
-@@ -305,6 +305,34 @@ narrowed to the capsule, and so is the top drag strip, so neither reaches under
- dimming is skipped while compact, since the window between the shapes is transparent and a dimming
+@@ -327,6 +327,34 @@ narrowed to the capsule, and so is the top drag strip, so neither reaches under
+ dimming is skipped on the shortcut bar, since the window between the shapes is transparent and a dimming
  layer would fill it. See [ui.md](../ui.md#panel-structure) for the shapes and the reveal.
  
 +## Widget strip
 +
-+Source: `Features/Widgets/UI/WidgetStrip.swift`, `Features/Extensions/UI/Widgets/`.
++Source: `Features/Widgets/UI/WidgetStrip.swift`, `Features/RaycastExtensions/UI/Widgets/`.
 +
 +The widget row draws above root search, and only there: `WidgetStrip.shows(_:)` is the one rule the
 +window's height and the view both read — launcher mode, an empty query, at least one card, "Hide All
@@ -3400,9 +3332,9 @@ index b65e513b1d977b301cfa267a0b0a6de6a1a6a0c0..9c4d916d098ffd282e46a1f7b5e95c72
 +
 +- **Compact** (the default): the cards sit below the bar, one glass shape each, in the space the collapsed
 +  body leaves under the header. `PaletteWindowController.positionPanel` adds
-+  `WidgetStrip.height(metrics:)` to `compactHeight` while the strip shows, keeping the top edge and
-+  growing downward, and `RootPaletteView` re-runs `syncPaletteSize()` when `showsWidgetStrip` flips, the
-+  way `paletteIsCollapsed` does.
++  `WidgetStrip.height(metrics:)` to the compact bar's height while the strip shows in the
++  `.compactBar` presentation, keeping the top edge and growing downward, and `RootPaletteView`
++  re-runs `syncPaletteSize()` when `showsWidgetStrip` flips.
 +- **Expanded** with an empty query: the strip is pinned at the top of `LauncherScreen`'s content, above
 +  Favorites and outside the scrolling list, so it costs the list height and never its scroll position.
 +  Cards there sit on the panel's own glass and take a fill one step lighter than it.

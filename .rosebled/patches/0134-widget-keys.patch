@@ -1,8 +1,8 @@
-diff --git a/Tests/TinycastTests/Widgets/WidgetRowKeyboardTests.swift b/Tests/TinycastTests/Widgets/WidgetRowKeyboardTests.swift
+diff --git a/Tests/TinycastTests/Features/Widgets/WidgetRowKeyboardTests.swift b/Tests/TinycastTests/Features/Widgets/WidgetRowKeyboardTests.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..09e5dc0283914101482e1fd736cfe119181f1701
 --- /dev/null
-+++ b/Tests/TinycastTests/Widgets/WidgetRowKeyboardTests.swift
++++ b/Tests/TinycastTests/Features/Widgets/WidgetRowKeyboardTests.swift
 @@ -0,0 +1,69 @@
 +import Foundation
 +import Testing
@@ -73,11 +73,11 @@ index 0000000000000000000000000000000000000000..09e5dc0283914101482e1fd736cfe119
 +        #expect(UpstreamWidgetCards.capacity(.cpu, span: 12, count: 9) == 1)
 +    }
 +}
-diff --git a/Tests/TinycastTests/Widgets/WidgetSourceDecodingTests.swift b/Tests/TinycastTests/Widgets/WidgetSourceDecodingTests.swift
-index d8fc54f020d95c900be6d880c0c08863d451bc45..4654d9cef2eb8f7fd21aa7f5d693c08d41c5138a 100644
---- a/Tests/TinycastTests/Widgets/WidgetSourceDecodingTests.swift
-+++ b/Tests/TinycastTests/Widgets/WidgetSourceDecodingTests.swift
-@@ -27,7 +27,11 @@ struct WidgetSourceDecodingTests {
+diff --git a/Tests/TinycastTests/Features/Widgets/WidgetSourceDecodingTests.swift b/Tests/TinycastTests/Features/Widgets/WidgetSourceDecodingTests.swift
+index d8fc54f020d95c900be6d880c0c08863d451bc45..cff1060d0ef12d6588a9e84ad2ce3eb69dab06a3 100644
+--- a/Tests/TinycastTests/Features/Widgets/WidgetSourceDecodingTests.swift
++++ b/Tests/TinycastTests/Features/Widgets/WidgetSourceDecodingTests.swift
+@@ -27,7 +27,28 @@ struct WidgetSourceDecodingTests {
  
      @Test func everyBuiltInCardHasItsOwnStableName() {
          let names = BuiltInWidget.allCases.map(\.rawValue)
@@ -87,25 +87,42 @@ index d8fc54f020d95c900be6d880c0c08863d451bc45..4654d9cef2eb8f7fd21aa7f5d693c08d
 +                "schedule", "note", "currency", "weather", "nowPlaying", "worldClocks", "flightTracker",
 +                "aiUsage", "chatSessions", "cpu", "memory", "network",
 +            ])
++    }
++
++    /// The row a real install saved on 0.22.0: three built-in cards, span 4 each, copied exactly.
++    @Test @MainActor func aSavedRowFileOpensWithItsThreePlacements() throws {
++        let scratch = try ScratchDirectory("widget-row-saved")
++        let file = scratch.url.appending(path: "widget-row.json")
++        let json = """
++            {"placements":[{"span":4,"id":"F5F2564C-E0FD-46DC-9BCF-CAC2C6C20438","source":{"builtIn":{"_0":"nowPlaying"}}},
++            {"span":4,"id":"254D8D6D-60CB-4CBD-A19E-2BD0991729F3","source":{"builtIn":{"_0":"weather"}}},
++            {"span":4,"id":"FB334160-58A8-4CF6-A372-C766AAF3EF9C","source":{"builtIn":{"_0":"schedule"}}}],"isHidden":false}
++            """
++        try Data(json.utf8).write(to: file)
++        let store = WidgetRowStore(fileURL: file)
++        #expect(store.placements.map(\.source) == [
++            .builtIn(.nowPlaying), .builtIn(.weather), .builtIn(.schedule)])
++        #expect(store.placements.map(\.span) == [4, 4, 4])
++        #expect(store.isHidden == false)
      }
  
      @Test @MainActor func anOldRowFileOpensWithItsExtensionCards() throws {
 diff --git a/Tinycast/App/AppCore.swift b/Tinycast/App/AppCore.swift
-index e17644ff2fca21976e9580279ae11b13ae26ffe6..4b4dd381c391567c0109ce9b33eec951beb7e576 100644
+index a5e86acb3433dd015585fcf7ebcb7cc03c11c156..4814d8c206d86cd38cd325ca4f85bce0177ad99c 100644
 --- a/Tinycast/App/AppCore.swift
 +++ b/Tinycast/App/AppCore.swift
-@@ -373,6 +373,7 @@ final class AppCore {
-             track(extensions, { _ = $0.isEnabled }) { $0.synchronizeWidgetFeed() }
+@@ -463,6 +463,7 @@ final class AppCore {
+             track(raycastExtensions.manager, { _ = $0.isEnabled }) { $0.synchronizeWidgetFeed() }
              track(widgetManager, { _ = $0.isOpen }) { $0.synchronizeWidgetFeed() }
              synchronizeWidgetFeed()
 +            startWidgetRowGlue()  // tinycast-rosebled: upstream's widget services behind the row
              fileSearchCoordinator.applyEnabled()
              windowSwitchCoordinator.applyEnabled()
              menuSearchCoordinator.applyEnabled()
-diff --git a/Tinycast/Features/AI/UI/PlanUsageCoordinator.swift b/Tinycast/Features/AI/UI/PlanUsageCoordinator.swift
+diff --git a/Tinycast/Features/AI/PlanUsage/UI/PlanUsageCoordinator.swift b/Tinycast/Features/AI/PlanUsage/UI/PlanUsageCoordinator.swift
 index a3fc168db707dcf9a0ea6a2c6a3e23ea6c4c64ef..9e09759396003353ea66894e0e40115e86e568b9 100644
---- a/Tinycast/Features/AI/UI/PlanUsageCoordinator.swift
-+++ b/Tinycast/Features/AI/UI/PlanUsageCoordinator.swift
+--- a/Tinycast/Features/AI/PlanUsage/UI/PlanUsageCoordinator.swift
++++ b/Tinycast/Features/AI/PlanUsage/UI/PlanUsageCoordinator.swift
 @@ -64,7 +64,7 @@ final class PlanUsageCoordinator {
  
      func applyEnabled() {
@@ -116,10 +133,10 @@ index a3fc168db707dcf9a0ea6a2c6a3e23ea6c4c64ef..9e09759396003353ea66894e0e40115e
              menuBar = PlanUsageMenuBarController(coordinator: self)
          } else if !showsIcon, let menuBar {
 diff --git a/Tinycast/Features/Launcher/UI/LauncherScreen.swift b/Tinycast/Features/Launcher/UI/LauncherScreen.swift
-index 8455676e1ee272ded16e675247bd6dd2f9d9f7e2..bd1f8108f47a65a05b682b526d47bd0e2da2c24f 100644
+index 8eaf31b36dadda901976b6c6bcb9afd8b5c2ac31..a50c76aa907adbdb791dc58cca80d6b14b0e6d79 100644
 --- a/Tinycast/Features/Launcher/UI/LauncherScreen.swift
 +++ b/Tinycast/Features/Launcher/UI/LauncherScreen.swift
-@@ -34,7 +34,7 @@ struct LauncherScreen: PaletteScreen {
+@@ -33,7 +33,7 @@ struct LauncherScreen: PaletteScreen {
      /// Resolved in `init`: the palette indexes this several times per event, so it can't recompute.
      let rows: [Row]
      let widgetSlots: [WidgetLayout.Slot]
@@ -127,37 +144,37 @@ index 8455676e1ee272ded16e675247bd6dd2f9d9f7e2..bd1f8108f47a65a05b682b526d47bd0e
 +    var hasWidgets: Bool { !widgetSlots.isEmpty || WidgetStrip.shows(core) }  // tinycast-rosebled
      private var cardIndex: Int { hasWidgets ? 1 : 0 }
      var widgetNavigation: WidgetNavigation {
-         WidgetNavigation(slots: widgetSlots, meetingID: meeting?.id, isPoppedToRoot: vm.isPoppedToRoot)
-@@ -50,8 +50,8 @@ struct LauncherScreen: PaletteScreen {
+         WidgetNavigation(slots: widgetSlots, meetingID: meetingID, isPoppedToRoot: vm.isPoppedToRoot)
+@@ -46,8 +46,8 @@ struct LauncherScreen: PaletteScreen {
      }
  
      func move(_ delta: Int, axis: PaletteAxis, from selection: Int) -> Int? {
 -        guard axis == .horizontal, selection == 0, let selectedWidget else { return nil }
--        vm.selectedWidget = core.settings.widgetLayout.adjacent(to: selectedWidget, by: delta)
+-        vm.selectedWidget = core.widgets.layout.adjacent(to: selectedWidget, by: delta)
 +        guard axis == .horizontal, selection == 0, hasWidgets else { return nil }
 +        WidgetRowKeyboard(core: core).move(by: delta)  // tinycast-rosebled
          return 0
      }
  
-@@ -118,7 +118,7 @@ struct LauncherScreen: PaletteScreen {
-         self.suggestionCount = pinsFavorites ? ordered.suggestionCount : 0
-         self.matchCount = matchCount
-         widgetSlots = vm.query.isEmpty ? core.settings.widgetLayout.visible : []
--        var prefix: [Row] = widgetSlots.isEmpty ? [] : [.widgets]
-+        var prefix: [Row] = widgetSlots.isEmpty && !WidgetStrip.shows(core) ? [] : [.widgets]  // tinycast-rosebled
-         if let calc {
-             prefix.append(.calc(calc))
-         } else if let color {
-@@ -179,7 +179,7 @@ struct LauncherScreen: PaletteScreen {
+@@ -122,7 +122,7 @@ struct LauncherScreen: PaletteScreen {
+             leadCard = meeting.map { .meeting($0, now: now) }
+         }
+         (rows, entryStart) = Self.makeRows(
+-            hasWidgets: !widgetSlots.isEmpty, card: leadCard, favorites: pinnedFavorites,
++            hasWidgets: !widgetSlots.isEmpty || WidgetStrip.shows(core), card: leadCard, favorites: pinnedFavorites,
+             results: results, files: files, fallbacks: fallbacks)
+     }
+ 
+@@ -189,7 +189,7 @@ struct LauncherScreen: PaletteScreen {
  
      var primaryActionTitle: String {
-         switch row(at: clampedSelection) {
+         switch row(at: vm.clampedSelection(rowCount: rows.count)) {
 -        case .widgets: return selectedWidget.map(core.widgets.primaryTitle) ?? CommandID.manageWidgets.name
 +        case .widgets: return WidgetRowKeyboard(core: core).primaryTitle  // tinycast-rosebled
          case .calc: return String(localized: "Copy Answer")
          case .color: return String(localized: "Copy Color")
          case .meeting(let meeting):
-@@ -265,7 +265,7 @@ struct LauncherScreen: PaletteScreen {
+@@ -279,7 +279,7 @@ struct LauncherScreen: PaletteScreen {
  
      func actions(at selection: Int) -> PopoverMenuContent? {
          switch row(at: selection) {
@@ -166,7 +183,7 @@ index 8455676e1ee272ded16e675247bd6dd2f9d9f7e2..bd1f8108f47a65a05b682b526d47bd0e
          case .calc(let result):
              return result.isActionable ? CalcActionsMenu.content(result: result, core: core) : nil
          case .color(let color):
-@@ -297,7 +297,7 @@ struct LauncherScreen: PaletteScreen {
+@@ -311,7 +311,7 @@ struct LauncherScreen: PaletteScreen {
      func activate(at selection: Int) {
          switch row(at: selection) {
          case .widgets:
@@ -251,7 +268,7 @@ index 993d34e0b7a42b6eda074984c2c9d894ca4447c3..5a6bd1516f6a282e688b8eeb52a92b0d
  }
 diff --git a/Tinycast/Features/Widgets/Service/AppCore+WidgetRowGlue.swift b/Tinycast/Features/Widgets/Service/AppCore+WidgetRowGlue.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..d4c85a5f09d80ed835e6a009f43e54d87e9e8ab3
+index 0000000000000000000000000000000000000000..6b43b8b4f638e7690085b5b42ffd385fc330059d
 --- /dev/null
 +++ b/Tinycast/Features/Widgets/Service/AppCore+WidgetRowGlue.swift
 @@ -0,0 +1,108 @@
@@ -283,7 +300,7 @@ index 0000000000000000000000000000000000000000..d4c85a5f09d80ed835e6a009f43e54d8
 +        }
 +        // The selection follows its card when the row is reordered, or hands over when it leaves.
 +        watchWidgetRow({ core in
-+            WidgetStrip.shown(core.widgetRow.placements, extensionsEnabled: core.extensions.isEnabled).map(\.id)
++            WidgetStrip.shown(core.widgetRow.placements, extensionsEnabled: core.raycastExtensions.manager.isEnabled).map(\.id)
 +        }) { core, old, new in
 +            let row = core.widgetRow
 +            guard core.palette.selection == 0 && WidgetStrip.shows(core) || row.keyboardCard != nil else { return }
@@ -471,7 +488,7 @@ index bde2907d1177430b6027a5c4f3e74a7cc78985c8..976039aaf5f309be558bef51237225d6
          self.fileURL = fileURL
          try? FileManager.default.createDirectory(
 diff --git a/Tinycast/Features/Widgets/Settings/RosebledWidgetsSettingsView.swift b/Tinycast/Features/Widgets/Settings/RosebledWidgetsSettingsView.swift
-index a489c609e202068469c00e46d2cb8fc4a98eb3b5..f15797ed1ab0438d3d8d06f416450567a2aa112e 100644
+index bc3643c03f6f01526dd90f298bec2f33e2d2fc61..73f66244940f42c4ce4282b123c3000fd04b7ee4 100644
 --- a/Tinycast/Features/Widgets/Settings/RosebledWidgetsSettingsView.swift
 +++ b/Tinycast/Features/Widgets/Settings/RosebledWidgetsSettingsView.swift
 @@ -3,11 +3,13 @@ import SwiftUI
@@ -481,7 +498,7 @@ index a489c609e202068469c00e46d2cb8fc4a98eb3b5..f15797ed1ab0438d3d8d06f416450567
 +    @Environment(AppSettings.self) private var settings
      @AppStorage(NowPlayingSourceChoice.key) private var nowPlayingSource = NowPlayingSourceChoice.automatic
  
-     private var status: MainAppStatus.Extensions { mainApp.status.extensions }
+     private var status: MainAppStatus.RaycastExtensions { mainApp.status.raycastExtensions }
  
      var body: some View {
 +        @Bindable var settings = settings
@@ -511,7 +528,7 @@ index a489c609e202068469c00e46d2cb8fc4a98eb3b5..f15797ed1ab0438d3d8d06f416450567
          .formStyle(.grouped)
 diff --git a/Tinycast/Features/Widgets/UI/BuiltIn/AIUsageWidgetCard.swift b/Tinycast/Features/Widgets/UI/BuiltIn/AIUsageWidgetCard.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..7b078b46e5fcc2503130765b7c5bb4645a344689
+index 0000000000000000000000000000000000000000..0bc3022ce1814990f8395cc9006f1a9a6c3a462d
 --- /dev/null
 +++ b/Tinycast/Features/Widgets/UI/BuiltIn/AIUsageWidgetCard.swift
 @@ -0,0 +1,204 @@
@@ -543,7 +560,7 @@ index 0000000000000000000000000000000000000000..7b078b46e5fcc2503130765b7c5bb464
 +        if readings.isEmpty {
 +            BuiltInWidgetMessage(
 +                title: BuiltInWidget.aiUsage.title,
-+                message: "\(widgets.usageMessage)")
++                message: "\(widgets.usageStatus.detail)")
 +        } else if readings.count == 1, let reading = readings.first {
 +            single(reading)
 +        } else if widgets.usage.count > 4 {  // the page was cut for rows, as upstream cuts it
@@ -833,7 +850,7 @@ index 0000000000000000000000000000000000000000..782f95c2f757bda088eebb5d57dfe68b
 +}
 diff --git a/Tinycast/Features/Widgets/UI/BuiltIn/FlightWidgetCard.swift b/Tinycast/Features/Widgets/UI/BuiltIn/FlightWidgetCard.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..cf62c601bc991e65d1b9c8c908440fca6a3b061a
+index 0000000000000000000000000000000000000000..d4a4363a25463e5da0585db1c424b42db4ec670f
 --- /dev/null
 +++ b/Tinycast/Features/Widgets/UI/BuiltIn/FlightWidgetCard.swift
 @@ -0,0 +1,216 @@
@@ -877,7 +894,7 @@ index 0000000000000000000000000000000000000000..cf62c601bc991e65d1b9c8c908440fca
 +        } else {
 +            BuiltInWidgetMessage(
 +                title: BuiltInWidget.flightTracker.title,
-+                message: "\(widgets.flightMessage)")
++                message: "\(widgets.flightStatus.detail)")
 +        }
 +    }
 +
@@ -1328,11 +1345,12 @@ index 0000000000000000000000000000000000000000..4c671f56d0c0fdc4d447573932f4323b
 +}
 diff --git a/Tinycast/Features/Widgets/UI/BuiltIn/UpstreamWidgetCards.swift b/Tinycast/Features/Widgets/UI/BuiltIn/UpstreamWidgetCards.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..0ca955af3e94b26422bfee4eae201f7315e25f92
+index 0000000000000000000000000000000000000000..97b3404a4949acd21ce2fb3c1d57353b726ca92a
 --- /dev/null
 +++ b/Tinycast/Features/Widgets/UI/BuiltIn/UpstreamWidgetCards.swift
-@@ -0,0 +1,181 @@
+@@ -0,0 +1,182 @@
 +import AppKit
++import CalculatorEngine
 +
 +/// Upstream's cards in this fork's row (`BuiltInWidget.launcherWidget`): their pages, Return and
 +/// ⌘K actions, read from upstream's services on `WidgetCoordinator` at the row's own spans.
@@ -1413,9 +1431,9 @@ index 0000000000000000000000000000000000000000..0ca955af3e94b26422bfee4eae201f73
 +
 +    func activate(_ kind: LauncherWidget) {
 +        guard rowSpan(kind) != nil else { return }
-+        if let tab = widgets.setup(for: kind) {
++        if let setup = widgets.setup(for: kind) {
 +            return widgets.showSettings(
-+                tab, revealing: kind == .flightTracker ? .section(.widgetsFlightTracker) : nil)
++                setup.tab, revealing: kind == .flightTracker ? .section(.widgetsFlightTracker) : nil)
 +        }
 +        switch kind {
 +        case .flightTracker: perform(flightAction)
@@ -1515,10 +1533,11 @@ index 0000000000000000000000000000000000000000..0ca955af3e94b26422bfee4eae201f73
 +}
 diff --git a/Tinycast/Features/Widgets/UI/BuiltIn/WorldClocksWidgetCard.swift b/Tinycast/Features/Widgets/UI/BuiltIn/WorldClocksWidgetCard.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..3ff8b3a3d4735f6e2e8582983a24b50b21b25aa6
+index 0000000000000000000000000000000000000000..d163b72e8ad04d1b356c2fabfd3ec4b16732e98a
 --- /dev/null
 +++ b/Tinycast/Features/Widgets/UI/BuiltIn/WorldClocksWidgetCard.swift
-@@ -0,0 +1,107 @@
+@@ -0,0 +1,108 @@
++import CalculatorEngine
 +import SwiftUI
 +
 +/// The world clocks card: each visible city beside its time, columns as the span allows.
@@ -1586,7 +1605,7 @@ index 0000000000000000000000000000000000000000..3ff8b3a3d4735f6e2e8582983a24b50b
 +        let time = CalcTimeZone.clockString(now, zone: city.zone, calendar: .current)
 +        let name = CalcTimeZone.label(for: city.zone)
 +        let offset = CalcTimeZone.dayOffsetNote(
-+            .init(date: now, zone: .current), target: city.zone, calendar: .current)
++            at: now, from: .current, to: city.zone, calendar: .current)
 +        let help =
 +            [name, time, offset].compactMap { $0 }.filter { !$0.isEmpty }
 +            .joined(separator: " · ")
@@ -1641,7 +1660,7 @@ index dfc50bad6dc4fc9d2800eb1bb09137695bbad4e8..c2aa33aafa6509906d297da4479577b6
  
      static var separator: WidgetCardMenuItem { WidgetCardMenuItem() }
 diff --git a/Tinycast/Features/Widgets/UI/WidgetCardMenuBuilder.swift b/Tinycast/Features/Widgets/UI/WidgetCardMenuBuilder.swift
-index 3d0cac7ff6d8cf53b9b05e627c6109cc5aa675b6..f8c0d3c7e45ff2f0c5c93f2d2f7ca9f0ff005a53 100644
+index 9104ac0eaa08af56d27c583b2da3e2be381060c9..4d9464fa54ee2040b87ccf7ef5f79c46b130cdee 100644
 --- a/Tinycast/Features/Widgets/UI/WidgetCardMenuBuilder.swift
 +++ b/Tinycast/Features/Widgets/UI/WidgetCardMenuBuilder.swift
 @@ -24,19 +24,19 @@ struct WidgetCardMenuBuilder {
@@ -1650,11 +1669,11 @@ index 3d0cac7ff6d8cf53b9b05e627c6109cc5aa675b6..f8c0d3c7e45ff2f0c5c93f2d2f7ca9f0
              items += [
 -                WidgetCardMenuItem(title: String(localized: "Open")) { [core] in
 +                WidgetCardMenuItem(title: String(localized: "Open"), symbol: "arrow.up.forward.app") { [core] in
-                     core.extensions.widgets?.perform(placementID: id, itemID: nil)
+                     core.raycastExtensions.manager.widgets?.perform(placementID: id, itemID: nil)
                  },
 -                WidgetCardMenuItem(title: String(localized: "Refresh Widget")) { [core] in
 +                WidgetCardMenuItem(title: String(localized: "Refresh Widget"), symbol: "arrow.clockwise") { [core] in
-                     core.extensions.widgets?.refresh(placementID: id)
+                     core.raycastExtensions.manager.widgets?.refresh(placementID: id)
                  },
 -                WidgetCardMenuItem(title: String(localized: "Configure Widget…")) { [core] in
 +                WidgetCardMenuItem(title: String(localized: "Configure Widget…"), symbol: "gearshape") { [core] in
@@ -1721,7 +1740,7 @@ index 3d0cac7ff6d8cf53b9b05e627c6109cc5aa675b6..f8c0d3c7e45ff2f0c5c93f2d2f7ca9f0
          if core.paletteCoordinator.isVisible { core.paletteCoordinator.hidePalette(restoreFocus: false) }
          core.settingsCoordinator.showSettings(tab: tab)
 diff --git a/Tinycast/Features/Widgets/UI/WidgetCardView.swift b/Tinycast/Features/Widgets/UI/WidgetCardView.swift
-index 474f7b154879f1424db3ea1c6bf5c29cddf47d6b..becaad3ca4b01a9d692cc26c5e3d106955ef8cda 100644
+index 9746b67bbfd265dad901f6bedf2a578b38654a30..7fd38ac665fa4cd1046a4718b626d08670a9e5fb 100644
 --- a/Tinycast/Features/Widgets/UI/WidgetCardView.swift
 +++ b/Tinycast/Features/Widgets/UI/WidgetCardView.swift
 @@ -41,6 +41,8 @@ struct WidgetCardView: View {
@@ -1734,10 +1753,10 @@ index 474f7b154879f1424db3ea1c6bf5c29cddf47d6b..becaad3ca4b01a9d692cc26c5e3d1069
      }
  
 diff --git a/Tinycast/Features/Widgets/UI/WidgetCoordinator.swift b/Tinycast/Features/Widgets/UI/WidgetCoordinator.swift
-index 0cd225e3fb50a3f50555733a53f2b72aeff98eab..00ee33445496916025c92bbae1788c186e04f057 100644
+index d78beccff90f0d385be62c384b7913f529811ec0..ec506effa64b621d54d2a90b4669e91c1859473e 100644
 --- a/Tinycast/Features/Widgets/UI/WidgetCoordinator.swift
 +++ b/Tinycast/Features/Widgets/UI/WidgetCoordinator.swift
-@@ -146,7 +146,7 @@ final class WidgetCoordinator {
+@@ -160,7 +160,7 @@ final class WidgetCoordinator {
      }
  
      var flightNumber: FlightNumber? {
@@ -1748,10 +1767,10 @@ index 0cd225e3fb50a3f50555733a53f2b72aeff98eab..00ee33445496916025c92bbae1788c18
  
 diff --git a/Tinycast/Features/Widgets/UI/WidgetRowKeyboard.swift b/Tinycast/Features/Widgets/UI/WidgetRowKeyboard.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..34e1818e4d125f24c0473a14bf6c197827c066d8
+index 0000000000000000000000000000000000000000..02583e90de48a9c2e63a4ebc6bde804ab1ff94c2
 --- /dev/null
 +++ b/Tinycast/Features/Widgets/UI/WidgetRowKeyboard.swift
-@@ -0,0 +1,257 @@
+@@ -0,0 +1,261 @@
 +import SwiftUI
 +
 +/// The widget row from the keyboard, as upstream's launcher widgets work: ↑ from the first result or
@@ -1789,7 +1808,7 @@ index 0000000000000000000000000000000000000000..34e1818e4d125f24c0473a14bf6c1978
 +    var highlighted: UUID? {
 +        let palette = core.palette
 +        guard palette.mode == .launcher, palette.selection == 0,
-+            !core.paletteCoordinator.paletteIsCollapsed
++            core.paletteCoordinator.presentation == .expanded
 +        else { return nil }
 +        return selected?.id
 +    }
@@ -1868,7 +1887,7 @@ index 0000000000000000000000000000000000000000..34e1818e4d125f24c0473a14bf6c1978
 +        guard cards.contains(where: { $0.id == placement.id }) else { return }
 +        switch placement.source {
 +        case .extensionWidget:
-+            core.extensions.widgets?.perform(placementID: placement.id, itemID: nil)
++            core.raycastExtensions.manager.widgets?.perform(placementID: placement.id, itemID: nil)
 +        case .builtIn(let widget):
 +            if let kind = widget.launcherWidget { return upstream.activate(kind) }
 +            switch widget {
@@ -1947,7 +1966,7 @@ index 0000000000000000000000000000000000000000..34e1818e4d125f24c0473a14bf6c1978
 +    /// ⌘+ / ⌘− on a selected card; false leaves the keys to the rest of the palette.
 +    func resize(by step: Int) -> Bool {
 +        let palette = core.palette
-+        guard palette.mode == .launcher, !core.paletteCoordinator.paletteIsCollapsed, !palette.menuOpen,
++        guard palette.mode == .launcher, core.paletteCoordinator.presentation == .expanded, !palette.menuOpen,
 +            !palette.isComposing, palette.selection == 0, let selected
 +        else { return false }
 +        if step > 0 { core.widgetRow.larger(selected.id) } else { core.widgetRow.smaller(selected.id) }
@@ -1962,7 +1981,7 @@ index 0000000000000000000000000000000000000000..34e1818e4d125f24c0473a14bf6c1978
 +        switch placement.source {
 +        case .builtIn(let widget): return widget.title
 +        case .extensionWidget(let extensionName, let widgetName):
-+            return core.extensions.extensionNamed(extensionName)?.manifest.widgets
++            return core.raycastExtensions.manager.extensionNamed(extensionName)?.manifest.widgets
 +                .first { $0.name == widgetName }?.title ?? widgetName
 +        }
 +    }
@@ -1994,7 +2013,11 @@ index 0000000000000000000000000000000000000000..34e1818e4d125f24c0473a14bf6c1978
 +    @MainActor init?(_ screen: any PaletteScreen) {
 +        guard let launcher = screen as? LauncherScreen, launcher.vm.query.isEmpty else { return nil }
 +        self.init(
-+            hasRow: launcher.hasWidgets, meetingID: launcher.meeting?.id,
++            hasRow: launcher.hasWidgets,
++            meetingID: launcher.rows.compactMap { row in
++                if case .meeting(let meeting) = row { return meeting.id }
++                return nil
++            }.first,
 +            isPoppedToRoot: launcher.vm.isPoppedToRoot)
 +    }
 +
@@ -2043,7 +2066,7 @@ index 0000000000000000000000000000000000000000..ff29809d39a4065eba4fa0649809790a
 +    }
 +}
 diff --git a/Tinycast/Features/Widgets/UI/WidgetStrip.swift b/Tinycast/Features/Widgets/UI/WidgetStrip.swift
-index 40746d7e994913b8f783bd30c105bead6249b252..29eeafce36555af479cfbe468b49c946de5b1046 100644
+index 272859504f9218cee760149dbab0a9d6571645bd..44e84b24248c21ef4b29eb284dbf1fbba0d7a9b8 100644
 --- a/Tinycast/Features/Widgets/UI/WidgetStrip.swift
 +++ b/Tinycast/Features/Widgets/UI/WidgetStrip.swift
 @@ -25,7 +25,8 @@ struct WidgetStrip: View {
@@ -2053,7 +2076,7 @@ index 40746d7e994913b8f783bd30c105bead6249b252..29eeafce36555af479cfbe468b49c946
 -        guard core.palette.query.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
 +        // Any character, a space included, takes the row away, as upstream's keyboard model expects.
 +        guard core.palette.query.isEmpty else { return false }
-         return !shown(row.placements, extensionsEnabled: core.extensions.isEnabled).isEmpty
+         return !shown(row.placements, extensionsEnabled: core.raycastExtensions.manager.isEnabled).isEmpty
      }
  
 @@ -36,12 +37,15 @@ struct WidgetStrip: View {
@@ -2081,10 +2104,10 @@ index 40746d7e994913b8f783bd30c105bead6249b252..29eeafce36555af479cfbe468b49c946
  
      private var ownHeight: CGFloat {
 diff --git a/Tinycast/Palette/PaletteWindowController.swift b/Tinycast/Palette/PaletteWindowController.swift
-index 5538b403e7d1a01c21492f2bcc3ff7599656fb85..49067dfca673250f3c51cad93a82541924ea31ed 100644
+index 0d00e03d561709b2c9741d66120c17e62b790b82..897db79d92cf620b48985d80cf680752b10f71ad 100644
 --- a/Tinycast/Palette/PaletteWindowController.swift
 +++ b/Tinycast/Palette/PaletteWindowController.swift
-@@ -451,7 +451,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
+@@ -494,7 +494,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
                  return true
              }
              if core.palette.mode == .launcher, let zoom = Self.emojiGridZoom(from: event),
@@ -2094,10 +2117,10 @@ index 5538b403e7d1a01c21492f2bcc3ff7599656fb85..49067dfca673250f3c51cad93a825419
                  return true
              }
 diff --git a/Tinycast/Palette/RootPaletteView.swift b/Tinycast/Palette/RootPaletteView.swift
-index 43c5bdec2f688ed02840e60f0ef2645e2b7a5dae..0a8fcea9d6747da8b4c6b971c6dbb23bb175a408 100644
+index 4b7c8d30cd6ca023f72cfe624bb971d58fe8b349..3d57abcce1426e9e3ff6625b40b777a66b0ebf0d 100644
 --- a/Tinycast/Palette/RootPaletteView.swift
 +++ b/Tinycast/Palette/RootPaletteView.swift
-@@ -429,13 +429,20 @@ struct RootPaletteView: View {
+@@ -445,13 +445,20 @@ struct RootPaletteView: View {
              }
              scroll = ScrollIntent(kind: .follow)
          }
@@ -2123,29 +2146,39 @@ index 43c5bdec2f688ed02840e60f0ef2645e2b7a5dae..0a8fcea9d6747da8b4c6b971c6dbb23b
      }
  
      private func widgetNavigation(for screen: any PaletteScreen) -> WidgetNavigation? {
-@@ -633,18 +640,19 @@ struct RootPaletteView: View {
+@@ -643,25 +650,22 @@ struct RootPaletteView: View {
+                 if pageWidget(-1, modifiers: press.modifiers) { return .handled }
+                 let bare = press.modifiers.isDisjoint(with: [.command, .control, .option, .shift])
+                 if isCollapsed {
+-                    let slots = core.widgets.layout.visible
                      guard
                          WidgetNavigation.canEnter(
                              query: vm.query,
--                            hasWidgets: !settings.widgetLayout.visible.isEmpty, bare: bare,
+-                            hasWidgets: !slots.isEmpty, bare: bare,
 +                            hasWidgets: WidgetStrip.shows(core), bare: bare,  // tinycast-rosebled
                              repeated: press.phase == .repeat,
                              shortcutSelected: compactSelection.command != nil)
                      else { return .ignored }
-                     vm.selectedWidget = nil
+-                    if presentation == .compactWidgets {
+-                        vm.selectedWidget = vm.selectedWidget ?? slots.first?.kind
+-                    } else {
+-                        vm.selectedWidget = nil
+-                        core.paletteCoordinator.expandFromCompact()
+-                    }
++                    vm.selectedWidget = nil
 +                    core.widgetRow.keyboardCard = nil  // tinycast-rosebled
++                    if presentation == .compactBar { core.paletteCoordinator.expandFromCompact() }
                      vm.selection = 0
                      scroll = ScrollIntent(kind: .top)
-                     core.paletteCoordinator.expandFromCompact()
                      return .handled
                  }
-                 if pageWidget(-1, modifiers: press.modifiers) { return .handled }
--                if vm.mode == .launcher, vm.query.isEmpty, !settings.widgetLayout.visible.isEmpty,
+-                if vm.mode == .launcher, vm.query.isEmpty, !core.widgets.layout.visible.isEmpty,
++                if pageWidget(-1, modifiers: press.modifiers) { return .handled }
 +                if vm.mode == .launcher, vm.query.isEmpty, WidgetStrip.shows(core),  // tinycast-rosebled
                      vm.selection == 1, !bare || press.phase == .repeat
                  {
                      return .handled
-@@ -1496,6 +1504,7 @@ struct RootPaletteView: View {
+@@ -1561,6 +1565,7 @@ struct RootPaletteView: View {
      }
  
      private func pageWidget(_ delta: Int, modifiers: EventModifiers) -> Bool {
@@ -2153,20 +2186,20 @@ index 43c5bdec2f688ed02840e60f0ef2645e2b7a5dae..0a8fcea9d6747da8b4c6b971c6dbb23b
          guard modifiers.intersection([.command, .control, .shift, .option]) == [.command, .shift],
              vm.selection == 0, let launcher = screen as? LauncherScreen, let widget = launcher.selectedWidget
          else { return false }
-@@ -1617,7 +1626,7 @@ struct RootPaletteView: View {
+@@ -1717,7 +1722,7 @@ struct RootPaletteView: View {
              }
              guard !menuOpen, !vm.isControlListOpen, !vm.isComposing else { return false }
              if vm.mode == .launcher, vm.selection == 0, vm.query.isEmpty,
--                !settings.widgetLayout.visible.isEmpty
+-                !core.widgets.layout.visible.isEmpty
 +                WidgetStrip.shows(core)  // tinycast-rosebled
              {
                  return moveHorizontally(boundary == .leading ? -1 : 1, modifiers: [])
              }
 diff --git a/Tinycast/Resources/Localizable.xcstrings b/Tinycast/Resources/Localizable.xcstrings
-index 52c180aa5f69efc3b27eeb31d9cce45e1ce5a4d6..9025ca5e56b510f58efbf7c4c5859544595f45df 100644
+index 0dd6c9ac1399a791f2214e1c60d42664babd9f02..1824a4570e0dc47b0c47ea6d100cc666d8478049 100644
 --- a/Tinycast/Resources/Localizable.xcstrings
 +++ b/Tinycast/Resources/Localizable.xcstrings
-@@ -54950,6 +54950,58 @@
+@@ -54823,6 +54823,58 @@
          }
        }
      },
@@ -2225,7 +2258,7 @@ index 52c180aa5f69efc3b27eeb31d9cce45e1ce5a4d6..9025ca5e56b510f58efbf7c4c5859544
      "Download failed: %@" : {
        "localizations" : {
          "de" : {
-@@ -67648,6 +67700,214 @@
+@@ -67205,6 +67257,214 @@
          }
        }
      },
@@ -2440,7 +2473,7 @@ index 52c180aa5f69efc3b27eeb31d9cce45e1ce5a4d6..9025ca5e56b510f58efbf7c4c5859544
      "HSL with Alpha" : {
        "localizations" : {
          "de" : {
-@@ -89079,6 +89339,58 @@
+@@ -87736,6 +87996,58 @@
          }
        }
      },
@@ -2499,7 +2532,7 @@ index 52c180aa5f69efc3b27eeb31d9cce45e1ce5a4d6..9025ca5e56b510f58efbf7c4c5859544
      "No Codex model is available for this account." : {
        "localizations" : {
          "de" : {
-@@ -139925,6 +140237,58 @@
+@@ -138146,6 +138458,58 @@
          }
        }
      },
@@ -2558,7 +2591,7 @@ index 52c180aa5f69efc3b27eeb31d9cce45e1ce5a4d6..9025ca5e56b510f58efbf7c4c5859544
      "The value of “%@” contains a line break or control character." : {
        "localizations" : {
          "de" : {
-@@ -153039,6 +153403,58 @@
+@@ -150866,6 +151230,58 @@
          }
        }
      },
@@ -2617,7 +2650,7 @@ index 52c180aa5f69efc3b27eeb31d9cce45e1ce5a4d6..9025ca5e56b510f58efbf7c4c5859544
      "Uses one of your %lld free resets. Your 5-hour and weekly limits start over." : {
        "localizations" : {
          "de" : {
-@@ -155519,6 +155935,58 @@
+@@ -153240,6 +153656,58 @@
          }
        }
      },
@@ -2676,7 +2709,7 @@ index 52c180aa5f69efc3b27eeb31d9cce45e1ce5a4d6..9025ca5e56b510f58efbf7c4c5859544
      "Where the app supports it." : {
        "localizations" : {
          "de" : {
-@@ -156455,6 +156923,58 @@
+@@ -154176,6 +154644,58 @@
          }
        }
      },
@@ -2735,7 +2768,7 @@ index 52c180aa5f69efc3b27eeb31d9cce45e1ce5a4d6..9025ca5e56b510f58efbf7c4c5859544
      "Words" : {
        "localizations" : {
          "de" : {
-@@ -157288,6 +157808,58 @@
+@@ -155009,6 +155529,58 @@
          }
        }
      },
@@ -2795,10 +2828,10 @@ index 52c180aa5f69efc3b27eeb31d9cce45e1ce5a4d6..9025ca5e56b510f58efbf7c4c5859544
        "localizations" : {
          "de" : {
 diff --git a/docs/features/palette.md b/docs/features/palette.md
-index 325f0fd00fbd374fbe8dd8fda4b1cd0337d8cd63..48cae358b59c78898d7f03a5287121811db558ee 100644
+index 9f6d51009a57d4f8f4135cf1aab9d2ae9fe783ce..25df9a2628f1d666f0117d2a6d9859e3c69b633a 100644
 --- a/docs/features/palette.md
 +++ b/docs/features/palette.md
-@@ -337,9 +337,20 @@ does every screen but the launcher.
+@@ -359,9 +359,20 @@ does every screen but the launcher.
    side and clipped to an 18-point corner (concentric with the panel's 26 across the strip's 8-point
    inset), so the glass's own rim is cut away and a one-point hairline at 12 % white, the brightness of the
    window's edge, is the card's only edge.
@@ -2822,7 +2855,7 @@ index 325f0fd00fbd374fbe8dd8fda4b1cd0337d8cd63..48cae358b59c78898d7f03a528712181
  - **A card is Tinycast's own or an extension's.** `WidgetSource` is `.builtIn(BuiltInWidget)` or
    `.extensionWidget(name:widget:)`. The strip draws the first from `Features/Widgets/UI/BuiltIn/` and
    hands the second to `ExtensionWidgetManager`, so only extension placements reach the manager and a
-@@ -386,6 +397,19 @@ does every screen but the launcher.
+@@ -408,6 +419,19 @@ does every screen but the launcher.
      past its end counts as paused. When the bridge cannot answer, or answers nothing while Spotify or
      Music runs, the card falls back to those two over AppleScript, preferring a playing app, and says
      "Nothing playing" when neither is.
@@ -2843,16 +2876,16 @@ index 325f0fd00fbd374fbe8dd8fda4b1cd0337d8cd63..48cae358b59c78898d7f03a528712181
    `NowPlayingStore`. `AppCore.synchronizeWidgetFeed()` tracks the palette, the row and the Extensions
    switch, not the strip, so swapping the compact strip for the expanded one never stops a feed; every
 diff --git a/docs/features/widgets.md b/docs/features/widgets.md
-index a5a1f9074567f50a060867bb2d0b445af14fb016..5135c3861229903f04001fbbb21b48e71bca8f1c 100644
+index 24c03441f0e3a820f6cb91e4ac92031c9ae2893a..6b508fc0de48d4b2dbda3cb4de57f36444bcef52 100644
 --- a/docs/features/widgets.md
 +++ b/docs/features/widgets.md
-@@ -1,5 +1,9 @@
- # Launcher widgets
- 
+@@ -1,4 +1,8 @@
+-# Launcher widgets
++># Launcher widgets
++
 +> **tinycast-rosebled:** this fork draws its own widget row instead (see
 +> [palette.md](palette.md#widget-strip)). Upstream's row, Settings pane and gallery never show, and its
 +> layout is kept empty; its sources and seven of its cards are reused there.
-+
+ 
  ## Invariants
  
- - The expanded launcher shows one optional row only for an empty query. An empty or hidden layout

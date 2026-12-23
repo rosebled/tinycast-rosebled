@@ -1,8 +1,8 @@
 diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
-index 914e78ab0ac17e9516fb4a681c83d01a466b6c2e..9ab5a07a77516e722bfa3e4bcd06366f6d3924b3 100644
+index 61c2f43088296fa62dc3410d0f952fb3f026cdf9..7d581aa87df3d911d94d551f3ae8b0d429d7750a 100644
 --- a/.github/workflows/release.yml
 +++ b/.github/workflows/release.yml
-@@ -133,6 +133,7 @@ jobs:
+@@ -127,6 +127,7 @@ jobs:
            for BIN in "$APP/Contents/MacOS/${DISPLAY_NAME}" \
              "$APP/Contents/Helpers/ClipboardTextHelper" \
              "$APP/Contents/Helpers/FileIndexHelper" \
@@ -10,1179 +10,11 @@ index 914e78ab0ac17e9516fb4a681c83d01a466b6c2e..9ab5a07a77516e722bfa3e4bcd06366f
              "$APP/Contents/Helpers/Tinycast Dictation.app/Contents/MacOS/Tinycast Dictation"; do
              SLICES="$(lipo -archs "$BIN")"
              if [ "$SLICES" != "arm64" ]; then
-diff --git a/NOTICE.md b/NOTICE.md
-index 8276ed21ed0b653df1562dd2f5e5f1ec88c208cb..1221a98a68aa737219be2fc03bd0cf5a7daf4a7d 100644
---- a/NOTICE.md
-+++ b/NOTICE.md
-@@ -391,3 +391,42 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
- SOFTWARE.
- ```
-+
-+## Now Playing: the MediaRemote bridge
-+
-+`NowPlayingBridge` (`Tinycast/Features/Widgets/Helper/NowPlayingBridge.swift`) is Tinycast's own code,
-+but its approach, loading a helper library into `/usr/bin/perl` so macOS lets it read Now Playing,
-+comes from ungive/mediaremote-adapter, under the BSD 3-Clause licence below.
-+
-+- https://github.com/ungive/mediaremote-adapter
-+
-+```
-+BSD 3-Clause License
-+
-+Copyright (c) 2025, Jonas van den Berg and contributors
-+
-+Redistribution and use in source and binary forms, with or without
-+modification, are permitted provided that the following conditions are met:
-+
-+1. Redistributions of source code must retain the above copyright notice, this
-+   list of conditions and the following disclaimer.
-+
-+2. Redistributions in binary form must reproduce the above copyright notice,
-+   this list of conditions and the following disclaimer in the documentation
-+   and/or other materials provided with the distribution.
-+
-+3. Neither the name of the copyright holder nor the names of its
-+   contributors may be used to endorse or promote products derived from
-+   this software without specific prior written permission.
-+
-+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
-+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
-+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
-+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
-+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
-+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-+```
-diff --git a/Tests/TinycastTests/Settings/SettingsFileTests.swift b/Tests/TinycastTests/Settings/SettingsFileTests.swift
-index a7ce63bc424000e1f9d47df0243206b4811da910..eb43d1e401cb21fff8393b68e2505ca98750a2ca 100644
---- a/Tests/TinycastTests/Settings/SettingsFileTests.swift
-+++ b/Tests/TinycastTests/Settings/SettingsFileTests.swift
-@@ -27,7 +27,7 @@ struct SettingsFileTests {
-                 "general", "appearance", "hyperKey", "calculator", "search", "applications",
-                 "systemSettings", "systemActions", "commands", "quicklinks", "appleShortcuts", "ai",
-                 "quickActions", "dictation", "fileSearch", "notes", "snippets", "navigation",
--                "windowManagement", "clipboard", "emoji", "calendar", "extensions"
-+                "windowManagement", "clipboard", "emoji", "calendar", "widgets", "extensions"
-             ])
-     }
- 
-diff --git a/Tests/TinycastTests/Widgets/CurrencyQuotesTests.swift b/Tests/TinycastTests/Widgets/CurrencyQuotesTests.swift
-new file mode 100644
-index 0000000000000000000000000000000000000000..0f5b674ab5692e3a69fe0fcb70ced5d9793e04d2
---- /dev/null
-+++ b/Tests/TinycastTests/Widgets/CurrencyQuotesTests.swift
-@@ -0,0 +1,60 @@
-+import Foundation
-+import Testing
-+
-+@testable import Tinycast
-+
-+struct CurrencyQuotesTests {
-+    @Test(arguments: [
-+        ("en_US", "USD"), ("de_DE", "EUR"), ("ja_JP", "JPY"), ("en_GB", "GBP"),
-+    ])
-+    func theBaseIsTheReadersCurrency(identifier: String, code: String) {
-+        #expect(CurrencyQuotes.base(for: Locale(identifier: identifier)) == code)
-+    }
-+
-+    @Test func aLocaleWithNoCurrencyFallsBackToUSD() {
-+        #expect(CurrencyQuotes.base(for: Locale(identifier: "en")) == "USD")
-+    }
-+
-+    @Test func everyQuoteIsOneUnitOfTheBase() throws {
-+        let quotes = CurrencyQuotes.pick(rates: Self.rates, base: "USD", limit: 5)
-+        #expect(quotes.base == "USD")
-+        #expect(quotes.rows.map(\.code) == ["EUR", "GBP", "JPY", "BTC"])
-+        let euro = try #require(quotes.rows.first)
-+        #expect(abs(euro.value - 0.92) < 0.0001)
-+        let yen = try #require(quotes.rows.first { $0.code == "JPY" })
-+        #expect(abs(yen.value - 150) < 0.0001)
-+    }
-+
-+    @Test func theBaseCurrencyIsNotQuotedAgainstItself() {
-+        let quotes = CurrencyQuotes.pick(rates: Self.rates, base: "EUR", limit: 5)
-+        #expect(quotes.rows.map(\.code) == ["USD", "GBP", "JPY", "BTC"])
-+        let dollar = quotes.rows.first
-+        #expect(dollar.map { abs($0.value - 1 / 0.92) < 0.0001 } == true)
-+    }
-+
-+    @Test func theCardShowsAsManyRowsAsItsSpanAllows() {
-+        let wide = CurrencyQuotes.pick(rates: Self.rates, base: "USD", limit: 2)
-+        #expect(wide.rows.map(\.code) == ["EUR", "GBP"])
-+        let all = CurrencyQuotes.pick(rates: Self.rates, base: "USD", limit: 0)
-+        #expect(all.rows.isEmpty)
-+    }
-+
-+    @Test func aMissingRateDropsItsRowRatherThanShowingZero() {
-+        let sparse = CurrencyRates(
-+            base: "USD", rates: ["EUR": 0.9], fetchedAt: Date(timeIntervalSince1970: 0))
-+        let quotes = CurrencyQuotes.pick(rates: sparse, base: "USD", limit: 5)
-+        #expect(quotes.rows.map(\.code) == ["EUR"])
-+    }
-+
-+    @Test func aRateBelowOneKeepsItsSignificantDigits() {
-+        let locale = Locale(identifier: "en_US")
-+        #expect(CurrencyQuotes.amount(0.000016, locale: locale) == "0.000016")
-+        #expect(CurrencyQuotes.amount(0.92, locale: locale) == "0.92")
-+        #expect(CurrencyQuotes.amount(150, locale: locale) == "150")
-+    }
-+
-+    private static let rates = CurrencyRates(
-+        base: "USD",
-+        rates: ["EUR": 0.92, "GBP": 0.79, "JPY": 150, "BTC": 0.000016],
-+        fetchedAt: Date(timeIntervalSince1970: 0))
-+}
-diff --git a/Tests/TinycastTests/Widgets/NotePreviewTests.swift b/Tests/TinycastTests/Widgets/NotePreviewTests.swift
-new file mode 100644
-index 0000000000000000000000000000000000000000..984469f4977c2a8168640f568064f2bdf5105a85
---- /dev/null
-+++ b/Tests/TinycastTests/Widgets/NotePreviewTests.swift
-@@ -0,0 +1,35 @@
-+import Foundation
-+import Testing
-+
-+@testable import Tinycast
-+
-+struct NotePreviewTests {
-+    @Test func markersAreStrippedDownToTheWords() {
-+        let preview = NotePreview.make(
-+            source: """
-+                # Groceries
-+                - Milk
-+                * Eggs
-+                + Bread
-+                [ ] Call mum
-+                [x] Water plants
-+                """, title: "Groceries", limit: 10)
-+        #expect(preview.lines.map(\.text) == ["Milk", "Eggs", "Bread", "Call mum", "Water plants"])
-+    }
-+
-+    @Test func theTitleIsNotRepeatedAsTheFirstLine() {
-+        let preview = NotePreview.make(source: "Groceries\nMilk", title: "Groceries", limit: 4)
-+        #expect(preview.lines.map(\.text) == ["Milk"])
-+    }
-+
-+    @Test func blankLinesAreSkippedRatherThanCounted() {
-+        let preview = NotePreview.make(source: "\n\nOne\n\n\nTwo\n", title: "Note", limit: 2)
-+        #expect(preview.lines.map(\.text) == ["One", "Two"])
-+    }
-+
-+    @Test func aWiderCardShowsMoreLines() {
-+        let preview = NotePreview.make(source: "One\nTwo\nThree\nFour\nFive", title: "Note", limit: 3)
-+        #expect(preview.lines.count == 3)
-+        #expect(NotePreview.make(source: "One", title: "Note", limit: 0).lines.isEmpty)
-+    }
-+}
-diff --git a/Tests/TinycastTests/Widgets/NowPlayingSystemReadingTests.swift b/Tests/TinycastTests/Widgets/NowPlayingSystemReadingTests.swift
-new file mode 100644
-index 0000000000000000000000000000000000000000..f601e053d3ac3a552639ed3a16c577bb3c5e76f0
---- /dev/null
-+++ b/Tests/TinycastTests/Widgets/NowPlayingSystemReadingTests.swift
-@@ -0,0 +1,63 @@
-+import Foundation
-+import Testing
-+
-+@testable import Tinycast
-+
-+@Suite struct NowPlayingSystemReadingTests {
-+    private static let now = Date(timeIntervalSince1970: 1_000)
-+
-+    @Test func aPlayingTrackAdvancesFromItsTimestamp() throws {
-+        let output = Data(
-+            """
-+            {"title":"Song","artist":"Band","duration":200,"elapsed":10,"rate":1,
-+            "timestamp":990,"playing":true,"bundleIdentifier":"com.spotify.client",
-+            "artwork":"AAEC"}
-+            """.utf8)
-+        guard case .track(let track) = NowPlayingSystemReading.parse(output, now: Self.now) else {
-+            Issue.record("expected a track")
-+            return
-+        }
-+        #expect(track.source == .system)
-+        #expect(track.title == "Song")
-+        #expect(track.artist == "Band")
-+        #expect(track.position == 20)
-+        #expect(track.isPlaying)
-+        #expect(track.artworkData == Data([0, 1, 2]))
-+        #expect(track.appBundleIdentifier == "com.spotify.client")
-+    }
-+
-+    @Test func nullMeansNothingIsPlaying() {
-+        #expect(NowPlayingSystemReading.parse(Data("null\n".utf8), now: Self.now) == .nothing)
-+    }
-+
-+    @Test(arguments: ["", "{}", "{\"title\":\"\"}", "not json"])
-+    func outputWithoutATitleIsUnreadable(text: String) {
-+        #expect(NowPlayingSystemReading.parse(Data(text.utf8), now: Self.now) == .unreadable)
-+    }
-+
-+    @Test func aTrackPlayingLongPastItsEndHasStalled() {
-+        let output = Data(
-+            """
-+            {"title":"Song","duration":192,"elapsed":189,"rate":1,"timestamp":0,"playing":true}
-+            """.utf8)
-+        guard case .track(let track) = NowPlayingSystemReading.parse(output, now: Self.now) else {
-+            Issue.record("expected a track")
-+            return
-+        }
-+        #expect(!track.isPlaying)
-+        #expect(track.position == 192)
-+    }
-+
-+    @Test func aPausedTrackKeepsItsElapsedTime() {
-+        let output = Data(
-+            """
-+            {"title":"Song","duration":200,"elapsed":42,"rate":0,"timestamp":0,"playing":false}
-+            """.utf8)
-+        guard case .track(let track) = NowPlayingSystemReading.parse(output, now: Self.now) else {
-+            Issue.record("expected a track")
-+            return
-+        }
-+        #expect(!track.isPlaying)
-+        #expect(track.position == 42)
-+    }
-+}
-diff --git a/Tests/TinycastTests/Widgets/PageFlipGestureTests.swift b/Tests/TinycastTests/Widgets/PageFlipGestureTests.swift
-new file mode 100644
-index 0000000000000000000000000000000000000000..d616c469c3b0b946399e9a6f5c3646d9e8c45188
---- /dev/null
-+++ b/Tests/TinycastTests/Widgets/PageFlipGestureTests.swift
-@@ -0,0 +1,53 @@
-+import Foundation
-+import Testing
-+
-+@testable import Tinycast
-+
-+struct PageFlipGestureTests {
-+    @Test func aSwipeTurnsOnePageHoweverFarItGoes() {
-+        var gesture = PageFlipGesture()
-+        let steps = [
-+            swipe(-4, began: true), swipe(-8), swipe(-10), swipe(-30), swipe(-30),
-+            momentum(-40), momentum(-20),
-+        ].map { gesture.step(for: $0) }
-+        #expect(steps.reduce(0, +) == 1)
-+    }
-+
-+    @Test func aSwipeUpGoesBack() {
-+        var gesture = PageFlipGesture()
-+        let steps = [swipe(6, began: true), swipe(10)].map { gesture.step(for: $0) }
-+        #expect(steps == [0, -1])
-+    }
-+
-+    @Test func aShortSwipeTurnsNothing() {
-+        var gesture = PageFlipGesture()
-+        #expect([swipe(-5, began: true), swipe(-5)].map { gesture.step(for: $0) } == [0, 0])
-+    }
-+
-+    @Test func eachNewSwipeTurnsAgain() {
-+        var gesture = PageFlipGesture()
-+        let first = [swipe(-20, began: true), swipe(-20)].map { gesture.step(for: $0) }
-+        let second = [swipe(-20, began: true), swipe(-20)].map { gesture.step(for: $0) }
-+        #expect(first == [1, 0])
-+        #expect(second == [1, 0])
-+    }
-+
-+    @Test func aFastWheelTurnsOnePageAtATime() {
-+        var gesture = PageFlipGesture()
-+        let steps = [0.0, 0.05, 0.1, 0.35].map { gesture.step(for: wheel(-1, at: $0)) }
-+        #expect(steps == [1, 0, 0, 1])
-+        #expect(gesture.step(for: wheel(2, at: 0.7)) == -1)
-+    }
-+
-+    private func swipe(_ delta: Double, began: Bool = false) -> PageFlipGesture.Event {
-+        .init(deltaY: delta, began: began, isSwipe: true, isMomentum: false, time: 0)
-+    }
-+
-+    private func momentum(_ delta: Double) -> PageFlipGesture.Event {
-+        .init(deltaY: delta, began: false, isSwipe: false, isMomentum: true, time: 0)
-+    }
-+
-+    private func wheel(_ delta: Double, at time: TimeInterval) -> PageFlipGesture.Event {
-+        .init(deltaY: delta, began: false, isSwipe: false, isMomentum: false, time: time)
-+    }
-+}
-diff --git a/Tests/TinycastTests/Widgets/ScheduleAgendaTests.swift b/Tests/TinycastTests/Widgets/ScheduleAgendaTests.swift
-new file mode 100644
-index 0000000000000000000000000000000000000000..79efb002af26007d0285a1ab37febe2f0c8376d3
---- /dev/null
-+++ b/Tests/TinycastTests/Widgets/ScheduleAgendaTests.swift
-@@ -0,0 +1,128 @@
-+import Foundation
-+import Testing
-+
-+@testable import Tinycast
-+
-+struct ScheduleAgendaTests {
-+    @Test func todayHoldsWhatIsOnNowAndWhatComesNext() {
-+        let agenda = ScheduleAgenda.upcoming(
-+            from: [Self.ongoing, Self.later, Self.earlier], now: Self.now,
-+            calendar: Self.calendar, limit: 3)
-+        #expect(agenda.day == Self.calendar.startOfDay(for: Self.now))
-+        #expect(agenda.rows.map(\.title) == ["Stand-up", "Design review"])
-+        #expect(agenda.rows.map(\.isInProgress) == [true, false])
-+    }
-+
-+    @Test func anAllDayEventLeadsTheDay() {
-+        let agenda = ScheduleAgenda.upcoming(
-+            from: [Self.later, Self.allDay], now: Self.now, calendar: Self.calendar, limit: 3)
-+        #expect(agenda.rows.map(\.title) == ["Holiday", "Design review"])
-+        #expect(agenda.rows.map(\.isAllDay) == [true, false])
-+        #expect(agenda.rows.map(\.isInProgress) == [false, false])
-+    }
-+
-+    @Test func aDeclinedOrFinishedEventIsNotOnTheCard() {
-+        let agenda = ScheduleAgenda.upcoming(
-+            from: [Self.declined, Self.finished], now: Self.now, calendar: Self.calendar, limit: 3)
-+        #expect(agenda.day == nil)
-+        #expect(agenda.rows.isEmpty)
-+    }
-+
-+    @Test func anEmptyRestOfTodayShowsTheNextDayWithEvents() {
-+        let dayAfter = Self.calendar.date(byAdding: .day, value: 2, to: Self.now)!
-+        let first = Self.event(
-+            title: "Grades due", start: dayAfter, duration: 1800, declined: false, allDay: false)
-+        let second = Self.event(
-+            title: "Review", start: dayAfter.addingTimeInterval(3600), duration: 1800,
-+            declined: false, allDay: false)
-+        let week = Self.event(
-+            title: "Later", start: dayAfter.addingTimeInterval(5 * 86_400), duration: 1800,
-+            declined: false, allDay: false)
-+        let agenda = ScheduleAgenda.upcoming(
-+            from: [week, second, first, Self.finished], now: Self.now, calendar: Self.calendar,
-+            limit: 3)
-+        #expect(agenda.day == Self.calendar.startOfDay(for: dayAfter))
-+        #expect(agenda.rows.map(\.title) == ["Grades due", "Review"])
-+    }
-+
-+    @Test func aWideCardAddsTheNextDayWithEvents() {
-+        let tomorrow = Self.calendar.date(byAdding: .day, value: 1, to: Self.now)!
-+        let next = Self.event(
-+            title: "Lunch", start: tomorrow, duration: 1800, declined: false, allDay: false)
-+        let days = ScheduleAgenda.days(
-+            from: [Self.later, next], now: Self.now, calendar: Self.calendar, limit: 2,
-+            count: ScheduleAgenda.dayCount(span: 6))
-+        #expect(days.map(\.day) == [
-+            Self.calendar.startOfDay(for: Self.now), Self.calendar.startOfDay(for: tomorrow),
-+        ])
-+        #expect(days.map { $0.rows.map(\.title) } == [["Design review"], ["Lunch"]])
-+        #expect(ScheduleAgenda.dayCount(span: 3) == 1)
-+    }
-+
-+    @Test func aLaterDayIsNeverInProgress() {
-+        let midnight = Self.calendar.date(
-+            byAdding: .day, value: 1, to: Self.calendar.startOfDay(for: Self.now))!
-+        let deploy = Self.event(
-+            title: "Midnight deploy", start: midnight, duration: 3600, declined: false,
-+            allDay: false)
-+        let onCall = Self.event(
-+            title: "On-call", start: Self.now.addingTimeInterval(3600), duration: 86_400,
-+            declined: false, allDay: false)
-+        let days = ScheduleAgenda.days(
-+            from: [deploy, onCall], now: Self.now, calendar: Self.calendar, limit: 2, count: 2)
-+        #expect(days.count == 2)
-+        #expect(days.flatMap(\.rows).allSatisfy { !$0.isInProgress })
-+    }
-+
-+    @Test func aSecondDayNeedsEventsOfItsOwn() {
-+        let days = ScheduleAgenda.days(
-+            from: [Self.later], now: Self.now, calendar: Self.calendar, limit: 2, count: 2)
-+        #expect(days.count == 1)
-+    }
-+
-+    @Test func aDayPagesTwoRowsAtATime() {
-+        let rows = ScheduleAgenda.upcoming(
-+            from: [Self.ongoing, Self.later, Self.allDay], now: Self.now, calendar: Self.calendar,
-+            limit: .max
-+        ).rows
-+        let pages = ScheduleAgenda.pages(of: rows)
-+        #expect(pages.map { $0.map(\.title) } == [["Holiday", "Stand-up"], ["Design review"]])
-+        #expect(ScheduleAgenda.pages(of: []).isEmpty)
-+    }
-+
-+    private static let calendar: Calendar = {
-+        var calendar = Calendar(identifier: .gregorian)
-+        calendar.timeZone = TimeZone(identifier: "UTC")!
-+        return calendar
-+    }()
-+    /// 2027-01-15 08:00 UTC, so an hour either side stays the same day.
-+    private static let now = Date(timeIntervalSince1970: 1_800_000_000)
-+
-+    private static let ongoing = event(
-+        title: "Stand-up", start: now.addingTimeInterval(-900), duration: 1800,
-+        declined: false, allDay: false)
-+    private static let later = event(
-+        title: "Design review", start: now.addingTimeInterval(3600), duration: 1800,
-+        declined: false, allDay: false)
-+    private static let earlier = event(
-+        title: "Breakfast", start: now.addingTimeInterval(-7200), duration: 600,
-+        declined: false, allDay: false)
-+    private static let declined = event(
-+        title: "Optional", start: now.addingTimeInterval(600), duration: 600,
-+        declined: true, allDay: false)
-+    private static let allDay = event(
-+        title: "Holiday", start: calendar.startOfDay(for: now), duration: 86_400, declined: false,
-+        allDay: true)
-+    private static let finished = event(
-+        title: "Kickoff", start: now.addingTimeInterval(-7200), duration: 1800,
-+        declined: false, allDay: false)
-+
-+    private static func event(
-+        title: String, start: Date, duration: TimeInterval, declined: Bool, allDay: Bool
-+    ) -> MeetingEvent {
-+        MeetingEvent(
-+            id: title, title: title, start: start, end: start.addingTimeInterval(duration),
-+            isAllDay: allDay, isDeclined: declined, calendarID: "work", calendarName: "Work",
-+            calendarColor: nil, calendarItemID: title, link: nil)
-+    }
-+}
-diff --git a/Tests/TinycastTests/Widgets/WeatherFeedTests.swift b/Tests/TinycastTests/Widgets/WeatherFeedTests.swift
-new file mode 100644
-index 0000000000000000000000000000000000000000..5c5a8e5f15699f64f5e54de1fdd314db863a385c
---- /dev/null
-+++ b/Tests/TinycastTests/Widgets/WeatherFeedTests.swift
-@@ -0,0 +1,146 @@
-+import Foundation
-+import Testing
-+
-+@testable import Tinycast
-+
-+struct WeatherFeedTests {
-+    @Test func geocodingGivesThePlaceTheCityNames() throws {
-+        let data = Data(
-+            #"{"results":[{"name":"Berlin","latitude":52.52437,"longitude":13.41053}]}"#.utf8)
-+        let place = try #require(WeatherFeed.location(fromGeocoding: data))
-+        #expect(place.name == "Berlin")
-+        #expect(place.latitude == 52.52437)
-+        #expect(place.longitude == 13.41053)
-+        #expect(place.label == "Berlin")
-+    }
-+
-+    @Test func aUSPlaceIsLabelledWithItsState() throws {
-+        let data = Data(
-+            #"{"results":[{"name":"Chicago","latitude":41.85,"longitude":-87.65,"admin1":"Illinois","country_code":"US"}]}"#
-+                .utf8)
-+        let place = try #require(WeatherFeed.location(fromGeocoding: data))
-+        #expect(place.name == "Chicago")
-+        #expect(place.label == "Chicago, IL")
-+    }
-+
-+    @Test func aPlaceOutsideTheUSKeepsItsName() {
-+        #expect(WeatherPlaceLabel.label(name: "London", region: "England", country: "GB") == "London")
-+        #expect(WeatherPlaceLabel.label(name: "Springfield", region: nil, country: "US") == "Springfield")
-+    }
-+
-+    @Test func aCityNobodyFoundIsNoPlace() {
-+        #expect(WeatherFeed.location(fromGeocoding: Data(#"{"results":[]}"#.utf8)) == nil)
-+        #expect(WeatherFeed.location(fromGeocoding: Data("{}".utf8)) == nil)
-+        #expect(WeatherFeed.location(fromGeocoding: Data("not json".utf8)) == nil)
-+    }
-+
-+    @Test func aForecastCarriesNowTodayAndTheHours() throws {
-+        let snapshot = try #require(
-+            WeatherFeed.snapshot(fromForecast: Data(Self.forecast.utf8), city: "Berlin", now: Self.now))
-+        #expect(snapshot.city == "Berlin")
-+        #expect(snapshot.temperature == 0.9)
-+        #expect(snapshot.code == 3)
-+        #expect(snapshot.high == 3.2)
-+        #expect(snapshot.low == -0.1)
-+        #expect(snapshot.hours.map(\.code) == [3, 2, 71])
-+        #expect(snapshot.fetchedAt == Self.now)
-+    }
-+
-+    @Test func aForecastWithoutDaylightReadsAsUnknown() throws {
-+        let snapshot = try #require(
-+            WeatherFeed.snapshot(fromForecast: Data(Self.forecast.utf8), city: "Berlin", now: Self.now))
-+        #expect(snapshot.isDay == nil)
-+        #expect(snapshot.hours.allSatisfy { $0.isDay == nil })
-+    }
-+
-+    @Test func daylightComesWithNowAndEachHour() throws {
-+        let snapshot = try #require(
-+            WeatherFeed.snapshot(fromForecast: Data(Self.nightForecast.utf8), city: "Berlin", now: Self.now))
-+        #expect(snapshot.isDay == false)
-+        #expect(snapshot.hours.map(\.isDay) == [true, false, false])
-+    }
-+
-+    @Test func theHoursAheadStartAfterTheReadTime() throws {
-+        let snapshot = try #require(
-+            WeatherFeed.snapshot(fromForecast: Data(Self.forecast.utf8), city: "Berlin", now: Self.now))
-+        let ahead = snapshot.comingHours(now: Self.readAt, limit: 1)
-+        #expect(ahead.map(\.code) == [2])
-+        #expect(snapshot.comingHours(now: Self.readAt, limit: 0).isEmpty)
-+        #expect(snapshot.comingHours(now: Date(timeIntervalSince1970: 1_800_000_000), limit: 3).isEmpty)
-+    }
-+
-+    @Test func aTruncatedForecastIsNotASnapshot() {
-+        let short = """
-+            {"current":{"temperature_2m":1,"weather_code":0},
-+             "hourly":{"time":[1],"temperature_2m":[],"weather_code":[]},
-+             "daily":{"temperature_2m_max":[1],"temperature_2m_min":[0]}}
-+            """
-+        #expect(
-+            WeatherFeed.snapshot(fromForecast: Data(short.utf8), city: "Berlin", now: Self.now)
-+                == nil)
-+    }
-+
-+    @Test func degreesFollowTheReadersUnit() {
-+        let snapshot = WeatherSnapshot(
-+            city: "Berlin", temperature: 0, code: 0, high: 0, low: 0, hours: [], fetchedAt: Self.now)
-+        #expect(snapshot.degrees(0, isFahrenheit: false) == 0)
-+        #expect(snapshot.degrees(100, isFahrenheit: false) == 100)
-+        #expect(snapshot.degrees(0, isFahrenheit: true) == 32)
-+        #expect(snapshot.degrees(100, isFahrenheit: true) == 212)
-+    }
-+
-+    @Test(arguments: [(3, 0), (4, 0), (6, 3), (8, 5), (9, 5), (12, 7)])
-+    func onlyAHalfWidthCardHasRoomForHours(span: Int, expected: Int) {
-+        #expect(WeatherSnapshot.hourLimit(span: span) == expected)
-+    }
-+
-+    @Test(arguments: [
-+        (0, "sun.max.fill"), (2, "cloud.sun.fill"), (3, "cloud.fill"), (48, "cloud.fog.fill"),
-+        (53, "cloud.drizzle.fill"), (63, "cloud.rain.fill"), (75, "cloud.snow.fill"),
-+        (82, "cloud.heavyrain.fill"), (95, "cloud.bolt.rain.fill"), (999, "cloud.fill"),
-+    ])
-+    func aCodeDrawsOneSymbol(code: Int, symbol: String) {
-+        #expect(WeatherCode.symbol(for: code) == symbol)
-+    }
-+
-+    @Test(arguments: [
-+        (0, "moon.stars.fill"), (1, "moon.stars.fill"), (2, "cloud.moon.fill"), (3, "cloud.fill"),
-+        (63, "cloud.rain.fill"),
-+    ])
-+    func aClearNightDrawsTheMoon(code: Int, symbol: String) {
-+        #expect(WeatherCode.symbol(for: code, isDay: false) == symbol)
-+    }
-+
-+    @Test(arguments: [
-+        ("America/New_York", "New York"), ("Europe/London", "London"),
-+        ("America/Argentina/Buenos_Aires", "Buenos Aires"), ("Asia/Tokyo", "Tokyo"),
-+    ])
-+    func aTimeZoneNamesItsCity(identifier: String, city: String) {
-+        #expect(TimeZoneCity.name(for: identifier) == city)
-+    }
-+
-+    @Test(arguments: ["GMT", "UTC", "Etc/GMT+5", "Europe"])
-+    func aTimeZoneWithNoCityNamesNothing(identifier: String) {
-+        #expect(TimeZoneCity.name(for: identifier) == nil)
-+    }
-+
-+    private static let now = Date(timeIntervalSince1970: 1_797_039_900)
-+    private static let readAt = Date(timeIntervalSince1970: 1_797_032_000)
-+
-+    /// Open-Meteo's own field names, in the shape `timeformat=unixtime` answers with.
-+    private static let forecast = """
-+        {"utc_offset_seconds":3600,
-+         "current":{"time":1797039900,"temperature_2m":0.9,"weather_code":3},
-+         "hourly":{"time":[1797030000,1797033600,1797037200],
-+                   "temperature_2m":[2.1,1.8,1.1],"weather_code":[3,2,71]},
-+         "daily":{"time":[1797030000,1797116400],
-+                  "temperature_2m_max":[3.2,1.9],"temperature_2m_min":[-0.1,-0.2]}}
-+        """
-+
-+    private static let nightForecast = """
-+        {"current":{"temperature_2m":0.9,"weather_code":0,"is_day":0},
-+         "hourly":{"time":[1797030000,1797033600,1797037200],
-+                   "temperature_2m":[2.1,1.8,1.1],"weather_code":[3,2,71],"is_day":[1,0,0]},
-+         "daily":{"temperature_2m_max":[3.2],"temperature_2m_min":[-0.1]}}
-+        """
-+}
-diff --git a/Tests/TinycastTests/Widgets/WidgetRowLayoutTests.swift b/Tests/TinycastTests/Widgets/WidgetRowLayoutTests.swift
-index ab5536767d0f1afdc51d8714a2c54e4f293a01e5..bb25134c21f05a53b0f0053aa41c0feea7aa9f5a 100644
---- a/Tests/TinycastTests/Widgets/WidgetRowLayoutTests.swift
-+++ b/Tests/TinycastTests/Widgets/WidgetRowLayoutTests.swift
-@@ -67,6 +67,20 @@ struct WidgetRowLayoutTests {
-         #expect(WidgetRowLayout.smaller([3, 3, 3, 3], index: 3) == nil)
-     }
- 
-+    @Test func aCardOffersOnlyTheWidthsItsRowCanTake() {
-+        #expect(WidgetRowLayout.widths([6, 6], index: 0) == [3, 4, 6, 8, 9])
-+        #expect(WidgetRowLayout.widths([4, 4, 4], index: 0) == [3, 4, 6])
-+        #expect(WidgetRowLayout.widths([12], index: 0) == [12])
-+        #expect(WidgetRowLayout.widths([3, 3, 3, 3], index: 4).isEmpty)
-+    }
-+
-+    @Test func pickingAWidthMovesTheOtherCardsTheLeast() {
-+        #expect(WidgetRowLayout.resized([6, 6], index: 1, to: 9) == [3, 9])
-+        #expect(WidgetRowLayout.resized([4, 4, 4], index: 2, to: 6) == [3, 3, 6])
-+        #expect(WidgetRowLayout.resized([6, 3, 3], index: 1, to: 4) == [4, 4, 4])
-+        #expect(WidgetRowLayout.resized([4, 4, 4], index: 0, to: 8) == nil)
-+    }
-+
-     @Test func anIndexOutsideTheRowHasNowhereToGrow() {
-         #expect(WidgetRowLayout.larger([6, 6], index: 2) == nil)
-         #expect(WidgetRowLayout.smaller([], index: 0) == nil)
-diff --git a/Tests/TinycastTests/Widgets/WidgetRowStoreTests.swift b/Tests/TinycastTests/Widgets/WidgetRowStoreTests.swift
-index 0ccbb545e8aa6b2656b1ed21d4fe05a4975a8807..9cab8d7bb733380952ac944f636dffdb63cef15b 100644
---- a/Tests/TinycastTests/Widgets/WidgetRowStoreTests.swift
-+++ b/Tests/TinycastTests/Widgets/WidgetRowStoreTests.swift
-@@ -81,6 +81,89 @@ struct WidgetRowStoreTests {
-         #expect(store.placements.map(\.span) == [4, 8])
-     }
- 
-+    @Test func everyRowChangeLandsThroughApply() throws {
-+        let scratch = try ScratchDirectory("widget-row-apply")
-+        let store = WidgetRowStore(fileURL: scratch.url.appending(path: "row.json"))
-+        let first = try #require(store.add(.extensionWidget(extensionName: "a", widgetName: "card")))
-+        let second = try #require(store.add(.extensionWidget(extensionName: "b", widgetName: "card")))
-+        store.apply(.resize(first.id, span: 9))
-+        #expect(store.placements.map(\.span) == [9, 3])
-+        store.apply(.resize(first.id, span: 5))
-+        #expect(store.placements.map(\.span) == [9, 3])
-+        store.apply(.move(second.id, by: -1))
-+        #expect(Self.names(of: store) == ["b", "a"])
-+        store.apply(.setHidden(true))
-+        #expect(store.isHidden)
-+        store.apply(.remove(second.id))
-+        #expect(Self.names(of: store) == ["a"])
-+        #expect(store.placements.map(\.span) == [12])
-+    }
-+
-+    @Test func aCardDroppedOnAnotherTakesItsPlace() throws {
-+        let scratch = try ScratchDirectory("widget-row-drop-onto")
-+        let store = WidgetRowStore(fileURL: scratch.url.appending(path: "row.json"))
-+        var ids: [UUID] = []
-+        for name in ["a", "b", "c"] {
-+            ids.append(try #require(store.add(.extensionWidget(extensionName: name, widgetName: "card"))).id)
-+        }
-+        store.move(ids[0], onto: ids[2])
-+        #expect(Self.names(of: store) == ["b", "c", "a"])
-+        store.move(ids[0], onto: ids[1])
-+        #expect(Self.names(of: store) == ["a", "b", "c"])
-+        store.move(ids[0], onto: UUID())
-+        #expect(Self.names(of: store) == ["a", "b", "c"])
-+    }
-+
-+    @Test func aCardDroppedInAGapLandsBetweenItsNeighbours() throws {
-+        let scratch = try ScratchDirectory("widget-row-gap")
-+        let store = WidgetRowStore(fileURL: scratch.url.appending(path: "row.json"))
-+        var ids: [UUID] = []
-+        for name in ["a", "b", "c", "d"] {
-+            ids.append(try #require(store.add(.extensionWidget(extensionName: name, widgetName: "card"))).id)
-+        }
-+        store.move(ids[0], toGap: 2)
-+        #expect(Self.names(of: store) == ["b", "a", "c", "d"])
-+        store.move(ids[3], toGap: 0)
-+        #expect(Self.names(of: store) == ["d", "b", "a", "c"])
-+        store.move(ids[1], toGap: 4)
-+        #expect(Self.names(of: store) == ["d", "a", "c", "b"])
-+        store.move(ids[2], toGap: 2)
-+        #expect(Self.names(of: store) == ["d", "a", "c", "b"])
-+    }
-+
-+    @Test func aPreviewAddedToTheRowKeepsItsId() throws {
-+        let scratch = try ScratchDirectory("widget-row-preview-id")
-+        let store = WidgetRowStore(fileURL: scratch.url.appending(path: "row.json"))
-+        let id = UUID()
-+        let placement = try #require(store.add(.builtIn(.weather), id: id))
-+        #expect(placement.id == id)
-+    }
-+
-+    @Test func aWidgetDroppedOnACardJoinsInItsPlace() throws {
-+        let scratch = try ScratchDirectory("widget-row-insert")
-+        let store = WidgetRowStore(fileURL: scratch.url.appending(path: "row.json"))
-+        store.add(.extensionWidget(extensionName: "a", widgetName: "card"))
-+        store.add(.extensionWidget(extensionName: "b", widgetName: "card"))
-+        store.add(.extensionWidget(extensionName: "c", widgetName: "card"), at: 1)
-+        #expect(Self.names(of: store) == ["a", "c", "b"])
-+        store.add(.extensionWidget(extensionName: "d", widgetName: "card"), at: 99)
-+        #expect(Self.names(of: store) == ["a", "c", "b", "d"])
-+        #expect(store.add(.extensionWidget(extensionName: "e", widgetName: "card"), at: 0) == nil)
-+    }
-+
-+    @Test(arguments: [
-+        WidgetDragPayload.placement(UUID()), .widget(.builtIn(.weather)),
-+        .widget(.extensionWidget(extensionName: "spotify-player", widgetName: "now-playing")),
-+    ])
-+    func aDraggedWidgetReadsBackAsItself(_ payload: WidgetDragPayload) {
-+        #expect(WidgetDragPayload(payload.string) == payload)
-+    }
-+
-+    @Test func anyOtherDraggedTextIsNotAWidget() {
-+        #expect(WidgetDragPayload("hello") == nil)
-+        #expect(WidgetDragPayload("tinycast-widget:{") == nil)
-+    }
-+
-     @Test func droppingIdsTakesThoseCardsAndRefillsTheRow() throws {
-         let scratch = try ScratchDirectory("widget-row-drop")
-         let store = WidgetRowStore(fileURL: scratch.url.appending(path: "row.json"))
-diff --git a/Tests/TinycastTests/Widgets/WidgetSourceDecodingTests.swift b/Tests/TinycastTests/Widgets/WidgetSourceDecodingTests.swift
-new file mode 100644
-index 0000000000000000000000000000000000000000..d8fc54f020d95c900be6d880c0c08863d451bc45
---- /dev/null
-+++ b/Tests/TinycastTests/Widgets/WidgetSourceDecodingTests.swift
-@@ -0,0 +1,51 @@
-+import Foundation
-+import Testing
-+
-+@testable import Tinycast
-+
-+struct WidgetSourceDecodingTests {
-+    @Test func anOldExtensionPlacementStillDecodes() throws {
-+        let json = """
-+            {"id":"A2C01F7C-3F0D-4A5A-9A5E-2B9B0E8A6D11",
-+             "source":{"extensionWidget":{"extensionName":"linear","widgetName":"issues"}},
-+             "span":6}
-+            """
-+        let placement = try JSONDecoder().decode(WidgetPlacement.self, from: Data(json.utf8))
-+        #expect(placement.span == 6)
-+        #expect(
-+            placement.source == .extensionWidget(extensionName: "linear", widgetName: "issues"))
-+        #expect(placement.source.builtInWidget == nil)
-+    }
-+
-+    @Test func aBuiltInCardSurvivesItsOwnRoundTrip() throws {
-+        let source = WidgetSource.builtIn(.nowPlaying)
-+        let data = try JSONEncoder().encode(source)
-+        #expect(try JSONDecoder().decode(WidgetSource.self, from: data) == source)
-+        #expect(source.builtInWidget == .nowPlaying)
-+        #expect(source.extensionWidget == nil)
-+    }
-+
-+    @Test func everyBuiltInCardHasItsOwnStableName() {
-+        let names = BuiltInWidget.allCases.map(\.rawValue)
-+        #expect(names == ["schedule", "note", "currency", "weather", "nowPlaying"])
-+    }
-+
-+    @Test @MainActor func anOldRowFileOpensWithItsExtensionCards() throws {
-+        let scratch = try ScratchDirectory("widget-row-old-source")
-+        let file = scratch.url.appending(path: "widget-row.json")
-+        let json = """
-+            {"placements":[
-+              {"id":"A2C01F7C-3F0D-4A5A-9A5E-2B9B0E8A6D11",
-+               "source":{"extensionWidget":{"extensionName":"linear","widgetName":"issues"}},
-+               "span":12}
-+            ],"isHidden":false}
-+            """
-+        try Data(json.utf8).write(to: file)
-+        let store = WidgetRowStore(fileURL: file)
-+        #expect(store.placements.count == 1)
-+        #expect(
-+            store.placements.first?.source
-+                == .extensionWidget(extensionName: "linear", widgetName: "issues"))
-+        #expect(store.placements.first?.span == 12)
-+    }
-+}
-diff --git a/Tinycast/App/AppCore.swift b/Tinycast/App/AppCore.swift
-index e6106790fe01ee47c6e25cb5ff1382c4b65757d5..e17644ff2fca21976e9580279ae11b13ae26ffe6 100644
---- a/Tinycast/App/AppCore.swift
-+++ b/Tinycast/App/AppCore.swift
-@@ -178,6 +178,8 @@ final class AppCore {
-     @ObservationIgnored private(set) lazy var extensionCoordinator = ExtensionCoordinator(
-         extensions: extensions, palette: palette, paletteCoordinator: paletteCoordinator,
-         settingsCoordinator: settingsCoordinator, settings: settings, core: self)
-+    @ObservationIgnored private(set) lazy var widgetFeed = WidgetFeedCoordinator()
-+    @ObservationIgnored private(set) lazy var widgetManager = WidgetManagerCoordinator(core: self)
-     @ObservationIgnored private(set) lazy var windowCommandCoordinator = WindowCommandCoordinator(
-         settings: settings, paletteCoordinator: paletteCoordinator, windowMover: windowMover,
-         spaceSwitcher: spaceSwitcher, customSizes: customWindowSizes)
-@@ -361,7 +363,16 @@ final class AppCore {
-             track(extensions, { _ = $0.installed }) { $0.synchronizeWidgetRow() }
-             // The manager is built on the feature switch, after the row is already loaded.
-             track(extensions, { _ = $0.widgets }) { $0.synchronizeWidgetRow() }
-+            track(widgetManager, { _ = $0.isOpen }) { $0.synchronizeWidgetRow() }
-             synchronizeWidgetRow()
-+            // Built-in feeds poll only while a shown strip holds their card.
-+            track(palette, { _ = $0.isVisible; _ = $0.mode; _ = $0.query }) {
-+                $0.synchronizeWidgetFeed()
-+            }
-+            track(widgetRow, { _ = $0.placements; _ = $0.isHidden }) { $0.synchronizeWidgetFeed() }
-+            track(extensions, { _ = $0.isEnabled }) { $0.synchronizeWidgetFeed() }
-+            track(widgetManager, { _ = $0.isOpen }) { $0.synchronizeWidgetFeed() }
-+            synchronizeWidgetFeed()
-             fileSearchCoordinator.applyEnabled()
-             windowSwitchCoordinator.applyEnabled()
-             menuSearchCoordinator.applyEnabled()
-@@ -748,6 +759,7 @@ final class AppCore {
-         snippetListener.stop()
-         snippetsStore.stop()
-         widgetRow.flush()
-+        widgetFeed.stop()
-         extensions.flushWidgetFrames()
-         aiChats.reset()
-         chatGPTSubscription.stop()
-@@ -815,7 +827,7 @@ final class AppCore {
-     func synchronizeWidgetRow() {
-         guard let widgets = extensions.widgets else { return }
-         // Hidden first, so the push neither schedules nor runs anything for a hidden row.
--        widgets.setPaused(widgetRow.isHidden)
-+        widgets.setPaused(widgetRow.isHidden && !widgetManager.isOpen)
-         widgets.onDropPlacements = { [weak self] ids in self?.widgetRow.remove(ids: ids) }
-         widgets.setPlacements(
-             widgetRow.placements.compactMap { placement in
-@@ -824,7 +836,16 @@ final class AppCore {
-                         id: placement.id, extensionName: $0.extensionName,
-                         widgetName: $0.widgetName)
-                 }
--            })
-+            } + widgetManager.previewPlacements)
-+        // Previews have no frame yet; arming after the push is what runs them.
-+        if widgetManager.isOpen { widgets.setVisible(true) }
-+    }
-+
-+    func synchronizeWidgetFeed() {
-+        widgetFeed.setActive(
-+            isVisible: palette.isVisible && WidgetStrip.shows(self) || widgetManager.isOpen,
-+            widgets: widgetManager.isOpen
-+                ? BuiltInWidget.allCases : widgetRow.placements.compactMap(\.source.builtInWidget))
-     }
- 
-     // MARK: - Feature switches
-diff --git a/Tinycast/Features/CloudSync/Model/SyncSettingScope.swift b/Tinycast/Features/CloudSync/Model/SyncSettingScope.swift
-index 0cb4262039e4adc1a2750db85ebeffdd34b8cbbc..45598a1fb703eb28edda2c11218c0b4ce6199fec 100644
---- a/Tinycast/Features/CloudSync/Model/SyncSettingScope.swift
-+++ b/Tinycast/Features/CloudSync/Model/SyncSettingScope.swift
-@@ -40,7 +40,7 @@ enum SyncSettingScope {
-             .builtInCommands, .quicklinkCommands, .aiCommands, .quickActionCommands,
-             .dictationShortcut, .fileSearchCommands, .notesCommands, .snippetsCommands,
-             .navigationCommands, .windowShortcuts, .windowAliases, .windowManagementCommands,
--            .clipboardCommands, .emojiCommands, .calendarCommands:
-+            .clipboardCommands, .emojiCommands, .calendarCommands, .widgetsCommands:
-             .hotkeysAndAliases
-         case .automaticallyCheckForUpdates, .popToRootTimeout, .escapeKeyBehavior,
-             .autoSwitchInputSource, .supportReminders, .openOnCursorScreen, .paletteDraggable,
-diff --git a/Tinycast/Features/DeepLinks/Model/DeepLinkConsentPolicy.swift b/Tinycast/Features/DeepLinks/Model/DeepLinkConsentPolicy.swift
-index 7f210b8d5e70b1739a3855e67f4e78c96ad33be3..a08f29a254a59d84f8f3b0f49a9de4111d203fa5 100644
---- a/Tinycast/Features/DeepLinks/Model/DeepLinkConsentPolicy.swift
-+++ b/Tinycast/Features/DeepLinks/Model/DeepLinkConsentPolicy.swift
-@@ -54,7 +54,7 @@ enum DeepLinkConsentPolicy {
-             .searchNotes, .createWindowLayout, .switchRoom, .createRoom, .createQuicklink,
-             .searchQuicklinks, .importQuicklinks, .exportQuicklinks, .searchSnippets, .createSnippet,
-             .exportSettings, .importSettings, .importFromRaycast, .checkForUpdates, .settings, .about,
--            .manageWidgets, .support:
-+            .manageWidgets, .support, .toggleWidgetVisibility:  // tinycast-rosebled
-             false
-         }
-     }
-diff --git a/Tinycast/Features/Extensions/Service/ExtensionWidgetManager.swift b/Tinycast/Features/Extensions/Service/ExtensionWidgetManager.swift
-index c912baf4e8be2c60deb8aed0676ecbe5451863f0..1ba04748f9a317c74f4c4ce03b2dd8eba6253d7b 100644
---- a/Tinycast/Features/Extensions/Service/ExtensionWidgetManager.swift
-+++ b/Tinycast/Features/Extensions/Service/ExtensionWidgetManager.swift
-@@ -190,6 +190,12 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
-         runNext()
-     }
- 
-+    /// The card menu's Refresh Widget: that card alone reruns, its siblings untouched.
-+    func refresh(placementID: UUID) {
-+        guard !isPaused, placements.contains(where: { $0.id == placementID }) else { return }
-+        enqueue(Request(placementID: placementID))
-+    }
-+
-     func setVisible(_ visible: Bool) {
-         guard visible, !isPaused else { return }
-         let now = Date()
-diff --git a/Tinycast/Features/Extensions/UI/Widgets/ExtensionWidgetCard.swift b/Tinycast/Features/Extensions/UI/Widgets/ExtensionWidgetCard.swift
-index 1734d05f2f909b29bdf5c77c3d2cfecb8fda68b8..c1e91cec6b67114860206e76533845a5b28b2f45 100644
---- a/Tinycast/Features/Extensions/UI/Widgets/ExtensionWidgetCard.swift
-+++ b/Tinycast/Features/Extensions/UI/Widgets/ExtensionWidgetCard.swift
-@@ -14,7 +14,6 @@ struct ExtensionWidgetCard: View {
-     let span: Int
-     /// Row geometry comes in from the strip: the extension card draws it, never decides it.
-     let height: CGFloat
--    let chrome: WidgetCardChrome
-     var onCard: () -> Void = {}
-     var onItem: (String) -> Void = { _ in }
-     var onMedia: (ExtensionWidgetManager.Activation) -> Void = { _ in }
-@@ -44,19 +43,17 @@ struct ExtensionWidgetCard: View {
-         .accessibilityLabel(owner?.title ?? card.widgetName)
-     }
- 
--    private var shape: some Shape {
-+    private var shape: some InsettableShape {
-         RoundedRectangle(
-             cornerRadius: metrics.scaled(ExtensionWidgetStyle.radius), style: .continuous)
-     }
- 
--    @ViewBuilder
-     private var surface: some View {
--        switch chrome {
--        case .glass:
--            shape.fill(.clear).glassEffect(.regular, in: shape)
--        case .panel:
--            shape.fill(ExtensionWidgetStyle.fill)
--        }
-+        // Glass past the card on every side, so its own rim is clipped away and the hairline is the edge.
-+        Color.clear.glassEffect(SpaceTheme.tinted(.regular), in: Rectangle())
-+            .padding(-metrics.scaled(ExtensionWidgetStyle.glassBleed))
-+            .clipShape(shape)
-+            .overlay { shape.strokeBorder(ExtensionWidgetStyle.rim, lineWidth: ExtensionWidgetStyle.rimWidth) }
-     }
- 
-     private var pages: Int {
-@@ -233,8 +230,12 @@ private struct WidgetPager: View {
- /// Card colours and type the extension surface owns; `Theme` stays the token source.
- enum ExtensionWidgetStyle {
-     static let padding: CGFloat = 14
--    /// Concentric with the panel's 26, as `Radius.roomCard` is.
--    static let radius: CGFloat = 16
-+    /// Concentric with the panel's 26 across the strip's 8-point inset.
-+    static let radius: CGFloat = 18
-+    /// The hairline macOS draws round the palette's window, traced round each card as well.
-+    static var rim: Color { Theme.Colors.ramp(dark: 0.12, light: 0.5) }
-+    static let rimWidth: CGFloat = 1
-+    static let glassBleed: CGFloat = 4
-     static let gap: CGFloat = 8
-     static let messageSpacing: CGFloat = 4
-     static let messageIcon: CGFloat = 18
-@@ -247,7 +248,6 @@ enum ExtensionWidgetStyle {
-     static let mediaButton: CGFloat = 26
-     static let mediaControl: CGFloat = 18
- 
--    static var fill: Color { Theme.Colors.ramp(dark: 0.06, light: 0.045) }
-     static var track: Color { Theme.Colors.ramp(dark: 0.10, light: 0.09) }
-     static var tile: Color { Theme.Colors.ramp(dark: 0.045, light: 0.035) }
-     /// The media button is white on the dark card, so its light branch inverts to stay visible.
-diff --git a/Tinycast/Features/Launcher/Model/CommandCatalog.swift b/Tinycast/Features/Launcher/Model/CommandCatalog.swift
-index f4e336355a9ca21a423e2b4c429b4dff3add5068..79470af92a46402163ed959d2995574c8aeb4a3d 100644
---- a/Tinycast/Features/Launcher/Model/CommandCatalog.swift
-+++ b/Tinycast/Features/Launcher/Model/CommandCatalog.swift
-@@ -69,6 +69,7 @@ extension SettingsTab {
-         case .emoji: [.searchEmoji]
-         case .calendar:
-             [.joinNextMeeting, .mySchedule, .createEvent, .copyMeetingLink, .openInCalendar]
-+        case .widgets: [.manageWidgets, .toggleWidgetVisibility]  // tinycast-rosebled
-         default: []
-         }
-     }
-diff --git a/Tinycast/Features/Launcher/Model/CommandID.swift b/Tinycast/Features/Launcher/Model/CommandID.swift
-index 5925a82bcd4e3127b031e790ce35a19068279c2b..7273678c8f87a225ef967e6d62f06e904b5f7b31 100644
---- a/Tinycast/Features/Launcher/Model/CommandID.swift
-+++ b/Tinycast/Features/Launcher/Model/CommandID.swift
-@@ -20,6 +20,7 @@ enum CommandID: String, CaseIterable, Codable, Sendable {
-     case openInBrowser = "command:open-in-browser"
-     case runShellCommand = "command:run-shell-command"
-     case runInTerminal = "command:run-in-terminal"  // tinycast-rosebled
-+    case toggleWidgetVisibility = "command:toggle-widget-visibility"  // tinycast-rosebled
-     case createCustomCommand = "command:create-custom-command"
-     case searchCustomCommands = "command:search-custom-commands"
-     case define = "command:define"
-@@ -99,6 +100,7 @@ enum CommandID: String, CaseIterable, Codable, Sendable {
-         case .openInBrowser: return "Open in Browser"
-         case .runShellCommand: return "Run Shell Command"
-         case .runInTerminal: return "Run in Terminal"  // tinycast-rosebled
-+        case .toggleWidgetVisibility: return "Toggle Widget Visibility"  // tinycast-rosebled
-         case .createCustomCommand: return "Create Custom Command"
-         case .searchCustomCommands: return "Search Custom Commands"
-         case .define: return "Define Word"
-@@ -154,6 +156,7 @@ enum CommandID: String, CaseIterable, Codable, Sendable {
-         case .runShellCommand, .runInTerminal, .createCustomCommand, .searchCustomCommands:
-             return "terminal.fill"
-         case .define: return "book.closed.fill"
-+        case .toggleWidgetVisibility: return SettingsTab.widgets.systemImage  // tinycast-rosebled
-         case .joinNextMeeting: return "video.fill"
-         case .mySchedule: return "calendar"
-         case .createEvent: return "calendar.badge.plus"
-@@ -189,6 +192,7 @@ enum CommandID: String, CaseIterable, Codable, Sendable {
-     var tint: IconTint {
-         switch self {
-         case .manageWidgets: return SettingsTab.widgets.tint
-+        case .toggleWidgetVisibility: return SettingsTab.widgets.tint  // tinycast-rosebled
-         case .quickAI, .aiChat: return .purple
-         case .fixGrammar, .rewrite, .translate, .summarize, .clipboardHistory, .pasteSequentially:
-             return .indigo
-diff --git a/Tinycast/Features/Launcher/UI/LauncherCoordinator.swift b/Tinycast/Features/Launcher/UI/LauncherCoordinator.swift
-index 33105bcb4cec27df2d65b45898546ba201f47588..3b63d69cb6ce3bd9e8ae8b063128c41ad1c57799 100644
---- a/Tinycast/Features/Launcher/UI/LauncherCoordinator.swift
-+++ b/Tinycast/Features/Launcher/UI/LauncherCoordinator.swift
-@@ -199,6 +199,8 @@ final class LauncherCoordinator {
-             Task { await core.cameraCoordinator.show() }
-         case .define:
-             core.dictionaryCoordinator.show()
-+        case .manageWidgets, .toggleWidgetVisibility:  // tinycast-rosebled
-+            core.widgetManager.run(id)
-         case .openInBrowser, .runShellCommand, .runInTerminal:
-             break  // Query-driven: each runs where the typed text is, never through this funnel.
-         case .joinNextMeeting:
-@@ -264,9 +266,6 @@ final class LauncherCoordinator {
-         case .checkForUpdates:
-             dismissPalette()
-             core.updateCoordinator.checkForUpdates()
--        case .manageWidgets:
--            dismissPalette()
--            settingsCoordinator.showSettings(tab: .widgets)
-         case .settings:
-             dismissPalette()
-             settingsCoordinator.showSettings()
-diff --git a/Tinycast/Features/Launcher/UI/LauncherScreen.swift b/Tinycast/Features/Launcher/UI/LauncherScreen.swift
-index f1c9122a3c91493e1894d249c9d5ef1563b9754c..8455676e1ee272ded16e675247bd6dd2f9d9f7e2 100644
---- a/Tinycast/Features/Launcher/UI/LauncherScreen.swift
-+++ b/Tinycast/Features/Launcher/UI/LauncherScreen.swift
-@@ -561,7 +561,7 @@ struct LauncherScreen: PaletteScreen {
-         VStack(spacing: 0) {
-             // Pinned above the list and outside it, so the strip takes no selection index.
-             if WidgetStrip.shows(core) {
--                WidgetStrip(chrome: .panel)
-+                WidgetStrip()
-             }
-             LauncherList(
-                 results: results,
-diff --git a/Tinycast/Features/Notes/UI/NotesCoordinator.swift b/Tinycast/Features/Notes/UI/NotesCoordinator.swift
-index 02dde785adade22559f90a42fe95186698804095..31550965df1224acdc5f8ebed53666d4377dd933 100644
---- a/Tinycast/Features/Notes/UI/NotesCoordinator.swift
-+++ b/Tinycast/Features/Notes/UI/NotesCoordinator.swift
-@@ -149,6 +149,12 @@ final class NotesCoordinator {
-         }
-     }
- 
-+    /// Opens the window and leaves an already open one alone; a card or command means "show it".
-+    func show() {
-+        guard !windowController.isVisible else { return }
-+        request(.editor)
-+    }
-+
-     func createNote() {
-         createNote(text: "")
-     }
-diff --git a/Tinycast/Features/Settings/Model/SettingsFileKey.swift b/Tinycast/Features/Settings/Model/SettingsFileKey.swift
-index 09541df2c2e73b571187980065c8f4f7bded8cfc..1761b7f234de5dd01cff3fe8773cde7883e23cbf 100644
---- a/Tinycast/Features/Settings/Model/SettingsFileKey.swift
-+++ b/Tinycast/Features/Settings/Model/SettingsFileKey.swift
-@@ -128,6 +128,7 @@ enum SettingsFileKey: String, CaseIterable, Sendable {
-     case calendarMenuBarHidesWhenEmpty = "calendar.menuBarHidesWhenEmpty"
-     case hideCurrentEvent = "calendar.hideCurrentEventAfterMinutes"
-     case calendarCommands = "calendar.commands"
-+    case widgetsCommands = "widgets.commands"  // tinycast-rosebled
-     case extensionsShowInLauncher = "extensions.showInLauncher"
- 
-     var section: String { String(rawValue.prefix { $0 != "." }) }
-diff --git a/Tinycast/Features/Settings/Service/MainAppStatus.swift b/Tinycast/Features/Settings/Service/MainAppStatus.swift
-index 616c75e00dd6e954bfc78ff590e0e2728dca841e..09bc7edea8cef92987f14db086e25f040bd633dd 100644
---- a/Tinycast/Features/Settings/Service/MainAppStatus.swift
-+++ b/Tinycast/Features/Settings/Service/MainAppStatus.swift
-@@ -46,7 +46,9 @@ struct MainAppStatus: Codable, Equatable, Sendable {
-         /// By command entry ID; the menu-bar snapshot stays behind, as no pane draws it.
-         var commands: [String: ExtensionCommandMetadata] = [:]
-         /// The launcher's widget row, in order, so a pane can offer Add or Remove.
--        var widgets: [WidgetSource] = []
-+        var widgets: [WidgetSource] { widgetPlacements.map(\.source) }
-+        var widgetPlacements: [WidgetPlacement] = []  // tinycast-rosebled
-+        var widgetsHidden = false  // tinycast-rosebled
-     }
- 
-     struct Updates: Codable, Equatable, Sendable {
-diff --git a/Tinycast/Features/Settings/Service/SettingsAction.swift b/Tinycast/Features/Settings/Service/SettingsAction.swift
-index 065aae035920064a11d9bada892c60c8ba2a28b3..2a654ceddc934502b4fb3876fb6544175798b887 100644
---- a/Tinycast/Features/Settings/Service/SettingsAction.swift
-+++ b/Tinycast/Features/Settings/Service/SettingsAction.swift
-@@ -42,6 +42,8 @@ enum SettingsAction: Codable, Sendable {
-     case setExtensionMenuBar(ExtensionCommandRef, Bool)
-     case setExtensionPreference(String, key: String, ExtensionPreferenceValue?)
-     case setWidgetInRow(WidgetSource, isInRow: Bool)
-+    case changeWidgetRow(WidgetRowChange)
-+    case showWidgetManager
-     case discardBackup(UUID)
-     case checkForUpdates
-     case setUpdateTrack(UpdateTrack)  // tinycast-rosebled
-diff --git a/Tinycast/Features/Settings/Service/SettingsProcessController.swift b/Tinycast/Features/Settings/Service/SettingsProcessController.swift
-index f1d78ac3687272de2089b46a0b2912a1b9352d51..c56159416d5cb44ffad27ae94f1f8c464e079f84 100644
---- a/Tinycast/Features/Settings/Service/SettingsProcessController.swift
-+++ b/Tinycast/Features/Settings/Service/SettingsProcessController.swift
-@@ -238,11 +238,15 @@ final class SettingsProcessController {
-             core.extensions.widgets?.refresh(extensionName: name)
-         case .setWidgetInRow(let source, let isInRow):
-             if isInRow {
--                core.widgetRow.add(source)
-+                core.widgetRow.add(source, id: core.widgetManager.rowID(for: source))
-             } else if let placement = core.widgetRow.placements.first(where: { $0.source == source }) {
-                 core.widgetRow.remove(placement.id)
-             }
-             send(makeStatus())
-+        case .changeWidgetRow(let change):
-+            core.widgetRow.apply(change)
-+        case .showWidgetManager:
-+            core.widgetManager.show()
-         case .discardBackup(let id):
-             if stagedBackup?.preview.id == id { discardStagedBackup() }
-         case .checkForUpdates:
-@@ -453,7 +457,8 @@ final class SettingsProcessController {
-         var status = MainAppStatus.Extensions(
-             catalogRevision: extensions.installed.hashValue,
-             updates: extensions.updates.mapValues(\.title), updating: extensions.updating)
--        status.widgets = core.widgetRow.placements.map(\.source)
-+        status.widgetPlacements = core.widgetRow.placements
-+        status.widgetsHidden = core.widgetRow.isHidden
-         for owner in extensions.installed {
-             let name = owner.manifest.name
-             status.appearances[name] = extensions.appearances.appearance(for: name)
-diff --git a/Tinycast/Features/Settings/SettingsAnchor.swift b/Tinycast/Features/Settings/SettingsAnchor.swift
-index 76bbd0c145b686ef6093b7162ac476e97adc392b..9c9d515173e642bc6b7eed091a6fdedfa5489b7b 100644
---- a/Tinycast/Features/Settings/SettingsAnchor.swift
-+++ b/Tinycast/Features/Settings/SettingsAnchor.swift
-@@ -84,6 +84,7 @@ extension SettingsAnchor {
- 
-     static let snippetsSnippets = Self(tab: .snippets, title: "Snippets")
-     static let snippetsCommands = Self(tab: .snippets, title: "Commands")
-+    static let widgetsCommands = Self(tab: .widgets, title: "Commands")  // tinycast-rosebled
-     static let snippetsLibrary = Self(tab: .snippets, title: "Library")
- 
-     static let navigationNavigation = Self(tab: .navigation, title: "Navigation")
-diff --git a/Tinycast/Features/Settings/SettingsDetailView.swift b/Tinycast/Features/Settings/SettingsDetailView.swift
-index 7607859a08a0b91f8c622f80863d6fa62716ba79..8f7e7a9b6baef13b6af67db069f2d3970314f79b 100644
---- a/Tinycast/Features/Settings/SettingsDetailView.swift
-+++ b/Tinycast/Features/Settings/SettingsDetailView.swift
-@@ -15,7 +15,7 @@ struct SettingsDetailView: View {
-             case .commands: CommandsSettingsView()
-             case .quicklinks: QuicklinksSettingsView()
-             case .appleShortcuts: AppleShortcutsSettingsView()
--            case .widgets: WidgetsSettingsView()
-+            case .widgets: RosebledWidgetsSettingsView()  // tinycast-rosebled
-             case .fallbacks: FallbacksSettingsView()
-             case .ai: AISettingsView()
-             case .quickActions: QuickActionsSettingsView()
-diff --git a/Tinycast/Features/Settings/SettingsFileSchema.swift b/Tinycast/Features/Settings/SettingsFileSchema.swift
-index 423549aaa4e1c203e8439153b01359f0c88add57..f45d467ee1c3859014d1dc2e4aacd4e582f434ac 100644
---- a/Tinycast/Features/Settings/SettingsFileSchema.swift
-+++ b/Tinycast/Features/Settings/SettingsFileSchema.swift
-@@ -125,6 +125,7 @@ enum SettingsFileSchema {
-         case .snippetsFolder: return bind(settings, \.snippetsFolder, accept: folder)
-         case .snippetDefaultAction: return bind(settings, \.snippetDefaultAction)
-         case .snippetsCommands: return launcher.commandsBinding(for: key, owner: .snippets)
-+        case .widgetsCommands: return launcher.commandsBinding(for: key, owner: .widgets)  // tinycast-rosebled
-         case .navigationEnabled: return bind(settings, \.navigationEnabled)
-         case .menuSearchShowsAppleMenu: return bind(settings, \.menuSearchShowsAppleMenu)
-         case .menuSearchDisabledApps: return bind(settings, \.menuSearchDisabledApps)
-diff --git a/Tinycast/Features/Settings/SettingsSearchCatalog.swift b/Tinycast/Features/Settings/SettingsSearchCatalog.swift
-index 8b57744a61d98e1b591b6d36f3bc0cb6c685c7cf..7d6acb32511d2bf21bc50e4c4bc04c9c540206f4 100644
---- a/Tinycast/Features/Settings/SettingsSearchCatalog.swift
-+++ b/Tinycast/Features/Settings/SettingsSearchCatalog.swift
-@@ -115,7 +115,7 @@ enum SettingsSearchCatalog {
- 
-     static let entries: [SettingsSearchEntry] =
-         general + iCloudSync + applications + systemSettings + systemActions + commands + quicklinks
--        + appleShortcuts + fallbacks + widgets + clipboard + permissions + snippets + fileSearch
-+        + appleShortcuts + fallbacks + rosebledWidgets + clipboard + permissions + snippets + fileSearch
-         + windowManagement
-         + navigation + notes + calendar + emoji + ai + quickActions + dictation + extensions
-         + backup + about
-@@ -615,6 +615,19 @@ enum SettingsSearchCatalog {
-             keywords: ["columns", "density", "zoom", "six", "eight", "ten"])
-     ]
- 
-+    private static let rosebledWidgets: [SettingsSearchEntry] = [
-+        .init(
-+            pane: .widgets,
-+            keywords: [
-+                "cards", "row", "launcher", "widget strip", "schedule", "note", "currency",
-+                "weather", "now playing", "manage widgets", "hide widgets", "width", "spotify",
-+                "music", "source",
-+            ]),
-+        .init(
-+            group: .widgetsCommands, "Widget commands",
-+            keywords: ["manage widgets", "toggle widget visibility", "shortcut", "hotkey"])
-+    ]
-+
-     private static let calendar: [SettingsSearchEntry] = [
-         .init(
-             pane: .calendar,
-diff --git a/Tinycast/Features/Widgets/Helper/NowPlayingBridge.swift b/Tinycast/Features/Widgets/Helper/NowPlayingBridge.swift
+diff --git a/Helpers/NowPlayingBridge/NowPlayingBridge.swift b/Helpers/NowPlayingBridge/NowPlayingBridge.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..b5a7f8b3e8d18702425916157bc096a0c95ef940
 --- /dev/null
-+++ b/Tinycast/Features/Widgets/Helper/NowPlayingBridge.swift
++++ b/Helpers/NowPlayingBridge/NowPlayingBridge.swift
 @@ -0,0 +1,162 @@
 +import Foundation
 +
@@ -1346,6 +178,1423 @@ index 0000000000000000000000000000000000000000..b5a7f8b3e8d18702425916157bc096a0
 +    }
 +    write("ok")
 +}
+diff --git a/NOTICE.md b/NOTICE.md
+index 7a61019637c7edbe49801048b61a26e1056dba48..6feab488fac47277754e1bb0a446175a9802bc31 100644
+--- a/NOTICE.md
++++ b/NOTICE.md
+@@ -391,3 +391,42 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+ ```
++
++## Now Playing: the MediaRemote bridge
++
++`NowPlayingBridge` (`Tinycast/Features/Widgets/Helper/NowPlayingBridge.swift`) is Tinycast's own code,
++but its approach, loading a helper library into `/usr/bin/perl` so macOS lets it read Now Playing,
++comes from ungive/mediaremote-adapter, under the BSD 3-Clause licence below.
++
++- https://github.com/ungive/mediaremote-adapter
++
++```
++BSD 3-Clause License
++
++Copyright (c) 2025, Jonas van den Berg and contributors
++
++Redistribution and use in source and binary forms, with or without
++modification, are permitted provided that the following conditions are met:
++
++1. Redistributions of source code must retain the above copyright notice, this
++   list of conditions and the following disclaimer.
++
++2. Redistributions in binary form must reproduce the above copyright notice,
++   this list of conditions and the following disclaimer in the documentation
++   and/or other materials provided with the distribution.
++
++3. Neither the name of the copyright holder nor the names of its
++   contributors may be used to endorse or promote products derived from
++   this software without specific prior written permission.
++
++THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
++AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
++IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
++DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
++FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
++DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
++SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
++CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
++OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
++OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
++```
+diff --git a/Tests/TinycastTests/Features/Settings/SettingsFileTests.swift b/Tests/TinycastTests/Features/Settings/SettingsFileTests.swift
+index bd9435c56639e236eab80db481fe7de302e5b26f..0aa993ffd6c8f2ca92a3a961c709810be2c65705 100644
+--- a/Tests/TinycastTests/Features/Settings/SettingsFileTests.swift
++++ b/Tests/TinycastTests/Features/Settings/SettingsFileTests.swift
+@@ -29,7 +29,7 @@ extension SettingsSuite {
+                     "general", "appearance", "hyperKey", "calculator", "search", "applications",
+                     "systemSettings", "systemActions", "commands", "quicklinks", "appleShortcuts", "ai",
+                     "quickActions", "dictation", "fileSearch", "notes", "snippets", "navigation",
+-                    "windowManagement", "clipboard", "emoji", "calendar", "extensions"
++                    "windowManagement", "clipboard", "emoji", "calendar", "widgets", "extensions"
+                 ])
+         }
+ 
+diff --git a/Tests/TinycastTests/Features/Widgets/CurrencyQuotesTests.swift b/Tests/TinycastTests/Features/Widgets/CurrencyQuotesTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..b78b211a765fed612b4f2c9fda9f97a479a94e0b
+--- /dev/null
++++ b/Tests/TinycastTests/Features/Widgets/CurrencyQuotesTests.swift
+@@ -0,0 +1,68 @@
++import CalculatorEngine
++import Foundation
++import Testing
++
++@testable import Tinycast
++
++struct CurrencyQuotesTests {
++    @Test(arguments: [
++        ("en_US", "USD"), ("de_DE", "EUR"), ("ja_JP", "JPY"), ("en_GB", "GBP"),
++    ])
++    func theBaseIsTheReadersCurrency(identifier: String, code: String) {
++        #expect(CurrencyQuotes.base(for: Locale(identifier: identifier)) == code)
++    }
++
++    @Test func aLocaleWithNoCurrencyFallsBackToUSD() {
++        #expect(CurrencyQuotes.base(for: Locale(identifier: "en")) == "USD")
++    }
++
++    @Test func everyQuoteIsOneUnitOfTheBase() throws {
++        let quotes = CurrencyQuotes.pick(rates: try Self.makeRates(), base: "USD", limit: 5)
++        #expect(quotes.base == "USD")
++        #expect(quotes.rows.map(\.code) == ["EUR", "GBP", "JPY", "BTC"])
++        let euro = try #require(quotes.rows.first)
++        #expect(abs(euro.value - 0.92) < 0.0001)
++        let yen = try #require(quotes.rows.first { $0.code == "JPY" })
++        #expect(abs(yen.value - 150) < 0.0001)
++    }
++
++    @Test func theBaseCurrencyIsNotQuotedAgainstItself() throws {
++        let quotes = CurrencyQuotes.pick(rates: try Self.makeRates(), base: "EUR", limit: 5)
++        #expect(quotes.rows.map(\.code) == ["USD", "GBP", "JPY", "BTC"])
++        let dollar = quotes.rows.first
++        #expect(dollar.map { abs($0.value - 1 / 0.92) < 0.01 } == true)
++    }
++
++    @Test func theCardShowsAsManyRowsAsItsSpanAllows() throws {
++        let wide = CurrencyQuotes.pick(rates: try Self.makeRates(), base: "USD", limit: 2)
++        #expect(wide.rows.map(\.code) == ["EUR", "GBP"])
++        let all = CurrencyQuotes.pick(rates: try Self.makeRates(), base: "USD", limit: 0)
++        #expect(all.rows.isEmpty)
++    }
++
++    @Test func aMissingRateDropsItsRowRatherThanShowingZero() throws {
++        let sparse = CurrencyRates(fiat: try Self.snapshot(rates: ["EUR": 0.9]))
++        let quotes = CurrencyQuotes.pick(rates: sparse, base: "USD", limit: 5)
++        #expect(quotes.rows.map(\.code) == ["EUR"])
++    }
++
++    private static func snapshot(base: String = "USD", rates: [String: Double]) throws -> CurrencyFeed.Snapshot {
++        let entries = rates.map { "\"" + $0.key + "\": \($0.value)" }.joined(separator: ", ")
++        let json = "{\"base\": \"" + base + "\", \"rates\": {" + entries + "}, \"fetchedAt\": 0}"
++        return try JSONDecoder().decode(CurrencyFeed.Snapshot.self, from: Data(json.utf8))
++    }
++
++    private static func makeRates() throws -> CurrencyRates {
++        try CurrencyRates(
++            fiat: snapshot(rates: ["EUR": 0.92, "GBP": 0.79, "JPY": 150]),
++            crypto: snapshot(rates: ["BTC": 0.000016]))
++    }
++
++    @Test func aRateBelowOneKeepsItsSignificantDigits() {
++        let locale = Locale(identifier: "en_US")
++        #expect(CurrencyQuotes.amount(0.000016, locale: locale) == "0.000016")
++        #expect(CurrencyQuotes.amount(0.92, locale: locale) == "0.92")
++        #expect(CurrencyQuotes.amount(150, locale: locale) == "150")
++    }
++
++}
+diff --git a/Tests/TinycastTests/Features/Widgets/NotePreviewTests.swift b/Tests/TinycastTests/Features/Widgets/NotePreviewTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..984469f4977c2a8168640f568064f2bdf5105a85
+--- /dev/null
++++ b/Tests/TinycastTests/Features/Widgets/NotePreviewTests.swift
+@@ -0,0 +1,35 @@
++import Foundation
++import Testing
++
++@testable import Tinycast
++
++struct NotePreviewTests {
++    @Test func markersAreStrippedDownToTheWords() {
++        let preview = NotePreview.make(
++            source: """
++                # Groceries
++                - Milk
++                * Eggs
++                + Bread
++                [ ] Call mum
++                [x] Water plants
++                """, title: "Groceries", limit: 10)
++        #expect(preview.lines.map(\.text) == ["Milk", "Eggs", "Bread", "Call mum", "Water plants"])
++    }
++
++    @Test func theTitleIsNotRepeatedAsTheFirstLine() {
++        let preview = NotePreview.make(source: "Groceries\nMilk", title: "Groceries", limit: 4)
++        #expect(preview.lines.map(\.text) == ["Milk"])
++    }
++
++    @Test func blankLinesAreSkippedRatherThanCounted() {
++        let preview = NotePreview.make(source: "\n\nOne\n\n\nTwo\n", title: "Note", limit: 2)
++        #expect(preview.lines.map(\.text) == ["One", "Two"])
++    }
++
++    @Test func aWiderCardShowsMoreLines() {
++        let preview = NotePreview.make(source: "One\nTwo\nThree\nFour\nFive", title: "Note", limit: 3)
++        #expect(preview.lines.count == 3)
++        #expect(NotePreview.make(source: "One", title: "Note", limit: 0).lines.isEmpty)
++    }
++}
+diff --git a/Tests/TinycastTests/Features/Widgets/NowPlayingSystemReadingTests.swift b/Tests/TinycastTests/Features/Widgets/NowPlayingSystemReadingTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..f601e053d3ac3a552639ed3a16c577bb3c5e76f0
+--- /dev/null
++++ b/Tests/TinycastTests/Features/Widgets/NowPlayingSystemReadingTests.swift
+@@ -0,0 +1,63 @@
++import Foundation
++import Testing
++
++@testable import Tinycast
++
++@Suite struct NowPlayingSystemReadingTests {
++    private static let now = Date(timeIntervalSince1970: 1_000)
++
++    @Test func aPlayingTrackAdvancesFromItsTimestamp() throws {
++        let output = Data(
++            """
++            {"title":"Song","artist":"Band","duration":200,"elapsed":10,"rate":1,
++            "timestamp":990,"playing":true,"bundleIdentifier":"com.spotify.client",
++            "artwork":"AAEC"}
++            """.utf8)
++        guard case .track(let track) = NowPlayingSystemReading.parse(output, now: Self.now) else {
++            Issue.record("expected a track")
++            return
++        }
++        #expect(track.source == .system)
++        #expect(track.title == "Song")
++        #expect(track.artist == "Band")
++        #expect(track.position == 20)
++        #expect(track.isPlaying)
++        #expect(track.artworkData == Data([0, 1, 2]))
++        #expect(track.appBundleIdentifier == "com.spotify.client")
++    }
++
++    @Test func nullMeansNothingIsPlaying() {
++        #expect(NowPlayingSystemReading.parse(Data("null\n".utf8), now: Self.now) == .nothing)
++    }
++
++    @Test(arguments: ["", "{}", "{\"title\":\"\"}", "not json"])
++    func outputWithoutATitleIsUnreadable(text: String) {
++        #expect(NowPlayingSystemReading.parse(Data(text.utf8), now: Self.now) == .unreadable)
++    }
++
++    @Test func aTrackPlayingLongPastItsEndHasStalled() {
++        let output = Data(
++            """
++            {"title":"Song","duration":192,"elapsed":189,"rate":1,"timestamp":0,"playing":true}
++            """.utf8)
++        guard case .track(let track) = NowPlayingSystemReading.parse(output, now: Self.now) else {
++            Issue.record("expected a track")
++            return
++        }
++        #expect(!track.isPlaying)
++        #expect(track.position == 192)
++    }
++
++    @Test func aPausedTrackKeepsItsElapsedTime() {
++        let output = Data(
++            """
++            {"title":"Song","duration":200,"elapsed":42,"rate":0,"timestamp":0,"playing":false}
++            """.utf8)
++        guard case .track(let track) = NowPlayingSystemReading.parse(output, now: Self.now) else {
++            Issue.record("expected a track")
++            return
++        }
++        #expect(!track.isPlaying)
++        #expect(track.position == 42)
++    }
++}
+diff --git a/Tests/TinycastTests/Features/Widgets/PageFlipGestureTests.swift b/Tests/TinycastTests/Features/Widgets/PageFlipGestureTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..d616c469c3b0b946399e9a6f5c3646d9e8c45188
+--- /dev/null
++++ b/Tests/TinycastTests/Features/Widgets/PageFlipGestureTests.swift
+@@ -0,0 +1,53 @@
++import Foundation
++import Testing
++
++@testable import Tinycast
++
++struct PageFlipGestureTests {
++    @Test func aSwipeTurnsOnePageHoweverFarItGoes() {
++        var gesture = PageFlipGesture()
++        let steps = [
++            swipe(-4, began: true), swipe(-8), swipe(-10), swipe(-30), swipe(-30),
++            momentum(-40), momentum(-20),
++        ].map { gesture.step(for: $0) }
++        #expect(steps.reduce(0, +) == 1)
++    }
++
++    @Test func aSwipeUpGoesBack() {
++        var gesture = PageFlipGesture()
++        let steps = [swipe(6, began: true), swipe(10)].map { gesture.step(for: $0) }
++        #expect(steps == [0, -1])
++    }
++
++    @Test func aShortSwipeTurnsNothing() {
++        var gesture = PageFlipGesture()
++        #expect([swipe(-5, began: true), swipe(-5)].map { gesture.step(for: $0) } == [0, 0])
++    }
++
++    @Test func eachNewSwipeTurnsAgain() {
++        var gesture = PageFlipGesture()
++        let first = [swipe(-20, began: true), swipe(-20)].map { gesture.step(for: $0) }
++        let second = [swipe(-20, began: true), swipe(-20)].map { gesture.step(for: $0) }
++        #expect(first == [1, 0])
++        #expect(second == [1, 0])
++    }
++
++    @Test func aFastWheelTurnsOnePageAtATime() {
++        var gesture = PageFlipGesture()
++        let steps = [0.0, 0.05, 0.1, 0.35].map { gesture.step(for: wheel(-1, at: $0)) }
++        #expect(steps == [1, 0, 0, 1])
++        #expect(gesture.step(for: wheel(2, at: 0.7)) == -1)
++    }
++
++    private func swipe(_ delta: Double, began: Bool = false) -> PageFlipGesture.Event {
++        .init(deltaY: delta, began: began, isSwipe: true, isMomentum: false, time: 0)
++    }
++
++    private func momentum(_ delta: Double) -> PageFlipGesture.Event {
++        .init(deltaY: delta, began: false, isSwipe: false, isMomentum: true, time: 0)
++    }
++
++    private func wheel(_ delta: Double, at time: TimeInterval) -> PageFlipGesture.Event {
++        .init(deltaY: delta, began: false, isSwipe: false, isMomentum: false, time: time)
++    }
++}
+diff --git a/Tests/TinycastTests/Features/Widgets/ScheduleAgendaTests.swift b/Tests/TinycastTests/Features/Widgets/ScheduleAgendaTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..79efb002af26007d0285a1ab37febe2f0c8376d3
+--- /dev/null
++++ b/Tests/TinycastTests/Features/Widgets/ScheduleAgendaTests.swift
+@@ -0,0 +1,128 @@
++import Foundation
++import Testing
++
++@testable import Tinycast
++
++struct ScheduleAgendaTests {
++    @Test func todayHoldsWhatIsOnNowAndWhatComesNext() {
++        let agenda = ScheduleAgenda.upcoming(
++            from: [Self.ongoing, Self.later, Self.earlier], now: Self.now,
++            calendar: Self.calendar, limit: 3)
++        #expect(agenda.day == Self.calendar.startOfDay(for: Self.now))
++        #expect(agenda.rows.map(\.title) == ["Stand-up", "Design review"])
++        #expect(agenda.rows.map(\.isInProgress) == [true, false])
++    }
++
++    @Test func anAllDayEventLeadsTheDay() {
++        let agenda = ScheduleAgenda.upcoming(
++            from: [Self.later, Self.allDay], now: Self.now, calendar: Self.calendar, limit: 3)
++        #expect(agenda.rows.map(\.title) == ["Holiday", "Design review"])
++        #expect(agenda.rows.map(\.isAllDay) == [true, false])
++        #expect(agenda.rows.map(\.isInProgress) == [false, false])
++    }
++
++    @Test func aDeclinedOrFinishedEventIsNotOnTheCard() {
++        let agenda = ScheduleAgenda.upcoming(
++            from: [Self.declined, Self.finished], now: Self.now, calendar: Self.calendar, limit: 3)
++        #expect(agenda.day == nil)
++        #expect(agenda.rows.isEmpty)
++    }
++
++    @Test func anEmptyRestOfTodayShowsTheNextDayWithEvents() {
++        let dayAfter = Self.calendar.date(byAdding: .day, value: 2, to: Self.now)!
++        let first = Self.event(
++            title: "Grades due", start: dayAfter, duration: 1800, declined: false, allDay: false)
++        let second = Self.event(
++            title: "Review", start: dayAfter.addingTimeInterval(3600), duration: 1800,
++            declined: false, allDay: false)
++        let week = Self.event(
++            title: "Later", start: dayAfter.addingTimeInterval(5 * 86_400), duration: 1800,
++            declined: false, allDay: false)
++        let agenda = ScheduleAgenda.upcoming(
++            from: [week, second, first, Self.finished], now: Self.now, calendar: Self.calendar,
++            limit: 3)
++        #expect(agenda.day == Self.calendar.startOfDay(for: dayAfter))
++        #expect(agenda.rows.map(\.title) == ["Grades due", "Review"])
++    }
++
++    @Test func aWideCardAddsTheNextDayWithEvents() {
++        let tomorrow = Self.calendar.date(byAdding: .day, value: 1, to: Self.now)!
++        let next = Self.event(
++            title: "Lunch", start: tomorrow, duration: 1800, declined: false, allDay: false)
++        let days = ScheduleAgenda.days(
++            from: [Self.later, next], now: Self.now, calendar: Self.calendar, limit: 2,
++            count: ScheduleAgenda.dayCount(span: 6))
++        #expect(days.map(\.day) == [
++            Self.calendar.startOfDay(for: Self.now), Self.calendar.startOfDay(for: tomorrow),
++        ])
++        #expect(days.map { $0.rows.map(\.title) } == [["Design review"], ["Lunch"]])
++        #expect(ScheduleAgenda.dayCount(span: 3) == 1)
++    }
++
++    @Test func aLaterDayIsNeverInProgress() {
++        let midnight = Self.calendar.date(
++            byAdding: .day, value: 1, to: Self.calendar.startOfDay(for: Self.now))!
++        let deploy = Self.event(
++            title: "Midnight deploy", start: midnight, duration: 3600, declined: false,
++            allDay: false)
++        let onCall = Self.event(
++            title: "On-call", start: Self.now.addingTimeInterval(3600), duration: 86_400,
++            declined: false, allDay: false)
++        let days = ScheduleAgenda.days(
++            from: [deploy, onCall], now: Self.now, calendar: Self.calendar, limit: 2, count: 2)
++        #expect(days.count == 2)
++        #expect(days.flatMap(\.rows).allSatisfy { !$0.isInProgress })
++    }
++
++    @Test func aSecondDayNeedsEventsOfItsOwn() {
++        let days = ScheduleAgenda.days(
++            from: [Self.later], now: Self.now, calendar: Self.calendar, limit: 2, count: 2)
++        #expect(days.count == 1)
++    }
++
++    @Test func aDayPagesTwoRowsAtATime() {
++        let rows = ScheduleAgenda.upcoming(
++            from: [Self.ongoing, Self.later, Self.allDay], now: Self.now, calendar: Self.calendar,
++            limit: .max
++        ).rows
++        let pages = ScheduleAgenda.pages(of: rows)
++        #expect(pages.map { $0.map(\.title) } == [["Holiday", "Stand-up"], ["Design review"]])
++        #expect(ScheduleAgenda.pages(of: []).isEmpty)
++    }
++
++    private static let calendar: Calendar = {
++        var calendar = Calendar(identifier: .gregorian)
++        calendar.timeZone = TimeZone(identifier: "UTC")!
++        return calendar
++    }()
++    /// 2027-01-15 08:00 UTC, so an hour either side stays the same day.
++    private static let now = Date(timeIntervalSince1970: 1_800_000_000)
++
++    private static let ongoing = event(
++        title: "Stand-up", start: now.addingTimeInterval(-900), duration: 1800,
++        declined: false, allDay: false)
++    private static let later = event(
++        title: "Design review", start: now.addingTimeInterval(3600), duration: 1800,
++        declined: false, allDay: false)
++    private static let earlier = event(
++        title: "Breakfast", start: now.addingTimeInterval(-7200), duration: 600,
++        declined: false, allDay: false)
++    private static let declined = event(
++        title: "Optional", start: now.addingTimeInterval(600), duration: 600,
++        declined: true, allDay: false)
++    private static let allDay = event(
++        title: "Holiday", start: calendar.startOfDay(for: now), duration: 86_400, declined: false,
++        allDay: true)
++    private static let finished = event(
++        title: "Kickoff", start: now.addingTimeInterval(-7200), duration: 1800,
++        declined: false, allDay: false)
++
++    private static func event(
++        title: String, start: Date, duration: TimeInterval, declined: Bool, allDay: Bool
++    ) -> MeetingEvent {
++        MeetingEvent(
++            id: title, title: title, start: start, end: start.addingTimeInterval(duration),
++            isAllDay: allDay, isDeclined: declined, calendarID: "work", calendarName: "Work",
++            calendarColor: nil, calendarItemID: title, link: nil)
++    }
++}
+diff --git a/Tests/TinycastTests/Features/Widgets/WeatherFeedTests.swift b/Tests/TinycastTests/Features/Widgets/WeatherFeedTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..5c5a8e5f15699f64f5e54de1fdd314db863a385c
+--- /dev/null
++++ b/Tests/TinycastTests/Features/Widgets/WeatherFeedTests.swift
+@@ -0,0 +1,146 @@
++import Foundation
++import Testing
++
++@testable import Tinycast
++
++struct WeatherFeedTests {
++    @Test func geocodingGivesThePlaceTheCityNames() throws {
++        let data = Data(
++            #"{"results":[{"name":"Berlin","latitude":52.52437,"longitude":13.41053}]}"#.utf8)
++        let place = try #require(WeatherFeed.location(fromGeocoding: data))
++        #expect(place.name == "Berlin")
++        #expect(place.latitude == 52.52437)
++        #expect(place.longitude == 13.41053)
++        #expect(place.label == "Berlin")
++    }
++
++    @Test func aUSPlaceIsLabelledWithItsState() throws {
++        let data = Data(
++            #"{"results":[{"name":"Chicago","latitude":41.85,"longitude":-87.65,"admin1":"Illinois","country_code":"US"}]}"#
++                .utf8)
++        let place = try #require(WeatherFeed.location(fromGeocoding: data))
++        #expect(place.name == "Chicago")
++        #expect(place.label == "Chicago, IL")
++    }
++
++    @Test func aPlaceOutsideTheUSKeepsItsName() {
++        #expect(WeatherPlaceLabel.label(name: "London", region: "England", country: "GB") == "London")
++        #expect(WeatherPlaceLabel.label(name: "Springfield", region: nil, country: "US") == "Springfield")
++    }
++
++    @Test func aCityNobodyFoundIsNoPlace() {
++        #expect(WeatherFeed.location(fromGeocoding: Data(#"{"results":[]}"#.utf8)) == nil)
++        #expect(WeatherFeed.location(fromGeocoding: Data("{}".utf8)) == nil)
++        #expect(WeatherFeed.location(fromGeocoding: Data("not json".utf8)) == nil)
++    }
++
++    @Test func aForecastCarriesNowTodayAndTheHours() throws {
++        let snapshot = try #require(
++            WeatherFeed.snapshot(fromForecast: Data(Self.forecast.utf8), city: "Berlin", now: Self.now))
++        #expect(snapshot.city == "Berlin")
++        #expect(snapshot.temperature == 0.9)
++        #expect(snapshot.code == 3)
++        #expect(snapshot.high == 3.2)
++        #expect(snapshot.low == -0.1)
++        #expect(snapshot.hours.map(\.code) == [3, 2, 71])
++        #expect(snapshot.fetchedAt == Self.now)
++    }
++
++    @Test func aForecastWithoutDaylightReadsAsUnknown() throws {
++        let snapshot = try #require(
++            WeatherFeed.snapshot(fromForecast: Data(Self.forecast.utf8), city: "Berlin", now: Self.now))
++        #expect(snapshot.isDay == nil)
++        #expect(snapshot.hours.allSatisfy { $0.isDay == nil })
++    }
++
++    @Test func daylightComesWithNowAndEachHour() throws {
++        let snapshot = try #require(
++            WeatherFeed.snapshot(fromForecast: Data(Self.nightForecast.utf8), city: "Berlin", now: Self.now))
++        #expect(snapshot.isDay == false)
++        #expect(snapshot.hours.map(\.isDay) == [true, false, false])
++    }
++
++    @Test func theHoursAheadStartAfterTheReadTime() throws {
++        let snapshot = try #require(
++            WeatherFeed.snapshot(fromForecast: Data(Self.forecast.utf8), city: "Berlin", now: Self.now))
++        let ahead = snapshot.comingHours(now: Self.readAt, limit: 1)
++        #expect(ahead.map(\.code) == [2])
++        #expect(snapshot.comingHours(now: Self.readAt, limit: 0).isEmpty)
++        #expect(snapshot.comingHours(now: Date(timeIntervalSince1970: 1_800_000_000), limit: 3).isEmpty)
++    }
++
++    @Test func aTruncatedForecastIsNotASnapshot() {
++        let short = """
++            {"current":{"temperature_2m":1,"weather_code":0},
++             "hourly":{"time":[1],"temperature_2m":[],"weather_code":[]},
++             "daily":{"temperature_2m_max":[1],"temperature_2m_min":[0]}}
++            """
++        #expect(
++            WeatherFeed.snapshot(fromForecast: Data(short.utf8), city: "Berlin", now: Self.now)
++                == nil)
++    }
++
++    @Test func degreesFollowTheReadersUnit() {
++        let snapshot = WeatherSnapshot(
++            city: "Berlin", temperature: 0, code: 0, high: 0, low: 0, hours: [], fetchedAt: Self.now)
++        #expect(snapshot.degrees(0, isFahrenheit: false) == 0)
++        #expect(snapshot.degrees(100, isFahrenheit: false) == 100)
++        #expect(snapshot.degrees(0, isFahrenheit: true) == 32)
++        #expect(snapshot.degrees(100, isFahrenheit: true) == 212)
++    }
++
++    @Test(arguments: [(3, 0), (4, 0), (6, 3), (8, 5), (9, 5), (12, 7)])
++    func onlyAHalfWidthCardHasRoomForHours(span: Int, expected: Int) {
++        #expect(WeatherSnapshot.hourLimit(span: span) == expected)
++    }
++
++    @Test(arguments: [
++        (0, "sun.max.fill"), (2, "cloud.sun.fill"), (3, "cloud.fill"), (48, "cloud.fog.fill"),
++        (53, "cloud.drizzle.fill"), (63, "cloud.rain.fill"), (75, "cloud.snow.fill"),
++        (82, "cloud.heavyrain.fill"), (95, "cloud.bolt.rain.fill"), (999, "cloud.fill"),
++    ])
++    func aCodeDrawsOneSymbol(code: Int, symbol: String) {
++        #expect(WeatherCode.symbol(for: code) == symbol)
++    }
++
++    @Test(arguments: [
++        (0, "moon.stars.fill"), (1, "moon.stars.fill"), (2, "cloud.moon.fill"), (3, "cloud.fill"),
++        (63, "cloud.rain.fill"),
++    ])
++    func aClearNightDrawsTheMoon(code: Int, symbol: String) {
++        #expect(WeatherCode.symbol(for: code, isDay: false) == symbol)
++    }
++
++    @Test(arguments: [
++        ("America/New_York", "New York"), ("Europe/London", "London"),
++        ("America/Argentina/Buenos_Aires", "Buenos Aires"), ("Asia/Tokyo", "Tokyo"),
++    ])
++    func aTimeZoneNamesItsCity(identifier: String, city: String) {
++        #expect(TimeZoneCity.name(for: identifier) == city)
++    }
++
++    @Test(arguments: ["GMT", "UTC", "Etc/GMT+5", "Europe"])
++    func aTimeZoneWithNoCityNamesNothing(identifier: String) {
++        #expect(TimeZoneCity.name(for: identifier) == nil)
++    }
++
++    private static let now = Date(timeIntervalSince1970: 1_797_039_900)
++    private static let readAt = Date(timeIntervalSince1970: 1_797_032_000)
++
++    /// Open-Meteo's own field names, in the shape `timeformat=unixtime` answers with.
++    private static let forecast = """
++        {"utc_offset_seconds":3600,
++         "current":{"time":1797039900,"temperature_2m":0.9,"weather_code":3},
++         "hourly":{"time":[1797030000,1797033600,1797037200],
++                   "temperature_2m":[2.1,1.8,1.1],"weather_code":[3,2,71]},
++         "daily":{"time":[1797030000,1797116400],
++                  "temperature_2m_max":[3.2,1.9],"temperature_2m_min":[-0.1,-0.2]}}
++        """
++
++    private static let nightForecast = """
++        {"current":{"temperature_2m":0.9,"weather_code":0,"is_day":0},
++         "hourly":{"time":[1797030000,1797033600,1797037200],
++                   "temperature_2m":[2.1,1.8,1.1],"weather_code":[3,2,71],"is_day":[1,0,0]},
++         "daily":{"temperature_2m_max":[3.2],"temperature_2m_min":[-0.1]}}
++        """
++}
+diff --git a/Tests/TinycastTests/Features/Widgets/WidgetRowLayoutTests.swift b/Tests/TinycastTests/Features/Widgets/WidgetRowLayoutTests.swift
+index ab5536767d0f1afdc51d8714a2c54e4f293a01e5..bb25134c21f05a53b0f0053aa41c0feea7aa9f5a 100644
+--- a/Tests/TinycastTests/Features/Widgets/WidgetRowLayoutTests.swift
++++ b/Tests/TinycastTests/Features/Widgets/WidgetRowLayoutTests.swift
+@@ -67,6 +67,20 @@ struct WidgetRowLayoutTests {
+         #expect(WidgetRowLayout.smaller([3, 3, 3, 3], index: 3) == nil)
+     }
+ 
++    @Test func aCardOffersOnlyTheWidthsItsRowCanTake() {
++        #expect(WidgetRowLayout.widths([6, 6], index: 0) == [3, 4, 6, 8, 9])
++        #expect(WidgetRowLayout.widths([4, 4, 4], index: 0) == [3, 4, 6])
++        #expect(WidgetRowLayout.widths([12], index: 0) == [12])
++        #expect(WidgetRowLayout.widths([3, 3, 3, 3], index: 4).isEmpty)
++    }
++
++    @Test func pickingAWidthMovesTheOtherCardsTheLeast() {
++        #expect(WidgetRowLayout.resized([6, 6], index: 1, to: 9) == [3, 9])
++        #expect(WidgetRowLayout.resized([4, 4, 4], index: 2, to: 6) == [3, 3, 6])
++        #expect(WidgetRowLayout.resized([6, 3, 3], index: 1, to: 4) == [4, 4, 4])
++        #expect(WidgetRowLayout.resized([4, 4, 4], index: 0, to: 8) == nil)
++    }
++
+     @Test func anIndexOutsideTheRowHasNowhereToGrow() {
+         #expect(WidgetRowLayout.larger([6, 6], index: 2) == nil)
+         #expect(WidgetRowLayout.smaller([], index: 0) == nil)
+diff --git a/Tests/TinycastTests/Features/Widgets/WidgetRowStoreTests.swift b/Tests/TinycastTests/Features/Widgets/WidgetRowStoreTests.swift
+index 0ccbb545e8aa6b2656b1ed21d4fe05a4975a8807..9cab8d7bb733380952ac944f636dffdb63cef15b 100644
+--- a/Tests/TinycastTests/Features/Widgets/WidgetRowStoreTests.swift
++++ b/Tests/TinycastTests/Features/Widgets/WidgetRowStoreTests.swift
+@@ -81,6 +81,89 @@ struct WidgetRowStoreTests {
+         #expect(store.placements.map(\.span) == [4, 8])
+     }
+ 
++    @Test func everyRowChangeLandsThroughApply() throws {
++        let scratch = try ScratchDirectory("widget-row-apply")
++        let store = WidgetRowStore(fileURL: scratch.url.appending(path: "row.json"))
++        let first = try #require(store.add(.extensionWidget(extensionName: "a", widgetName: "card")))
++        let second = try #require(store.add(.extensionWidget(extensionName: "b", widgetName: "card")))
++        store.apply(.resize(first.id, span: 9))
++        #expect(store.placements.map(\.span) == [9, 3])
++        store.apply(.resize(first.id, span: 5))
++        #expect(store.placements.map(\.span) == [9, 3])
++        store.apply(.move(second.id, by: -1))
++        #expect(Self.names(of: store) == ["b", "a"])
++        store.apply(.setHidden(true))
++        #expect(store.isHidden)
++        store.apply(.remove(second.id))
++        #expect(Self.names(of: store) == ["a"])
++        #expect(store.placements.map(\.span) == [12])
++    }
++
++    @Test func aCardDroppedOnAnotherTakesItsPlace() throws {
++        let scratch = try ScratchDirectory("widget-row-drop-onto")
++        let store = WidgetRowStore(fileURL: scratch.url.appending(path: "row.json"))
++        var ids: [UUID] = []
++        for name in ["a", "b", "c"] {
++            ids.append(try #require(store.add(.extensionWidget(extensionName: name, widgetName: "card"))).id)
++        }
++        store.move(ids[0], onto: ids[2])
++        #expect(Self.names(of: store) == ["b", "c", "a"])
++        store.move(ids[0], onto: ids[1])
++        #expect(Self.names(of: store) == ["a", "b", "c"])
++        store.move(ids[0], onto: UUID())
++        #expect(Self.names(of: store) == ["a", "b", "c"])
++    }
++
++    @Test func aCardDroppedInAGapLandsBetweenItsNeighbours() throws {
++        let scratch = try ScratchDirectory("widget-row-gap")
++        let store = WidgetRowStore(fileURL: scratch.url.appending(path: "row.json"))
++        var ids: [UUID] = []
++        for name in ["a", "b", "c", "d"] {
++            ids.append(try #require(store.add(.extensionWidget(extensionName: name, widgetName: "card"))).id)
++        }
++        store.move(ids[0], toGap: 2)
++        #expect(Self.names(of: store) == ["b", "a", "c", "d"])
++        store.move(ids[3], toGap: 0)
++        #expect(Self.names(of: store) == ["d", "b", "a", "c"])
++        store.move(ids[1], toGap: 4)
++        #expect(Self.names(of: store) == ["d", "a", "c", "b"])
++        store.move(ids[2], toGap: 2)
++        #expect(Self.names(of: store) == ["d", "a", "c", "b"])
++    }
++
++    @Test func aPreviewAddedToTheRowKeepsItsId() throws {
++        let scratch = try ScratchDirectory("widget-row-preview-id")
++        let store = WidgetRowStore(fileURL: scratch.url.appending(path: "row.json"))
++        let id = UUID()
++        let placement = try #require(store.add(.builtIn(.weather), id: id))
++        #expect(placement.id == id)
++    }
++
++    @Test func aWidgetDroppedOnACardJoinsInItsPlace() throws {
++        let scratch = try ScratchDirectory("widget-row-insert")
++        let store = WidgetRowStore(fileURL: scratch.url.appending(path: "row.json"))
++        store.add(.extensionWidget(extensionName: "a", widgetName: "card"))
++        store.add(.extensionWidget(extensionName: "b", widgetName: "card"))
++        store.add(.extensionWidget(extensionName: "c", widgetName: "card"), at: 1)
++        #expect(Self.names(of: store) == ["a", "c", "b"])
++        store.add(.extensionWidget(extensionName: "d", widgetName: "card"), at: 99)
++        #expect(Self.names(of: store) == ["a", "c", "b", "d"])
++        #expect(store.add(.extensionWidget(extensionName: "e", widgetName: "card"), at: 0) == nil)
++    }
++
++    @Test(arguments: [
++        WidgetDragPayload.placement(UUID()), .widget(.builtIn(.weather)),
++        .widget(.extensionWidget(extensionName: "spotify-player", widgetName: "now-playing")),
++    ])
++    func aDraggedWidgetReadsBackAsItself(_ payload: WidgetDragPayload) {
++        #expect(WidgetDragPayload(payload.string) == payload)
++    }
++
++    @Test func anyOtherDraggedTextIsNotAWidget() {
++        #expect(WidgetDragPayload("hello") == nil)
++        #expect(WidgetDragPayload("tinycast-widget:{") == nil)
++    }
++
+     @Test func droppingIdsTakesThoseCardsAndRefillsTheRow() throws {
+         let scratch = try ScratchDirectory("widget-row-drop")
+         let store = WidgetRowStore(fileURL: scratch.url.appending(path: "row.json"))
+diff --git a/Tests/TinycastTests/Features/Widgets/WidgetSourceDecodingTests.swift b/Tests/TinycastTests/Features/Widgets/WidgetSourceDecodingTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..d8fc54f020d95c900be6d880c0c08863d451bc45
+--- /dev/null
++++ b/Tests/TinycastTests/Features/Widgets/WidgetSourceDecodingTests.swift
+@@ -0,0 +1,51 @@
++import Foundation
++import Testing
++
++@testable import Tinycast
++
++struct WidgetSourceDecodingTests {
++    @Test func anOldExtensionPlacementStillDecodes() throws {
++        let json = """
++            {"id":"A2C01F7C-3F0D-4A5A-9A5E-2B9B0E8A6D11",
++             "source":{"extensionWidget":{"extensionName":"linear","widgetName":"issues"}},
++             "span":6}
++            """
++        let placement = try JSONDecoder().decode(WidgetPlacement.self, from: Data(json.utf8))
++        #expect(placement.span == 6)
++        #expect(
++            placement.source == .extensionWidget(extensionName: "linear", widgetName: "issues"))
++        #expect(placement.source.builtInWidget == nil)
++    }
++
++    @Test func aBuiltInCardSurvivesItsOwnRoundTrip() throws {
++        let source = WidgetSource.builtIn(.nowPlaying)
++        let data = try JSONEncoder().encode(source)
++        #expect(try JSONDecoder().decode(WidgetSource.self, from: data) == source)
++        #expect(source.builtInWidget == .nowPlaying)
++        #expect(source.extensionWidget == nil)
++    }
++
++    @Test func everyBuiltInCardHasItsOwnStableName() {
++        let names = BuiltInWidget.allCases.map(\.rawValue)
++        #expect(names == ["schedule", "note", "currency", "weather", "nowPlaying"])
++    }
++
++    @Test @MainActor func anOldRowFileOpensWithItsExtensionCards() throws {
++        let scratch = try ScratchDirectory("widget-row-old-source")
++        let file = scratch.url.appending(path: "widget-row.json")
++        let json = """
++            {"placements":[
++              {"id":"A2C01F7C-3F0D-4A5A-9A5E-2B9B0E8A6D11",
++               "source":{"extensionWidget":{"extensionName":"linear","widgetName":"issues"}},
++               "span":12}
++            ],"isHidden":false}
++            """
++        try Data(json.utf8).write(to: file)
++        let store = WidgetRowStore(fileURL: file)
++        #expect(store.placements.count == 1)
++        #expect(
++            store.placements.first?.source
++                == .extensionWidget(extensionName: "linear", widgetName: "issues"))
++        #expect(store.placements.first?.span == 12)
++    }
++}
+diff --git a/Tinycast.xcodeproj/project.pbxproj b/Tinycast.xcodeproj/project.pbxproj
+index 54b01cc9a8e49c40c3da1c8881608ec234a90746..4850da710ebcb00aa256e1fc2fa137ba15479bc5 100644
+--- a/Tinycast.xcodeproj/project.pbxproj
++++ b/Tinycast.xcodeproj/project.pbxproj
+@@ -8,6 +8,7 @@
+ 
+ /* Begin PBXBuildFile section */
+ 		0A6FDD413D8FEDDA413B69A6 /* ClipboardTextHelper in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = CEE5FA2E56073002C2DA6D6A /* ClipboardTextHelper */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
++		32A1E1C407339F9A1937EF96 /* libNowPlayingBridge.dylib in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = 73AF8E0B7B73FF04E9745261 /* libNowPlayingBridge.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+ 		13B95710F2DE9DF047E4363A /* FileIndexHelper in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = 49189B798CFFB81477BF04CB /* FileIndexHelper */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+ 		146154C182E5942098439626 /* ProcessIO in Frameworks */ = {isa = PBXBuildFile; productRef = 178CFDEB3EBDCC23A9A89D7F /* ProcessIO */; };
+ 		4E2E823C3770CECA7197A322 /* SyntaxHighlighting in Frameworks */ = {isa = PBXBuildFile; productRef = 50EFFD859DA1440BBFA4D233 /* SyntaxHighlighting */; };
+@@ -57,6 +58,13 @@
+ 			remoteGlobalIDString = 51DBA6947AFD8275A0DF8DA0 /* Tinycast */;
+ 			remoteInfo = Tinycast;
+ 		};
++		2ADC16610B9826D9BFB241F5 /* PBXContainerItemProxy */ = {
++			isa = PBXContainerItemProxy;
++			containerPortal = ADDC0DAB183B80B8B278C7BA /* Project object */;
++			proxyType = 1;
++			remoteGlobalIDString = AB46A730D415EBE9A3B75012 /* NowPlayingBridge */;
++			remoteInfo = NowPlayingBridge;
++		};
+ /* End PBXContainerItemProxy section */
+ 
+ /* Begin PBXCopyFilesBuildPhase section */
+@@ -69,6 +77,7 @@
+ 				9CB6AE756ECD2CB3A976A40E /* $(DICTATION_EXECUTABLE_NAME).app in Embed Dependencies */,
+ 				0A6FDD413D8FEDDA413B69A6 /* ClipboardTextHelper in Embed Dependencies */,
+ 				13B95710F2DE9DF047E4363A /* FileIndexHelper in Embed Dependencies */,
++				32A1E1C407339F9A1937EF96 /* libNowPlayingBridge.dylib in Embed Dependencies */,
+ 			);
+ 			name = "Embed Dependencies";
+ 			runOnlyForDeploymentPostprocessing = 0;
+@@ -86,6 +95,7 @@
+ 		B36FACE26406FD2205FEF03E /* NOTICE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = NOTICE.md; sourceTree = "<group>"; };
+ 		C2133DE3A989008016DB2793 /* Package.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Package.swift; sourceTree = "<group>"; };
+ 		CEE5FA2E56073002C2DA6D6A /* ClipboardTextHelper */ = {isa = PBXFileReference; includeInIndex = 0; path = ClipboardTextHelper; sourceTree = BUILT_PRODUCTS_DIR; };
++		73AF8E0B7B73FF04E9745261 /* libNowPlayingBridge.dylib */ = {isa = PBXFileReference; includeInIndex = 0; path = libNowPlayingBridge.dylib; sourceTree = BUILT_PRODUCTS_DIR; };
+ 		D2B73EEB29DA08853752EBAD /* $(DICTATION_EXECUTABLE_NAME).app */ = {isa = PBXFileReference; lastKnownFileType = wrapper.application; name = "$(DICTATION_EXECUTABLE_NAME).app"; path = "$(BUILT_PRODUCTS_DIR)/$(DICTATION_EXECUTABLE_NAME).app"; sourceTree = "<group>"; };
+ 		EECB603265B6F856A4DD3353 /* CalculatorEngine */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CalculatorEngine; path = Packages/CalculatorEngine; sourceTree = SOURCE_ROOT; };
+ /* End PBXFileReference section */
+@@ -180,6 +190,15 @@
+ 			path = Sources;
+ 			sourceTree = "<group>";
+ 		};
++		0755BF70EFCAAC52DC995465 /* NowPlayingBridge */ = {
++			isa = PBXFileSystemSynchronizedRootGroup;
++			explicitFileTypes = {
++			};
++			explicitFolders = (
++			);
++			path = NowPlayingBridge;
++			sourceTree = "<group>";
++		};
+ 		B2D77693939DD5616306256F /* FileIndexHelper */ = {
+ 			isa = PBXFileSystemSynchronizedRootGroup;
+ 			explicitFileTypes = {
+@@ -252,6 +271,7 @@
+ 				CEE5FA2E56073002C2DA6D6A /* ClipboardTextHelper */,
+ 				42BF5FF516A29ABBECBF576D /* DictationHelper.app */,
+ 				49189B798CFFB81477BF04CB /* FileIndexHelper */,
++				73AF8E0B7B73FF04E9745261 /* libNowPlayingBridge.dylib */,
+ 				5392500F86E23C099D33561D /* Tinycast.app */,
+ 				580CE2499048F25F113212EA /* TinycastTests.xctest */,
+ 				E969504624DEF792767A201C /* TinycastEndToEndTests.xctest */,
+@@ -283,6 +303,7 @@
+ 				57147E4A010B4F6367C6F39F /* ClipboardTextHelper */,
+ 				5A08AE2050FDD085BABF6597 /* DictationHelper */,
+ 				B2D77693939DD5616306256F /* FileIndexHelper */,
++				0755BF70EFCAAC52DC995465 /* NowPlayingBridge */,
+ 			);
+ 			path = Helpers;
+ 			sourceTree = "<group>";
+@@ -387,6 +408,26 @@
+ 			productReference = 42BF5FF516A29ABBECBF576D /* DictationHelper.app */;
+ 			productType = "com.apple.product-type.application";
+ 		};
++		AB46A730D415EBE9A3B75012 /* NowPlayingBridge */ = {
++			isa = PBXNativeTarget;
++			buildConfigurationList = C4472215D313F20B0EA92D08 /* Build configuration list for PBXNativeTarget "NowPlayingBridge" */;
++			buildPhases = (
++				CB369568B5966F3D92668CCC /* Sources */,
++			);
++			buildRules = (
++			);
++			dependencies = (
++			);
++			fileSystemSynchronizedGroups = (
++				0755BF70EFCAAC52DC995465 /* NowPlayingBridge */,
++			);
++			name = NowPlayingBridge;
++			packageProductDependencies = (
++			);
++			productName = NowPlayingBridge;
++			productReference = 73AF8E0B7B73FF04E9745261 /* libNowPlayingBridge.dylib */;
++			productType = "com.apple.product-type.library.dynamic";
++		};
+ 		51DBA6947AFD8275A0DF8DA0 /* Tinycast */ = {
+ 			isa = PBXNativeTarget;
+ 			buildConfigurationList = 46034AD14BC918424C2FADC2 /* Build configuration list for PBXNativeTarget "Tinycast" */;
+@@ -402,6 +443,7 @@
+ 				90A950AEA8C96CE6747EB74E /* PBXTargetDependency */,
+ 				47E8DAE6EA7BBB14E1B3C25D /* PBXTargetDependency */,
+ 				F1EAA96DFF627FB76D3550DB /* PBXTargetDependency */,
++				5702529367FB94F3EE0A7287 /* PBXTargetDependency */,
+ 			);
+ 			fileSystemSynchronizedGroups = (
+ 				470C8F058DC009FB63CFD440 /* Tinycast */,
+@@ -483,6 +525,10 @@
+ 						DevelopmentTeam = "";
+ 						ProvisioningStyle = Manual;
+ 					};
++					AB46A730D415EBE9A3B75012 /* NowPlayingBridge */ = {
++						DevelopmentTeam = "";
++						ProvisioningStyle = Manual;
++					};
+ 					51DBA6947AFD8275A0DF8DA0 /* Tinycast */ = {
+ 						DevelopmentTeam = "";
+ 						ProvisioningStyle = Manual;
+@@ -531,6 +577,7 @@
+ 				0832DCD58DEA01602328CCE7 /* ClipboardTextHelper */,
+ 				39C44220D93869F0130226A2 /* FileIndexHelper */,
+ 				3B118E1B50944BA60113B8CF /* DictationHelper */,
++				AB46A730D415EBE9A3B75012 /* NowPlayingBridge */,
+ 			);
+ 		};
+ /* End PBXProject section */
+@@ -603,6 +650,13 @@
+ 			);
+ 			runOnlyForDeploymentPostprocessing = 0;
+ 		};
++		CB369568B5966F3D92668CCC /* Sources */ = {
++			isa = PBXSourcesBuildPhase;
++			buildActionMask = 2147483647;
++			files = (
++			);
++			runOnlyForDeploymentPostprocessing = 0;
++		};
+ /* End PBXSourcesBuildPhase section */
+ 
+ /* Begin PBXTargetDependency section */
+@@ -621,6 +675,11 @@
+ 			target = 39C44220D93869F0130226A2 /* FileIndexHelper */;
+ 			targetProxy = 00C4046D4922988DA2435F67 /* PBXContainerItemProxy */;
+ 		};
++		5702529367FB94F3EE0A7287 /* PBXTargetDependency */ = {
++			isa = PBXTargetDependency;
++			target = AB46A730D415EBE9A3B75012 /* NowPlayingBridge */;
++			targetProxy = 2ADC16610B9826D9BFB241F5 /* PBXContainerItemProxy */;
++		};
+ 		FFC044F0E150CFF225A1BA46 /* PBXTargetDependency */ = {
+ 			isa = PBXTargetDependency;
+ 			target = 51DBA6947AFD8275A0DF8DA0 /* Tinycast */;
+@@ -1141,6 +1200,65 @@
+ 			};
+ 			name = EndToEnd;
+ 		};
++		E9B9CAD3E6173CE4E7FB5A93 /* Debug */ = {
++			isa = XCBuildConfiguration;
++			baseConfigurationReference = 816B7042740F0446E4EF3FD7 /* Tinycast.xcconfig */;
++			buildSettings = {
++				COMBINE_HIDPI_IMAGES = YES;
++				DYLIB_INSTALL_NAME_BASE = "@rpath";
++				EXECUTABLE_NAME = libNowPlayingBridge.dylib;
++				EXECUTABLE_PREFIX = lib;
++				LD_RUNPATH_SEARCH_PATHS = (
++					"$(inherited)",
++					"@executable_path/../Frameworks",
++				);
++				PRODUCT_BUNDLE_IDENTIFIER = "$(TINYCAST_BUNDLE_IDENTIFIER).NowPlayingBridge";
++				PRODUCT_MODULE_NAME = NowPlayingBridge;
++				PRODUCT_NAME = NowPlayingBridge;
++				SDKROOT = macosx;
++				SKIP_INSTALL = YES;
++			};
++			name = Debug;
++		};
++		7B141957412911372691647F /* EndToEnd */ = {
++			isa = XCBuildConfiguration;
++			baseConfigurationReference = 816B7042740F0446E4EF3FD7 /* Tinycast.xcconfig */;
++			buildSettings = {
++				COMBINE_HIDPI_IMAGES = YES;
++				DYLIB_INSTALL_NAME_BASE = "@rpath";
++				EXECUTABLE_NAME = libNowPlayingBridge.dylib;
++				EXECUTABLE_PREFIX = lib;
++				LD_RUNPATH_SEARCH_PATHS = (
++					"$(inherited)",
++					"@executable_path/../Frameworks",
++				);
++				PRODUCT_BUNDLE_IDENTIFIER = "$(TINYCAST_BUNDLE_IDENTIFIER).NowPlayingBridge";
++				PRODUCT_MODULE_NAME = NowPlayingBridge;
++				PRODUCT_NAME = NowPlayingBridge;
++				SDKROOT = macosx;
++				SKIP_INSTALL = YES;
++			};
++			name = EndToEnd;
++		};
++		E31F6EA8BA991E91B1AE995B /* Release */ = {
++			isa = XCBuildConfiguration;
++			buildSettings = {
++				COMBINE_HIDPI_IMAGES = YES;
++				DYLIB_INSTALL_NAME_BASE = "@rpath";
++				EXECUTABLE_NAME = libNowPlayingBridge.dylib;
++				EXECUTABLE_PREFIX = lib;
++				LD_RUNPATH_SEARCH_PATHS = (
++					"$(inherited)",
++					"@executable_path/../Frameworks",
++				);
++				PRODUCT_BUNDLE_IDENTIFIER = "$(TINYCAST_BUNDLE_IDENTIFIER).NowPlayingBridge";
++				PRODUCT_MODULE_NAME = NowPlayingBridge;
++				PRODUCT_NAME = NowPlayingBridge;
++				SDKROOT = macosx;
++				SKIP_INSTALL = YES;
++			};
++			name = Release;
++		};
+ /* End XCBuildConfiguration section */
+ 
+ /* Begin XCConfigurationList section */
+@@ -1212,6 +1330,16 @@
+ 			defaultConfigurationIsVisible = 0;
+ 			defaultConfigurationName = EndToEnd;
+ 		};
++		C4472215D313F20B0EA92D08 /* Build configuration list for PBXNativeTarget "NowPlayingBridge" */ = {
++			isa = XCConfigurationList;
++			buildConfigurations = (
++				E9B9CAD3E6173CE4E7FB5A93 /* Debug */,
++				7B141957412911372691647F /* EndToEnd */,
++				E31F6EA8BA991E91B1AE995B /* Release */,
++			);
++			defaultConfigurationIsVisible = 0;
++			defaultConfigurationName = Debug;
++		};
+ /* End XCConfigurationList section */
+ 
+ /* Begin XCLocalSwiftPackageReference section */
+diff --git a/Tinycast/App/AppCore.swift b/Tinycast/App/AppCore.swift
+index f443da20775d55d8e24612ffe5fd1039831c89ab..a5e86acb3433dd015585fcf7ebcb7cc03c11c156 100644
+--- a/Tinycast/App/AppCore.swift
++++ b/Tinycast/App/AppCore.swift
+@@ -382,6 +382,8 @@ final class AppCore {
+         core: self)
+     /// The Raycast runtime beside the native host; both publish into the launcher.
+     @ObservationIgnored private(set) lazy var raycastExtensions = RaycastExtensions(core: self)
++    @ObservationIgnored private(set) lazy var widgetFeed = WidgetFeedCoordinator()
++    @ObservationIgnored private(set) lazy var widgetManager = WidgetManagerCoordinator(core: self)
+ 
+     @ObservationIgnored private lazy var windowController = PaletteWindowController(core: self)
+     /// Every pill shares this panel, so a later one replaces the earlier rather than stacking.
+@@ -451,7 +453,16 @@ final class AppCore {
+             track(raycastExtensions.manager, { _ = $0.installed }) { $0.synchronizeWidgetRow() }
+             // The manager is built on the feature switch, after the row is already loaded.
+             track(raycastExtensions.manager, { _ = $0.widgets }) { $0.synchronizeWidgetRow() }
++            track(widgetManager, { _ = $0.isOpen }) { $0.synchronizeWidgetRow() }
+             synchronizeWidgetRow()
++            // Built-in feeds poll only while a shown strip holds their card.
++            track(palette, { _ = $0.isVisible; _ = $0.mode; _ = $0.query }) {
++                $0.synchronizeWidgetFeed()
++            }
++            track(widgetRow, { _ = $0.placements; _ = $0.isHidden }) { $0.synchronizeWidgetFeed() }
++            track(raycastExtensions.manager, { _ = $0.isEnabled }) { $0.synchronizeWidgetFeed() }
++            track(widgetManager, { _ = $0.isOpen }) { $0.synchronizeWidgetFeed() }
++            synchronizeWidgetFeed()
+             fileSearchCoordinator.applyEnabled()
+             windowSwitchCoordinator.applyEnabled()
+             menuSearchCoordinator.applyEnabled()
+@@ -838,6 +849,7 @@ final class AppCore {
+         snippetListener.stop()
+         snippetsStore.stop()
+         widgetRow.flush()
++        widgetFeed.stop()
+         raycastExtensions.manager.flushWidgetFrames()
+         aiChats.reset()
+         chatGPTSubscription.stop()
+@@ -905,7 +917,7 @@ final class AppCore {
+     func synchronizeWidgetRow() {
+         guard let widgets = raycastExtensions.manager.widgets else { return }
+         // Hidden first, so the push neither schedules nor runs anything for a hidden row.
+-        widgets.setPaused(widgetRow.isHidden)
++        widgets.setPaused(widgetRow.isHidden && !widgetManager.isOpen)
+         widgets.onDropPlacements = { [weak self] ids in self?.widgetRow.remove(ids: ids) }
+         widgets.setPlacements(
+             widgetRow.placements.compactMap { placement in
+@@ -914,7 +926,16 @@ final class AppCore {
+                         id: placement.id, extensionName: $0.extensionName,
+                         widgetName: $0.widgetName)
+                 }
+-            })
++            } + widgetManager.previewPlacements)
++        // Previews have no frame yet; arming after the push is what runs them.
++        if widgetManager.isOpen { widgets.setVisible(true) }
++    }
++
++    func synchronizeWidgetFeed() {
++        widgetFeed.setActive(
++            isVisible: palette.isVisible && WidgetStrip.shows(self) || widgetManager.isOpen,
++            widgets: widgetManager.isOpen
++                ? BuiltInWidget.allCases : widgetRow.placements.compactMap(\.source.builtInWidget))
+     }
+ 
+     // MARK: - Feature switches
+diff --git a/Tinycast/Features/CloudSync/Model/SyncSettingScope.swift b/Tinycast/Features/CloudSync/Model/SyncSettingScope.swift
+index c8ba0c8dcda726426c5de9115668830c4e76ad8d..dd298fc38f060718207d7e1c83382a6d123cd4e3 100644
+--- a/Tinycast/Features/CloudSync/Model/SyncSettingScope.swift
++++ b/Tinycast/Features/CloudSync/Model/SyncSettingScope.swift
+@@ -40,7 +40,7 @@ enum SyncSettingScope {
+             .builtInCommands, .quicklinkCommands, .aiCommands, .quickActionCommands,
+             .dictationShortcut, .fileSearchCommands, .notesCommands, .snippetsCommands,
+             .navigationCommands, .windowShortcuts, .windowAliases, .windowManagementCommands,
+-            .clipboardCommands, .emojiCommands, .calendarCommands:
++            .clipboardCommands, .emojiCommands, .calendarCommands, .widgetsCommands:
+             .hotkeysAndAliases
+         case .automaticallyCheckForUpdates, .popToRootTimeout, .escapeKeyBehavior,
+             .autoSwitchInputSource, .supportReminders, .openOnCursorScreen, .paletteDraggable,
+diff --git a/Tinycast/Features/DeepLinks/Model/DeepLinkConsentPolicy.swift b/Tinycast/Features/DeepLinks/Model/DeepLinkConsentPolicy.swift
+index 25d25f22477c021c392fd16dcebb6555e82c7476..e8750d6c48bfe94c551c1559340679aac49a00ed 100644
+--- a/Tinycast/Features/DeepLinks/Model/DeepLinkConsentPolicy.swift
++++ b/Tinycast/Features/DeepLinks/Model/DeepLinkConsentPolicy.swift
+@@ -54,7 +54,7 @@ enum DeepLinkConsentPolicy {
+             .searchNotes, .createWindowLayout, .switchRoom, .createRoom, .createQuicklink,
+             .searchQuicklinks, .importQuicklinks, .exportQuicklinks, .searchSnippets, .createSnippet,
+             .exportSettings, .importSettings, .importFromRaycast, .checkForUpdates, .settings, .about,
+-            .manageWidgets, .support:
++            .manageWidgets, .support, .toggleWidgetVisibility:  // tinycast-rosebled
+             false
+         }
+     }
+diff --git a/Tinycast/Features/Launcher/Model/CommandCatalog.swift b/Tinycast/Features/Launcher/Model/CommandCatalog.swift
+index f4e336355a9ca21a423e2b4c429b4dff3add5068..79470af92a46402163ed959d2995574c8aeb4a3d 100644
+--- a/Tinycast/Features/Launcher/Model/CommandCatalog.swift
++++ b/Tinycast/Features/Launcher/Model/CommandCatalog.swift
+@@ -69,6 +69,7 @@ extension SettingsTab {
+         case .emoji: [.searchEmoji]
+         case .calendar:
+             [.joinNextMeeting, .mySchedule, .createEvent, .copyMeetingLink, .openInCalendar]
++        case .widgets: [.manageWidgets, .toggleWidgetVisibility]  // tinycast-rosebled
+         default: []
+         }
+     }
+diff --git a/Tinycast/Features/Launcher/Model/CommandID.swift b/Tinycast/Features/Launcher/Model/CommandID.swift
+index 5925a82bcd4e3127b031e790ce35a19068279c2b..7273678c8f87a225ef967e6d62f06e904b5f7b31 100644
+--- a/Tinycast/Features/Launcher/Model/CommandID.swift
++++ b/Tinycast/Features/Launcher/Model/CommandID.swift
+@@ -20,6 +20,7 @@ enum CommandID: String, CaseIterable, Codable, Sendable {
+     case openInBrowser = "command:open-in-browser"
+     case runShellCommand = "command:run-shell-command"
+     case runInTerminal = "command:run-in-terminal"  // tinycast-rosebled
++    case toggleWidgetVisibility = "command:toggle-widget-visibility"  // tinycast-rosebled
+     case createCustomCommand = "command:create-custom-command"
+     case searchCustomCommands = "command:search-custom-commands"
+     case define = "command:define"
+@@ -99,6 +100,7 @@ enum CommandID: String, CaseIterable, Codable, Sendable {
+         case .openInBrowser: return "Open in Browser"
+         case .runShellCommand: return "Run Shell Command"
+         case .runInTerminal: return "Run in Terminal"  // tinycast-rosebled
++        case .toggleWidgetVisibility: return "Toggle Widget Visibility"  // tinycast-rosebled
+         case .createCustomCommand: return "Create Custom Command"
+         case .searchCustomCommands: return "Search Custom Commands"
+         case .define: return "Define Word"
+@@ -154,6 +156,7 @@ enum CommandID: String, CaseIterable, Codable, Sendable {
+         case .runShellCommand, .runInTerminal, .createCustomCommand, .searchCustomCommands:
+             return "terminal.fill"
+         case .define: return "book.closed.fill"
++        case .toggleWidgetVisibility: return SettingsTab.widgets.systemImage  // tinycast-rosebled
+         case .joinNextMeeting: return "video.fill"
+         case .mySchedule: return "calendar"
+         case .createEvent: return "calendar.badge.plus"
+@@ -189,6 +192,7 @@ enum CommandID: String, CaseIterable, Codable, Sendable {
+     var tint: IconTint {
+         switch self {
+         case .manageWidgets: return SettingsTab.widgets.tint
++        case .toggleWidgetVisibility: return SettingsTab.widgets.tint  // tinycast-rosebled
+         case .quickAI, .aiChat: return .purple
+         case .fixGrammar, .rewrite, .translate, .summarize, .clipboardHistory, .pasteSequentially:
+             return .indigo
+diff --git a/Tinycast/Features/Launcher/UI/LauncherCoordinator.swift b/Tinycast/Features/Launcher/UI/LauncherCoordinator.swift
+index 6e2dc70b34576bf65a0bcf79bee5f3ac7fce147a..c99651fa18e11940427dcd27f3ec3b6965e9613c 100644
+--- a/Tinycast/Features/Launcher/UI/LauncherCoordinator.swift
++++ b/Tinycast/Features/Launcher/UI/LauncherCoordinator.swift
+@@ -215,6 +215,8 @@ final class LauncherCoordinator {
+             Task { await core.cameraCoordinator.show() }
+         case .define:
+             core.dictionaryCoordinator.show()
++        case .manageWidgets, .toggleWidgetVisibility:  // tinycast-rosebled
++            core.widgetManager.run(id)
+         case .openInBrowser, .runShellCommand, .runInTerminal:
+             break  // Query-driven: each runs where the typed text is, never through this funnel.
+         case .joinNextMeeting:
+@@ -280,9 +282,6 @@ final class LauncherCoordinator {
+         case .checkForUpdates:
+             dismissPalette()
+             core.updateCoordinator.checkForUpdates()
+-        case .manageWidgets:
+-            dismissPalette()
+-            settingsCoordinator.showSettings(tab: .widgets)
+         case .settings:
+             dismissPalette()
+             settingsCoordinator.showSettings()
+diff --git a/Tinycast/Features/Launcher/UI/LauncherScreen.swift b/Tinycast/Features/Launcher/UI/LauncherScreen.swift
+index eb3fde3a13c952889cfde971a98b9535d413d4bd..8eaf31b36dadda901976b6c6bcb9afd8b5c2ac31 100644
+--- a/Tinycast/Features/Launcher/UI/LauncherScreen.swift
++++ b/Tinycast/Features/Launcher/UI/LauncherScreen.swift
+@@ -575,7 +575,7 @@ struct LauncherScreen: PaletteScreen {
+         VStack(spacing: 0) {
+             // Pinned above the list and outside it, so the strip takes no selection index.
+             if WidgetStrip.shows(core) {
+-                WidgetStrip(chrome: .panel)
++                WidgetStrip()
+             }
+             LauncherList(
+                 results: results,
+diff --git a/Tinycast/Features/Notes/UI/NotesCoordinator.swift b/Tinycast/Features/Notes/UI/NotesCoordinator.swift
+index 02dde785adade22559f90a42fe95186698804095..31550965df1224acdc5f8ebed53666d4377dd933 100644
+--- a/Tinycast/Features/Notes/UI/NotesCoordinator.swift
++++ b/Tinycast/Features/Notes/UI/NotesCoordinator.swift
+@@ -149,6 +149,12 @@ final class NotesCoordinator {
+         }
+     }
+ 
++    /// Opens the window and leaves an already open one alone; a card or command means "show it".
++    func show() {
++        guard !windowController.isVisible else { return }
++        request(.editor)
++    }
++
+     func createNote() {
+         createNote(text: "")
+     }
+diff --git a/Tinycast/Features/RaycastExtensions/Service/ExtensionWidgetManager.swift b/Tinycast/Features/RaycastExtensions/Service/ExtensionWidgetManager.swift
+index c912baf4e8be2c60deb8aed0676ecbe5451863f0..1ba04748f9a317c74f4c4ce03b2dd8eba6253d7b 100644
+--- a/Tinycast/Features/RaycastExtensions/Service/ExtensionWidgetManager.swift
++++ b/Tinycast/Features/RaycastExtensions/Service/ExtensionWidgetManager.swift
+@@ -190,6 +190,12 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
+         runNext()
+     }
+ 
++    /// The card menu's Refresh Widget: that card alone reruns, its siblings untouched.
++    func refresh(placementID: UUID) {
++        guard !isPaused, placements.contains(where: { $0.id == placementID }) else { return }
++        enqueue(Request(placementID: placementID))
++    }
++
+     func setVisible(_ visible: Bool) {
+         guard visible, !isPaused else { return }
+         let now = Date()
+diff --git a/Tinycast/Features/RaycastExtensions/Service/RaycastExtensions.swift b/Tinycast/Features/RaycastExtensions/Service/RaycastExtensions.swift
+index 316bccdf662a720762e0b8877f54c022697116be..fe8107fd79bd5d08bf944c8aea56538fa1eb894b 100644
+--- a/Tinycast/Features/RaycastExtensions/Service/RaycastExtensions.swift
++++ b/Tinycast/Features/RaycastExtensions/Service/RaycastExtensions.swift
+@@ -162,7 +162,8 @@ final class RaycastExtensions {
+         var status = MainAppStatus.RaycastExtensions(
+             catalogRevision: manager.installed.hashValue,
+             updates: manager.updates.mapValues(\.title), updating: manager.updating)
+-        status.widgets = core.widgetRow.placements.map(\.source)
++        status.widgetPlacements = core.widgetRow.placements
++        status.widgetsHidden = core.widgetRow.isHidden
+         for owner in manager.installed {
+             let name = owner.manifest.name
+             status.appearances[name] = manager.appearances.appearance(for: name)
+diff --git a/Tinycast/Features/RaycastExtensions/UI/Widgets/RaycastExtensionWidgetCard.swift b/Tinycast/Features/RaycastExtensions/UI/Widgets/RaycastExtensionWidgetCard.swift
+index ce3a7431da0cae0e0fbd7667791ef751a3b2b4b4..cd12497413342926e47160e71695a36abe1657a7 100644
+--- a/Tinycast/Features/RaycastExtensions/UI/Widgets/RaycastExtensionWidgetCard.swift
++++ b/Tinycast/Features/RaycastExtensions/UI/Widgets/RaycastExtensionWidgetCard.swift
+@@ -14,7 +14,6 @@ struct RaycastExtensionWidgetCard: View {
+     let span: Int
+     /// Row geometry comes in from the strip: the extension card draws it, never decides it.
+     let height: CGFloat
+-    let chrome: WidgetCardChrome
+     var onCard: () -> Void = {}
+     var onItem: (String) -> Void = { _ in }
+     var onMedia: (ExtensionWidgetManager.Activation) -> Void = { _ in }
+@@ -44,19 +43,17 @@ struct RaycastExtensionWidgetCard: View {
+         .accessibilityLabel(owner?.title ?? card.widgetName)
+     }
+ 
+-    private var shape: some Shape {
++    private var shape: some InsettableShape {
+         RoundedRectangle(
+             cornerRadius: metrics.scaled(ExtensionWidgetStyle.radius), style: .continuous)
+     }
+ 
+-    @ViewBuilder
+     private var surface: some View {
+-        switch chrome {
+-        case .glass:
+-            shape.fill(.clear).glassEffect(.regular, in: shape)
+-        case .panel:
+-            shape.fill(ExtensionWidgetStyle.fill)
+-        }
++        // Glass past the card on every side, so its own rim is clipped away and the hairline is the edge.
++        Color.clear.glassEffect(SpaceTheme.tinted(.regular), in: Rectangle())
++            .padding(-metrics.scaled(ExtensionWidgetStyle.glassBleed))
++            .clipShape(shape)
++            .overlay { shape.strokeBorder(ExtensionWidgetStyle.rim, lineWidth: ExtensionWidgetStyle.rimWidth) }
+     }
+ 
+     private var pages: Int {
+@@ -233,8 +230,12 @@ private struct WidgetPager: View {
+ /// Card colours and type the extension surface owns; `Theme` stays the token source.
+ enum ExtensionWidgetStyle {
+     static let padding: CGFloat = 14
+-    /// Concentric with the panel's 26, as `Radius.roomCard` is.
+-    static let radius: CGFloat = 16
++    /// Concentric with the panel's 26 across the strip's 8-point inset.
++    static let radius: CGFloat = 18
++    /// The hairline macOS draws round the palette's window, traced round each card as well.
++    static var rim: Color { Theme.Colors.ramp(dark: 0.12, light: 0.5) }
++    static let rimWidth: CGFloat = 1
++    static let glassBleed: CGFloat = 4
+     static let gap: CGFloat = 8
+     static let messageSpacing: CGFloat = 4
+     static let messageIcon: CGFloat = 18
+@@ -247,7 +248,6 @@ enum ExtensionWidgetStyle {
+     static let mediaButton: CGFloat = 26
+     static let mediaControl: CGFloat = 18
+ 
+-    static var fill: Color { Theme.Colors.ramp(dark: 0.06, light: 0.045) }
+     static var track: Color { Theme.Colors.ramp(dark: 0.10, light: 0.09) }
+     static var tile: Color { Theme.Colors.ramp(dark: 0.045, light: 0.035) }
+     /// The media button is white on the dark card, so its light branch inverts to stay visible.
+diff --git a/Tinycast/Features/Settings/Model/SettingsFileKey.swift b/Tinycast/Features/Settings/Model/SettingsFileKey.swift
+index e830ca03b701ef6b6331c585205883eb02cc083d..396848a08fc8781a3779761a932b371e0880cd2d 100644
+--- a/Tinycast/Features/Settings/Model/SettingsFileKey.swift
++++ b/Tinycast/Features/Settings/Model/SettingsFileKey.swift
+@@ -129,6 +129,7 @@ enum SettingsFileKey: String, CaseIterable, Sendable {
+     case calendarMenuBarHidesWhenEmpty = "calendar.menuBarHidesWhenEmpty"
+     case hideCurrentEvent = "calendar.hideCurrentEventAfterMinutes"
+     case calendarCommands = "calendar.commands"
++    case widgetsCommands = "widgets.commands"  // tinycast-rosebled
+     case extensionsShowInLauncher = "extensions.showInLauncher"
+ 
+     var section: String { String(rawValue.prefix { $0 != "." }) }
+diff --git a/Tinycast/Features/Settings/Service/MainAppStatus.swift b/Tinycast/Features/Settings/Service/MainAppStatus.swift
+index 76ad614146e3a90337072e3677c98944ca5d0c2e..3c14e97957394785cd17ced88cb60737b33796fb 100644
+--- a/Tinycast/Features/Settings/Service/MainAppStatus.swift
++++ b/Tinycast/Features/Settings/Service/MainAppStatus.swift
+@@ -47,7 +47,9 @@ struct MainAppStatus: Codable, Equatable, Sendable {
+         /// By command entry ID; the menu-bar snapshot stays behind, as no pane draws it.
+         var commands: [String: ExtensionCommandMetadata] = [:]
+         /// The launcher's widget row, in order, so a pane can offer Add or Remove.
+-        var widgets: [WidgetSource] = []
++        var widgets: [WidgetSource] { widgetPlacements.map(\.source) }
++        var widgetPlacements: [WidgetPlacement] = []  // tinycast-rosebled
++        var widgetsHidden = false  // tinycast-rosebled
+     }
+ 
+     struct Updates: Codable, Equatable, Sendable {
+diff --git a/Tinycast/Features/Settings/Service/SettingsAction.swift b/Tinycast/Features/Settings/Service/SettingsAction.swift
+index cf57088ca9468335e679bccde3eaef4a79380f94..237a299d87465a723ccb2f1ce0305c170f7a83eb 100644
+--- a/Tinycast/Features/Settings/Service/SettingsAction.swift
++++ b/Tinycast/Features/Settings/Service/SettingsAction.swift
+@@ -43,6 +43,8 @@ enum SettingsAction: Codable, Sendable {
+     case setRaycastExtensionMenuBar(ExtensionCommandRef, Bool)
+     case setRaycastExtensionPreference(String, key: String, ExtensionPreferenceValue?)
+     case setWidgetInRow(WidgetSource, isInRow: Bool)
++    case changeWidgetRow(WidgetRowChange)
++    case showWidgetManager
+     case discardBackup(UUID)
+     case checkForUpdates
+     case setUpdateTrack(UpdateTrack)  // tinycast-rosebled
+diff --git a/Tinycast/Features/Settings/Service/SettingsProcessController.swift b/Tinycast/Features/Settings/Service/SettingsProcessController.swift
+index 90057b3c65c4605cf1383dedd624e7a64167d3b4..6537838dbc514f5c6307c3616d7944ded71d2fb7 100644
+--- a/Tinycast/Features/Settings/Service/SettingsProcessController.swift
++++ b/Tinycast/Features/Settings/Service/SettingsProcessController.swift
+@@ -235,11 +235,15 @@ final class SettingsProcessController {
+             core.raycastExtensions.manager.widgets?.refresh(extensionName: name)
+         case .setWidgetInRow(let source, let isInRow):
+             if isInRow {
+-                core.widgetRow.add(source)
++                core.widgetRow.add(source, id: core.widgetManager.rowID(for: source))
+             } else if let placement = core.widgetRow.placements.first(where: { $0.source == source }) {
+                 core.widgetRow.remove(placement.id)
+             }
+             send(makeStatus())
++        case .changeWidgetRow(let change):
++            core.widgetRow.apply(change)
++        case .showWidgetManager:
++            core.widgetManager.show()
+         case .discardBackup(let id):
+             if stagedBackup?.preview.id == id { discardStagedBackup() }
+         case .checkForUpdates:
+diff --git a/Tinycast/Features/Settings/SettingsAnchor.swift b/Tinycast/Features/Settings/SettingsAnchor.swift
+index 2bb26eedbaf40c35d0b6f1da9ea4a8ecb13a2d23..9c1cdd7a0e1f4a2a208e1ada332941f9f027cfd6 100644
+--- a/Tinycast/Features/Settings/SettingsAnchor.swift
++++ b/Tinycast/Features/Settings/SettingsAnchor.swift
+@@ -93,6 +93,7 @@ extension SettingsAnchor {
+ 
+     static let snippetsSnippets = Self(tab: .snippets, title: "Snippets")
+     static let snippetsCommands = Self(tab: .snippets, title: "Commands")
++    static let widgetsCommands = Self(tab: .widgets, title: "Commands")  // tinycast-rosebled
+     static let snippetsLibrary = Self(tab: .snippets, title: "Library")
+ 
+     static let navigationNavigation = Self(tab: .navigation, title: "Navigation")
+diff --git a/Tinycast/Features/Settings/SettingsDetailView.swift b/Tinycast/Features/Settings/SettingsDetailView.swift
+index f9626fe8b2c11a7732ef404d7059f104a58a2fe0..44b2e86f0ff87228ed592b7676ebbb9c53c27bb8 100644
+--- a/Tinycast/Features/Settings/SettingsDetailView.swift
++++ b/Tinycast/Features/Settings/SettingsDetailView.swift
+@@ -15,7 +15,7 @@ struct SettingsDetailView: View {
+             case .commands: CommandsSettingsView()
+             case .quicklinks: QuicklinksSettingsView()
+             case .appleShortcuts: AppleShortcutsSettingsView()
+-            case .widgets: WidgetsSettingsView()
++            case .widgets: RosebledWidgetsSettingsView()  // tinycast-rosebled
+             case .fallbacks: FallbacksSettingsView()
+             case .ai: AISettingsView()
+             case .quickActions: QuickActionsSettingsView()
+diff --git a/Tinycast/Features/Settings/SettingsFileSchema.swift b/Tinycast/Features/Settings/SettingsFileSchema.swift
+index 698866902d7f91152ae76d1df0f81978aa654b43..00107874e1faa20ab57f63a8e61d5479f1cc7f8b 100644
+--- a/Tinycast/Features/Settings/SettingsFileSchema.swift
++++ b/Tinycast/Features/Settings/SettingsFileSchema.swift
+@@ -127,6 +127,7 @@ enum SettingsFileSchema {
+         case .snippetsFolder: return bind(settings, \.snippetsFolder, accept: folder)
+         case .snippetDefaultAction: return bind(settings, \.snippetDefaultAction)
+         case .snippetsCommands: return launcher.commandsBinding(for: key, owner: .snippets)
++        case .widgetsCommands: return launcher.commandsBinding(for: key, owner: .widgets)  // tinycast-rosebled
+         case .navigationEnabled: return bind(settings, \.navigationEnabled)
+         case .menuSearchShowsAppleMenu: return bind(settings, \.menuSearchShowsAppleMenu)
+         case .menuSearchDisabledApps: return bind(settings, \.menuSearchDisabledApps)
+diff --git a/Tinycast/Features/Settings/SettingsSearchCatalog.swift b/Tinycast/Features/Settings/SettingsSearchCatalog.swift
+index e145bc76ab9655d261ed197d3fd6af863220d59e..4834ecdc7db0cdddf92515d2b311e631f6e3ed40 100644
+--- a/Tinycast/Features/Settings/SettingsSearchCatalog.swift
++++ b/Tinycast/Features/Settings/SettingsSearchCatalog.swift
+@@ -115,7 +115,7 @@ enum SettingsSearchCatalog {
+ 
+     static let entries: [SettingsSearchEntry] =
+         general + iCloudSync + applications + systemSettings + systemActions + commands + quicklinks
+-        + appleShortcuts + fallbacks + widgets + clipboard + permissions + snippets + fileSearch
++        + appleShortcuts + fallbacks + rosebledWidgets + clipboard + permissions + snippets + fileSearch
+         + windowManagement
+         + navigation + notes + calendar + emoji + ai + quickActions + dictation + extensions
+         + backup + about
+@@ -633,6 +633,19 @@ enum SettingsSearchCatalog {
+             keywords: ["columns", "density", "zoom", "six", "eight", "ten"])
+     ]
+ 
++    private static let rosebledWidgets: [SettingsSearchEntry] = [
++        .init(
++            pane: .widgets,
++            keywords: [
++                "cards", "row", "launcher", "widget strip", "schedule", "note", "currency",
++                "weather", "now playing", "manage widgets", "hide widgets", "width", "spotify",
++                "music", "source",
++            ]),
++        .init(
++            group: .widgetsCommands, "Widget commands",
++            keywords: ["manage widgets", "toggle widget visibility", "shortcut", "hotkey"])
++    ]
++
+     private static let calendar: [SettingsSearchEntry] = [
+         .init(
+             pane: .calendar,
 diff --git a/Tinycast/Features/Widgets/Model/BuiltInWidget.swift b/Tinycast/Features/Widgets/Model/BuiltInWidget.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..993d34e0b7a42b6eda074984c2c9d894ca4447c3
@@ -1394,10 +1643,11 @@ index 0000000000000000000000000000000000000000..993d34e0b7a42b6eda074984c2c9d894
 +}
 diff --git a/Tinycast/Features/Widgets/Model/CurrencyQuotes.swift b/Tinycast/Features/Widgets/Model/CurrencyQuotes.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..aa369787161d1b201762b7af0828242d3073f616
+index 0000000000000000000000000000000000000000..c0d106432b6887c4808096aeda08c8035cc3061f
 --- /dev/null
 +++ b/Tinycast/Features/Widgets/Model/CurrencyQuotes.swift
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,57 @@
++import CalculatorEngine
 +import Foundation
 +
 +/// The currency card's quotes: one unit of the reader's own currency in a few others.
@@ -1425,12 +1675,23 @@ index 0000000000000000000000000000000000000000..aa369787161d1b201762b7af0828242d
 +    static let limit = 2
 +
 +    /// Every quote is worth one unit of the base, so the rows read the same way in any currency.
++    /// The engine is the only public reader of its snapshots, so a quote is its conversion
++    /// of one unit (carrying the engine's currency rounding, as the calculator shows it).
 +    static func pick(rates: CurrencyRates, base: String, limit: Int) -> Self {
 +        guard limit > 0 else { return Self(base: base, rows: []) }
 +        let rows = quoted.filter { $0 != base }.compactMap { code in
-+            rates.convert(1, from: base, to: code).map { Row(code: code, value: $0) }
++            quote(rates: rates, base: base, code: code).map { Row(code: code, value: $0) }
 +        }
 +        return Self(base: base, rows: Array(rows.prefix(limit)))
++    }
++
++    private static func quote(rates: CurrencyRates, base: String, code: String) -> Double? {
++        let result = CalcEngine.evaluate(
++            "1 \(base) to \(code)", now: Date(), calendar: Calendar.current, rates: rates)
++        guard case .value(_, let copyText) = result?.payload else { return nil }
++        let number = copyText.split(separator: " ").first.flatMap { Double($0) }
++        guard let number, number.isFinite, number > 0 else { return nil }
++        return number
 +    }
 +
 +    /// Whole yen, cents for most, and three significant digits below one so BTC never reads 0.
@@ -2709,7 +2970,7 @@ index 9084ff6411f1aba818bf60fa12d1c2514a744685..bde2907d1177430b6027a5c4f3e74a7c
          contents.isHidden = isHidden
 diff --git a/Tinycast/Features/Widgets/Settings/RosebledWidgetsSettingsView.swift b/Tinycast/Features/Widgets/Settings/RosebledWidgetsSettingsView.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..a489c609e202068469c00e46d2cb8fc4a98eb3b5
+index 0000000000000000000000000000000000000000..bc3643c03f6f01526dd90f298bec2f33e2d2fc61
 --- /dev/null
 +++ b/Tinycast/Features/Widgets/Settings/RosebledWidgetsSettingsView.swift
 @@ -0,0 +1,40 @@
@@ -2720,7 +2981,7 @@ index 0000000000000000000000000000000000000000..a489c609e202068469c00e46d2cb8fc4
 +    @Environment(MainAppLink.self) private var mainApp
 +    @AppStorage(NowPlayingSourceChoice.key) private var nowPlayingSource = NowPlayingSourceChoice.automatic
 +
-+    private var status: MainAppStatus.Extensions { mainApp.status.extensions }
++    private var status: MainAppStatus.RaycastExtensions { mainApp.status.raycastExtensions }
 +
 +    var body: some View {
 +        Form {
@@ -2890,10 +3151,10 @@ index 0000000000000000000000000000000000000000..78ca0aa5f15c045561714b0425cc119c
 +}
 diff --git a/Tinycast/Features/Widgets/UI/BuiltIn/CurrencyWidgetCard.swift b/Tinycast/Features/Widgets/UI/BuiltIn/CurrencyWidgetCard.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..4f0d00076afb393df7ab72bc052886e8d95a2a93
+index 0000000000000000000000000000000000000000..72d5331ffd5996e93a343de4288c4a8bcfc288f3
 --- /dev/null
 +++ b/Tinycast/Features/Widgets/UI/BuiltIn/CurrencyWidgetCard.swift
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,51 @@
 +import SwiftUI
 +
 +/// The currency card: what one unit of the reader's own currency buys in a few others.
@@ -2914,10 +3175,8 @@ index 0000000000000000000000000000000000000000..4f0d00076afb393df7ab72bc052886e8
 +    @ViewBuilder
 +    private var content: some View {
 +        let base = CurrencyQuotes.base(for: .current)
-+        let quotes = rates.rates.map {
-+            CurrencyQuotes.pick(rates: $0, base: base, limit: CurrencyQuotes.limit)
-+        }
-+        if let quotes, !quotes.rows.isEmpty {
++        let quotes = CurrencyQuotes.pick(rates: rates.rates, base: base, limit: CurrencyQuotes.limit)
++        if !quotes.rows.isEmpty {
 +            rows(quotes)
 +        } else {
 +            BuiltInWidgetMessage(
@@ -3736,7 +3995,7 @@ index 0000000000000000000000000000000000000000..dfc50bad6dc4fc9d2800eb1bb0913769
 +}
 diff --git a/Tinycast/Features/Widgets/UI/WidgetCardMenuBuilder.swift b/Tinycast/Features/Widgets/UI/WidgetCardMenuBuilder.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..3d0cac7ff6d8cf53b9b05e627c6109cc5aa675b6
+index 0000000000000000000000000000000000000000..9104ac0eaa08af56d27c583b2da3e2be381060c9
 --- /dev/null
 +++ b/Tinycast/Features/Widgets/UI/WidgetCardMenuBuilder.swift
 @@ -0,0 +1,73 @@
@@ -3754,7 +4013,7 @@ index 0000000000000000000000000000000000000000..3d0cac7ff6d8cf53b9b05e627c6109cc
 +        let id = placement.id
 +        var items: [WidgetCardMenuItem] = []
 +        // Moves step over the cards the strip leaves out (an extension's, with Extensions off).
-+        let shown = WidgetStrip.shown(row.placements, extensionsEnabled: core.extensions.isEnabled)
++        let shown = WidgetStrip.shown(row.placements, extensionsEnabled: core.raycastExtensions.manager.isEnabled)
 +        let position = shown.firstIndex { $0.id == id }
 +        func step(_ delta: Int) -> Int? {
 +            guard let position, shown.indices.contains(position + delta),
@@ -3767,10 +4026,10 @@ index 0000000000000000000000000000000000000000..3d0cac7ff6d8cf53b9b05e627c6109cc
 +        if placement.source.extensionWidget != nil {
 +            items += [
 +                WidgetCardMenuItem(title: String(localized: "Open")) { [core] in
-+                    core.extensions.widgets?.perform(placementID: id, itemID: nil)
++                    core.raycastExtensions.manager.widgets?.perform(placementID: id, itemID: nil)
 +                },
 +                WidgetCardMenuItem(title: String(localized: "Refresh Widget")) { [core] in
-+                    core.extensions.widgets?.refresh(placementID: id)
++                    core.raycastExtensions.manager.widgets?.refresh(placementID: id)
 +                },
 +                WidgetCardMenuItem(title: String(localized: "Configure Widget…")) { [core] in
 +                    Self.showSettings(.extensions, core: core)
@@ -3815,7 +4074,7 @@ index 0000000000000000000000000000000000000000..3d0cac7ff6d8cf53b9b05e627c6109cc
 +}
 diff --git a/Tinycast/Features/Widgets/UI/WidgetCardView.swift b/Tinycast/Features/Widgets/UI/WidgetCardView.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..474f7b154879f1424db3ea1c6bf5c29cddf47d6b
+index 0000000000000000000000000000000000000000..9746b67bbfd265dad901f6bedf2a578b38654a30
 --- /dev/null
 +++ b/Tinycast/Features/Widgets/UI/WidgetCardView.swift
 @@ -0,0 +1,67 @@
@@ -3828,7 +4087,7 @@ index 0000000000000000000000000000000000000000..474f7b154879f1424db3ea1c6bf5c29c
 +    let span: Int
 +
 +    @Environment(\.metrics) private var metrics
-+    @Environment(ExtensionManager.self) private var extensions
++    @Environment(RaycastExtensionManager.self) private var extensions
 +
 +    var body: some View {
 +        switch source {
@@ -3866,7 +4125,7 @@ index 0000000000000000000000000000000000000000..474f7b154879f1424db3ea1c6bf5c29c
 +    }
 +
 +    private func extensionCard(_ card: ExtensionWidgetManager.Card) -> some View {
-+        ExtensionWidgetCard(
++        RaycastExtensionWidgetCard(
 +            card: card, owner: owner(of: card), span: span, height: height,
 +            onCard: {
 +                extensions.widgets?.perform(placementID: card.id, itemID: nil)
@@ -3879,9 +4138,9 @@ index 0000000000000000000000000000000000000000..474f7b154879f1424db3ea1c6bf5c29c
 +            })
 +    }
 +
-+    private func owner(of card: ExtensionWidgetManager.Card) -> ExtensionWidgetCard.Owner? {
++    private func owner(of card: ExtensionWidgetManager.Card) -> RaycastExtensionWidgetCard.Owner? {
 +        guard let installed = extensions.extensionNamed(card.extensionName) else { return nil }
-+        return ExtensionWidgetCard.Owner(
++        return RaycastExtensionWidgetCard.Owner(
 +            title: installed.title, iconPath: installed.iconPath,
 +            assetsPath: installed.assetsPath)
 +    }
@@ -3927,7 +4186,7 @@ index 0000000000000000000000000000000000000000..d352cfcd307881d76b7287973e53df02
 +}
 diff --git a/Tinycast/Features/Widgets/UI/WidgetManagerCoordinator.swift b/Tinycast/Features/Widgets/UI/WidgetManagerCoordinator.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..9804265841b19f0119259d4a00a56f90786fbde6
+index 0000000000000000000000000000000000000000..0b22c649d40f9b59bbc1c22dc6fe1e74a1895db3
 --- /dev/null
 +++ b/Tinycast/Features/Widgets/UI/WidgetManagerCoordinator.swift
 @@ -0,0 +1,109 @@
@@ -3988,8 +4247,8 @@ index 0000000000000000000000000000000000000000..9804265841b19f0119259d4a00a56f90
 +
 +    /// Every installed extension widget, in catalog order, with the id it runs under here.
 +    var extensionWidgets: [(id: UUID, source: WidgetSource, owner: InstalledExtension, widget: ExtensionWidget)] {
-+        guard core.extensions.isEnabled else { return [] }
-+        return core.extensions.installed.flatMap { owner in
++        guard core.raycastExtensions.manager.isEnabled else { return [] }
++        return core.raycastExtensions.manager.installed.flatMap { owner in
 +            owner.manifest.widgets.map { widget in
 +                let source = WidgetSource.extensionWidget(
 +                    extensionName: owner.manifest.name, widgetName: widget.name)
@@ -4042,7 +4301,7 @@ index 0000000000000000000000000000000000000000..9804265841b19f0119259d4a00a56f90
 +}
 diff --git a/Tinycast/Features/Widgets/UI/WidgetManagerView.swift b/Tinycast/Features/Widgets/UI/WidgetManagerView.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..d1bd4b59d9d4d7036b57f45e6f0b38db058ee0a0
+index 0000000000000000000000000000000000000000..579f9f3e5f4f6fd931ff8f49e00c4984138dde9a
 --- /dev/null
 +++ b/Tinycast/Features/Widgets/UI/WidgetManagerView.swift
 @@ -0,0 +1,329 @@
@@ -4331,7 +4590,7 @@ index 0000000000000000000000000000000000000000..d1bd4b59d9d4d7036b57f45e6f0b38db
 +                    }
 +                }
 +            }
-+            if !core.extensions.isEnabled {
++            if !core.raycastExtensions.manager.isEnabled {
 +                Text("Turn on Extensions to add widgets from extensions.")
 +                    .font(.callout)
 +                    .foregroundStyle(Theme.Colors.textTertiary)
@@ -4376,7 +4635,7 @@ index 0000000000000000000000000000000000000000..d1bd4b59d9d4d7036b57f45e6f0b38db
 +    }
 +}
 diff --git a/Tinycast/Features/Widgets/UI/WidgetStrip.swift b/Tinycast/Features/Widgets/UI/WidgetStrip.swift
-index ce1413eb8cf7c014283425026eefae237f9fef6f..40746d7e994913b8f783bd30c105bead6249b252 100644
+index baaddd53e0254ed3fb9874be6edcc750d978e2c9..272859504f9218cee760149dbab0a9d6571645bd 100644
 --- a/Tinycast/Features/Widgets/UI/WidgetStrip.swift
 +++ b/Tinycast/Features/Widgets/UI/WidgetStrip.swift
 @@ -2,52 +2,55 @@ import SwiftUI
@@ -4390,7 +4649,7 @@ index ce1413eb8cf7c014283425026eefae237f9fef6f..40746d7e994913b8f783bd30c105bead
      @Environment(\.metrics) private var metrics
      @Environment(WidgetRowStore.self) private var row
      @Environment(PaletteState.self) private var palette
-     @Environment(ExtensionManager.self) private var extensions
+     @Environment(RaycastExtensionManager.self) private var extensions
 +    @Environment(AppCore.self) private var core
  
      /// The card height: the strip owns the row's geometry, whatever draws inside a card.
@@ -4414,8 +4673,8 @@ index ce1413eb8cf7c014283425026eefae237f9fef6f..40746d7e994913b8f783bd30c105bead
 +        guard !row.isHidden, core.palette.mode == .launcher else { return false }
          guard core.palette.query.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
 -        let needsExtensions = row.placements.contains { $0.source.extensionWidget != nil }
--        return !needsExtensions || core.extensions.isEnabled
-+        return !shown(row.placements, extensionsEnabled: core.extensions.isEnabled).isEmpty
+-        return !needsExtensions || core.raycastExtensions.manager.isEnabled
++        return !shown(row.placements, extensionsEnabled: core.raycastExtensions.manager.isEnabled).isEmpty
 +    }
 +
 +    /// Extension cards step aside while Extensions is off; built-in cards never depend on it.
@@ -4456,7 +4715,7 @@ index ce1413eb8cf7c014283425026eefae237f9fef6f..40746d7e994913b8f783bd30c105bead
      }
  
 -    private func cardView(_ card: ExtensionWidgetManager.Card, span: Int) -> some View {
--        ExtensionWidgetCard(
+-        RaycastExtensionWidgetCard(
 -            card: card, owner: owner(of: card), span: span,
 -            height: Self.cardHeight(metrics: metrics), chrome: chrome,
 -            onCard: {
@@ -4470,9 +4729,9 @@ index ce1413eb8cf7c014283425026eefae237f9fef6f..40746d7e994913b8f783bd30c105bead
 -            })
 -    }
 -
--    private func owner(of card: ExtensionWidgetManager.Card) -> ExtensionWidgetCard.Owner? {
+-    private func owner(of card: ExtensionWidgetManager.Card) -> RaycastExtensionWidgetCard.Owner? {
 -        guard let installed = extensions.extensionNamed(card.extensionName) else { return nil }
--        return ExtensionWidgetCard.Owner(
+-        return RaycastExtensionWidgetCard.Owner(
 -            title: installed.title, iconPath: installed.iconPath,
 -            assetsPath: installed.assetsPath)
 +    private var ownHeight: CGFloat {
@@ -4507,11 +4766,11 @@ index ce1413eb8cf7c014283425026eefae237f9fef6f..40746d7e994913b8f783bd30c105bead
          static let gap: CGFloat = 8
      }
 diff --git a/Tinycast/Palette/PaletteEnvironment.swift b/Tinycast/Palette/PaletteEnvironment.swift
-index aa37da2e8bb7ee84bd00109c0111864094be8639..4d3a84b7bfef422cb9f0d2487c12845ee5b1d997 100644
+index 5ece8034bfbf5873e1deeb84ae0cba659ed73908..36b25055ccea278434ba20d555b1b5cc1c094c50 100644
 --- a/Tinycast/Palette/PaletteEnvironment.swift
 +++ b/Tinycast/Palette/PaletteEnvironment.swift
 @@ -40,6 +40,10 @@ extension View {
-             .environment(core.extensions)
+             .environment(core.snippetsStore)
              .environment(core.calendarStore)
              .environment(core.widgetRow)
 +            .environment(core.notesStore)
@@ -4522,44 +4781,44 @@ index aa37da2e8bb7ee84bd00109c0111864094be8639..4d3a84b7bfef422cb9f0d2487c12845e
              .environment(core.updateCoordinator)
              .motionScope()
 diff --git a/Tinycast/Palette/RootPaletteView.swift b/Tinycast/Palette/RootPaletteView.swift
-index 5b7ee0ac1b4528ef936513e52a7cf4912f4e2816..43c5bdec2f688ed02840e60f0ef2645e2b7a5dae 100644
+index 90e46872ede586806c2a73e3c78d3d54caa9f410..4b7c8d30cd6ca023f72cfe624bb971d58fe8b349 100644
 --- a/Tinycast/Palette/RootPaletteView.swift
 +++ b/Tinycast/Palette/RootPaletteView.swift
-@@ -357,7 +357,7 @@ struct RootPaletteView: View {
+@@ -373,7 +373,7 @@ struct RootPaletteView: View {
                  Group {
-                     if isCollapsed {
+                     if bareWindow {
                          if showsWidgetStrip {
 -                            WidgetStrip(chrome: .glass)
 +                            WidgetStrip(compact: true)  // tinycast-rosebled
                          } else {
                              Color.clear
                          }
-@@ -377,6 +377,7 @@ struct RootPaletteView: View {
+@@ -394,6 +394,7 @@ struct RootPaletteView: View {
                  }
                  // No title bar, so this thin top margin is the only place left to grab the panel.
                  .overlay(alignment: .topLeading) { topDragStrip }
-+                .background { if isCollapsed && showsWidgetStrip { compactWidgetPanel } }  // tinycast-rosebled
++                .background { if presentation == .compactBar && showsWidgetStrip { compactWidgetPanel } }  // tinycast-rosebled
                  // The menu lives in its own window; this only reports the one to hang it from.
                  .background(
                      WindowReader {
-@@ -821,7 +822,7 @@ struct RootPaletteView: View {
+@@ -852,7 +853,7 @@ struct RootPaletteView: View {
              .frame(maxWidth: .infinity, alignment: .leading)
              // Behind the row, which a glass container would otherwise paint over.
              .background(alignment: .topLeading) {
--                if isCollapsed {
-+                if isCollapsed && !showsWidgetStrip {  // tinycast-rosebled
+-                if presentation == .compactBar {
++                if presentation == .compactBar && !showsWidgetStrip {  // tinycast-rosebled
                      CompactBar(
                          commands: compactCommands, selection: compactSelection.command,
                          onRun: runCompactCommand, onSettled: { hostWindow?.invalidateShadow() })
-@@ -867,6 +868,7 @@ struct RootPaletteView: View {
-     /// Where the compact capsule ends beside its buttons; nil while expanded.
+@@ -899,6 +900,7 @@ struct RootPaletteView: View {
+     /// Where the compact capsule ends beside its buttons.
      private var compactCapsuleWidth: CGFloat? {
-         guard isCollapsed else { return nil }
+         guard presentation == .compactBar else { return nil }
 +        if showsWidgetStrip { return compactWidgetRowWidth }  // tinycast-rosebled
          return CompactBarGeometry(metrics: metrics, count: compactCommands.count)
              .capsuleWidth(revealed: true)
      }
-@@ -896,7 +898,7 @@ struct RootPaletteView: View {
+@@ -928,7 +930,7 @@ struct RootPaletteView: View {
              if tabOpensChat {
                  headerGutter(width: metrics.spacing.md)
                  quickAITabHint  // tinycast-rosebled
@@ -4568,7 +4827,7 @@ index 5b7ee0ac1b4528ef936513e52a7cf4912f4e2816..43c5bdec2f688ed02840e60f0ef2645e
              }
              if !isCollapsed, vm.mode == .clipboard {
                  headerGutter(width: metrics.spacing.md)
-@@ -1880,3 +1882,22 @@ extension RootPaletteView {
+@@ -1992,3 +1994,22 @@ extension RootPaletteView {
          CompactBarGeometry(metrics: metrics, count: compactCommands.count).capsuleWidth(revealed: true)
      }
  }
@@ -4592,10 +4851,10 @@ index 5b7ee0ac1b4528ef936513e52a7cf4912f4e2816..43c5bdec2f688ed02840e60f0ef2645e
 +    }
 +}
 diff --git a/Tinycast/Resources/Localizable.xcstrings b/Tinycast/Resources/Localizable.xcstrings
-index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e1ce5a4d6 100644
+index b6f4d423dc22e672e79efbda7fbf05d0169cb354..0dd6c9ac1399a791f2214e1c60d42664babd9f02 100644
 --- a/Tinycast/Resources/Localizable.xcstrings
 +++ b/Tinycast/Resources/Localizable.xcstrings
-@@ -18677,6 +18677,110 @@
+@@ -19160,6 +19160,110 @@
          }
        }
      },
@@ -4706,7 +4965,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "AI" : {
        "comment" : "Speaker heading in exported Markdown; also the feature name",
        "localizations" : {
-@@ -19198,6 +19302,58 @@
+@@ -19681,6 +19785,58 @@
          }
        }
      },
@@ -4765,7 +5024,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "Allow Tinycast to control %@ in Privacy & Security → Automation." : {
        "localizations" : {
          "de" : {
-@@ -19250,6 +19406,58 @@
+@@ -19733,6 +19889,58 @@
          }
        }
      },
@@ -4824,7 +5083,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "API Connection" : {
        "localizations" : {
          "de" : {
-@@ -31707,6 +31915,58 @@
+@@ -31975,6 +32183,58 @@
          }
        }
      },
@@ -4883,66 +5142,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "Bullet List" : {
        "localizations" : {
          "de" : {
-@@ -31811,6 +32071,58 @@
-         }
-       }
-     },
-+    "Calendar is off" : {
-+      "localizations" : {
-+        "de" : {
-+          "stringUnit" : {
-+            "state" : "translated",
-+            "value" : "Kalender ist aus"
-+          }
-+        },
-+        "es" : {
-+          "stringUnit" : {
-+            "state" : "translated",
-+            "value" : "El calendario está desactivado"
-+          }
-+        },
-+        "fr" : {
-+          "stringUnit" : {
-+            "state" : "translated",
-+            "value" : "Le calendrier est désactivé"
-+          }
-+        },
-+        "ja" : {
-+          "stringUnit" : {
-+            "state" : "translated",
-+            "value" : "カレンダーはオフです"
-+          }
-+        },
-+        "ko" : {
-+          "stringUnit" : {
-+            "state" : "translated",
-+            "value" : "캘린더가 꺼져 있습니다"
-+          }
-+        },
-+        "pt" : {
-+          "stringUnit" : {
-+            "state" : "translated",
-+            "value" : "O calendário está desativado"
-+          }
-+        },
-+        "ru" : {
-+          "stringUnit" : {
-+            "state" : "translated",
-+            "value" : "Календарь выключен"
-+          }
-+        },
-+        "zh-Hans" : {
-+          "stringUnit" : {
-+            "state" : "translated",
-+            "value" : "日历已关闭"
-+          }
-+        }
-+      }
-+    },
-     "CJK Symbols" : {
-       "localizations" : {
-         "de" : {
-@@ -31863,6 +32175,110 @@
+@@ -32183,6 +32443,110 @@
          }
        }
      },
@@ -5053,7 +5253,46 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "Couldn't open %@" : {
        "localizations" : {
          "de" : {
-@@ -38514,49 +38930,49 @@
+@@ -32865,19 +33229,19 @@
+         "de" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Kalender ist deaktiviert"
++            "value" : "Kalender ist aus"
+           }
+         },
+         "es" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Calendario desactivado"
++            "value" : "El calendario está desactivado"
+           }
+         },
+         "fr" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Calendrier désactivé"
++            "value" : "Le calendrier est désactivé"
+           }
+         },
+         "ja" : {
+@@ -32889,13 +33253,13 @@
+         "ko" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "캘린더 꺼짐"
++            "value" : "캘린더가 꺼져 있습니다"
+           }
+         },
+         "pt" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Calendário desativado"
++            "value" : "O calendário está desativado"
+           }
+         },
+         "ru" : {
+@@ -38606,49 +38970,49 @@
          "de" : {
            "stringUnit" : {
              "state" : "translated",
@@ -5111,7 +5350,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
            }
          }
        }
-@@ -54013,6 +54429,58 @@
+@@ -53990,6 +54354,58 @@
          }
        }
      },
@@ -5170,7 +5409,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "Distance" : {
        "localizations" : {
          "de" : {
-@@ -54794,6 +55262,58 @@
+@@ -54719,6 +55135,58 @@
          }
        }
      },
@@ -5229,7 +5468,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "Drag to move the launcher" : {
        "localizations" : {
          "de" : {
-@@ -54846,6 +55366,58 @@
+@@ -54771,6 +55239,58 @@
          }
        }
      },
@@ -5288,7 +5527,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "Dropdown" : {
        "comment" : "Accessibility label for an untitled dropdown (noun)",
        "localizations" : {
-@@ -63310,6 +63882,58 @@
+@@ -63182,6 +63702,58 @@
          }
        }
      },
@@ -5347,7 +5586,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "Finder could not open the Trash." : {
        "localizations" : {
          "de" : {
-@@ -64299,6 +64923,58 @@
+@@ -64171,6 +64743,58 @@
          }
        }
      },
@@ -5406,7 +5645,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "Folder" : {
        "comment" : "A file's kind, shown as a value",
        "localizations" : {
-@@ -65140,6 +65816,58 @@
+@@ -65011,6 +65635,58 @@
          }
        }
      },
@@ -5462,10 +5701,10 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
 +        }
 +      }
 +    },
-     "Frequency" : {
+     "Frequently Used" : {
        "localizations" : {
          "de" : {
-@@ -66810,6 +67538,116 @@
+@@ -66419,6 +67095,116 @@
          }
        }
      },
@@ -5582,7 +5821,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "HSL with Alpha" : {
        "localizations" : {
          "de" : {
-@@ -80551,6 +81389,110 @@
+@@ -79788,6 +80574,110 @@
          }
        }
      },
@@ -5693,7 +5932,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "MCP Servers" : {
        "localizations" : {
          "de" : {
-@@ -84158,6 +85100,58 @@
+@@ -82920,6 +83810,58 @@
          }
        }
      },
@@ -5752,7 +5991,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "Move %@ down" : {
        "localizations" : {
          "de" : {
-@@ -88241,6 +89235,58 @@
+@@ -86950,6 +87892,58 @@
          }
        }
      },
@@ -5811,7 +6050,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "No Karabiner keyboard found." : {
        "localizations" : {
          "de" : {
-@@ -88397,6 +89443,58 @@
+@@ -87106,6 +88100,58 @@
          }
        }
      },
@@ -5870,7 +6109,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "No Notes" : {
        "localizations" : {
          "de" : {
-@@ -92557,6 +93655,58 @@
+@@ -91214,6 +92260,58 @@
          }
        }
      },
@@ -5929,7 +6168,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "No windows found" : {
        "localizations" : {
          "de" : {
-@@ -93757,6 +94907,58 @@
+@@ -92414,6 +93512,58 @@
          }
        }
      },
@@ -5988,7 +6227,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "Note title" : {
        "localizations" : {
          "de" : {
-@@ -93861,6 +95063,58 @@
+@@ -92518,6 +93668,58 @@
          }
        }
      },
@@ -6047,66 +6286,65 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "Notes Folder" : {
        "localizations" : {
          "de" : {
-@@ -93965,6 +95219,58 @@
+@@ -93459,49 +94661,49 @@
+         "de" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Keine Wiedergabe"
++            "value" : "Nichts wird abgespielt"
+           }
+         },
+         "es" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Nada en reproducción"
++            "value" : "No se está reproduciendo nada"
+           }
+         },
+         "fr" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Aucune lecture en cours"
++            "value" : "Rien n’est en lecture"
+           }
+         },
+         "ja" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "再生していません"
++            "value" : "再生中の曲はありません"
+           }
+         },
+         "ko" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "재생 중인 항목 없음"
++            "value" : "재생 중인 곡이 없습니다"
+           }
+         },
+         "pt" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Nada em reprodução"
++            "value" : "Nada sendo reproduzido"
+           }
+         },
+         "ru" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Ничего не играет"
++            "value" : "Ничего не воспроизводится"
+           }
+         },
+         "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "未在播放"
++            "value" : "没有正在播放的内容"
+           }
          }
        }
-     },
-+    "Nothing playing" : {
-+      "localizations" : {
-+        "de" : {
-+          "stringUnit" : {
-+            "state" : "translated",
-+            "value" : "Nichts wird abgespielt"
-+          }
-+        },
-+        "es" : {
-+          "stringUnit" : {
-+            "state" : "translated",
-+            "value" : "No se está reproduciendo nada"
-+          }
-+        },
-+        "fr" : {
-+          "stringUnit" : {
-+            "state" : "translated",
-+            "value" : "Rien n’est en lecture"
-+          }
-+        },
-+        "ja" : {
-+          "stringUnit" : {
-+            "state" : "translated",
-+            "value" : "再生中の曲はありません"
-+          }
-+        },
-+        "ko" : {
-+          "stringUnit" : {
-+            "state" : "translated",
-+            "value" : "재생 중인 곡이 없습니다"
-+          }
-+        },
-+        "pt" : {
-+          "stringUnit" : {
-+            "state" : "translated",
-+            "value" : "Nada sendo reproduzido"
-+          }
-+        },
-+        "ru" : {
-+          "stringUnit" : {
-+            "state" : "translated",
-+            "value" : "Ничего не воспроизводится"
-+          }
-+        },
-+        "zh-Hans" : {
-+          "stringUnit" : {
-+            "state" : "translated",
-+            "value" : "没有正在播放的内容"
-+          }
-+        }
-+      }
-+    },
-     "Nothing Was Hidden" : {
-       "localizations" : {
-         "de" : {
-@@ -101045,6 +102351,58 @@
+@@ -100013,6 +101215,58 @@
          }
        }
      },
@@ -6165,7 +6403,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "Pass selected text as argument" : {
        "localizations" : {
          "de" : {
-@@ -106983,6 +108341,58 @@
+@@ -105423,6 +106677,58 @@
          }
        }
      },
@@ -6224,7 +6462,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "Ran %@" : {
        "localizations" : {
          "de" : {
-@@ -107318,6 +108728,58 @@
+@@ -105705,6 +107011,58 @@
          }
        }
      },
@@ -6280,10 +6518,10 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
 +        }
 +      }
 +    },
-     "Ratio" : {
-       "comment" : "Calculator answer badge",
+     "Raycast Export" : {
        "localizations" : {
-@@ -109219,6 +110681,58 @@
+         "de" : {
+@@ -107813,6 +109171,58 @@
          }
        }
      },
@@ -6339,10 +6577,10 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
 +        }
 +      }
 +    },
-     "Refreshes in the background" : {
+     "Refresh to try again" : {
        "localizations" : {
          "de" : {
-@@ -116589,6 +118103,58 @@
+@@ -114969,6 +116379,58 @@
          }
        }
      },
@@ -6401,7 +6639,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "Scheduled" : {
        "localizations" : {
          "de" : {
-@@ -123331,7 +124897,7 @@
+@@ -121710,7 +123172,7 @@
          "ko" : {
            "stringUnit" : {
              "state" : "translated",
@@ -6410,7 +6648,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
            }
          },
          "pt" : {
-@@ -124342,6 +125908,58 @@
+@@ -122721,6 +124183,58 @@
          }
        }
      },
@@ -6469,7 +6707,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "Showing choices" : {
        "localizations" : {
          "de" : {
-@@ -126530,6 +128148,58 @@
+@@ -124909,6 +126423,58 @@
          }
        }
      },
@@ -6528,7 +6766,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "Some Items Weren’t Moved" : {
        "localizations" : {
          "de" : {
-@@ -132893,6 +134563,58 @@
+@@ -131062,6 +132628,58 @@
          }
        }
      },
@@ -6587,7 +6825,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "The Hyper Key can't work while Secure Input is on" : {
        "localizations" : {
          "de" : {
-@@ -132945,6 +134667,58 @@
+@@ -131114,6 +132732,58 @@
          }
        }
      },
@@ -6646,7 +6884,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "The OAuth request failed. Check the connection and try again." : {
        "localizations" : {
          "de" : {
-@@ -136487,6 +138261,58 @@
+@@ -134708,6 +136378,58 @@
          }
        }
      },
@@ -6705,7 +6943,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "The row holds four widgets already." : {
        "localizations" : {
          "de" : {
-@@ -141530,6 +143356,58 @@
+@@ -139959,6 +141681,58 @@
          }
        }
      },
@@ -6764,7 +7002,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "Ticked models appear in the model picker. The default model always does; choose it on the AI pane." : {
        "localizations" : {
          "de" : {
-@@ -144559,6 +146437,58 @@
+@@ -142881,6 +144655,58 @@
          }
        }
      },
@@ -6823,7 +7061,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "Tokens" : {
        "localizations" : {
          "de" : {
-@@ -146807,6 +148737,110 @@
+@@ -144917,6 +146743,110 @@
          }
        }
      },
@@ -6934,7 +7172,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "Turn Volume Down" : {
        "localizations" : {
          "de" : {
-@@ -152964,6 +154998,58 @@
+@@ -150737,6 +152667,58 @@
          }
        }
      },
@@ -6993,7 +7231,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "What Quick AI and the AI Chat window show when you open them." : {
        "localizations" : {
          "de" : {
-@@ -153641,6 +155727,58 @@
+@@ -151466,6 +153448,58 @@
          }
        }
      },
@@ -7052,7 +7290,7 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
      "Widget Gallery" : {
        "localizations" : {
          "de" : {
-@@ -155150,6 +157288,58 @@
+@@ -152975,6 +155009,58 @@
          }
        }
      },
@@ -7112,47 +7350,22 @@ index 180815afae1b09e27ed5c4e8d3bda2cd3f5814bc..52c180aa5f69efc3b27eeb31d9cce45e
        "localizations" : {
          "de" : {
 diff --git a/docs/architecture.md b/docs/architecture.md
-index 605d63f0850d6dcb85fb8772dc6d07757e57f556..475a265f7d1692b8517b77a086dfca6ae645d34e 100644
+index 426c262b6d9655ac3feecfc4e92dc8045f8b4a8c..ebbcd057b23de33f03ec671bbbc04f4d38546271 100644
 --- a/docs/architecture.md
 +++ b/docs/architecture.md
-@@ -46,13 +46,14 @@ test suites and the purity check in `./Scripts/lint.sh` are what hold them apart
- │ HotKeyCenter · HyperKeyTap · KeyboardRemapper · ModifierTapMonitor ·       │
- │ SecureInputMonitor · RunningAppsMonitor ·                                  │
- │ CalendarStore · MeetingLauncher · MeetingClock · CameraSession ·           │
-+│ WeatherStore · NowPlayingStore · WidgetFeedCoordinator ·                    │
- │ SupportReminderStore · AXMenuAccess · WindowZOrder · WindowSwitchSweep ·   │
- │ AppleShortcutRunner · SettingsFileRepository · SettingsFileMonitor ·       │
- │ WindowManagementSettingsFile                                               │
- └──────────────────────────────────┬─────────────────────────────────────────┘
-                                    │ published through
- ┌─ OBSERVABLE STATE ───────────────▼─────────────────────────────────────────┐
--│ 39 @MainActor @Observable stores, sessions, indices and State types        │
-+│ 42 @MainActor @Observable stores, sessions, indices and State types        │
- └──────────────────────────────────┬─────────────────────────────────────────┘
-                                    │ rendered by
- ┌─ VIEW ───────────────────────────▼─────────────────────────────────────────┐
-@@ -97,7 +98,7 @@ app: the stores (`AppIndex`, `ClipboardStore`, `SnippetsStore`, `QuicklinkStore`
- `HotKeyManager`, `HyperKeyManager`, `RunningAppsMonitor`,
- `SnippetKeywordListener`), the shared state
- (`AppSettings`, `PaletteState`, `FileSearchSession`, `MenuSearchSession`, `UninstallSession`,
--`MeetingClock`), `NotesStore`, the twenty-two feature coordinators (`CloudSyncCoordinator` owns the
-+`MeetingClock`), `NotesStore`, the twenty-three feature coordinators (`CloudSyncCoordinator` owns the
- opt-in iCloud Sync session) and the
- window controllers.
- 
-@@ -209,6 +210,7 @@ Tinycast is the main app and the processes it starts, and each of those links to
- | Settings              | this executable again, `--role=settings`                          | while its window is open               |
- | `ClipboardTextHelper` | text recognition and the thumbnail for one clipboard item         | one item                               |
- | `FileIndexHelper`     | the File Search crawl                                             | one crawl                              |
+@@ -211,6 +211,7 @@ Tinycast is the main app and the processes it starts, and each of those links to
+ | Color sampler         | this executable again, `--role=color-sampler`, with AppKit’s picker | one foreground color selection         |
+ | `ClipboardTextHelper` | text recognition and the thumbnail for one clipboard item           | one item                               |
+ | `FileIndexHelper`     | the File Search crawl                                               | one crawl                              |
 +| `/usr/bin/perl`       | `NowPlayingBridge`, reading or controlling macOS's Now Playing    | one read or command                    |
- | Tinycast Dictation    | the dictation model adapters, as a helper app with its own bundle | until the idle delay or a model switch |
+ | Tinycast Dictation    | the dictation model adapters, as a helper app with its own bundle   | until the idle delay or a model switch |
+ | An extension          | one installed extension's commands, never a `ProcessRole`           | until `stop` or the idle delay         |
  
- Three rules decide where new work runs:
 diff --git a/docs/features/extensions.md b/docs/features/extensions.md
-index 2313d2b79d1931ff784d90cff000ce0142c19797..0d0297633fff666a96739caabbac4613741fd2a9 100644
+index 2fb972cf491f5ae516fcc7f36358dc04b19d2dbc..3d9e86a3317dc37c5e0a3090e3cbc042fee1ff4e 100644
 --- a/docs/features/extensions.md
 +++ b/docs/features/extensions.md
-@@ -869,11 +869,13 @@ extensions / 114 of 147 view commands** boot and render. `Scripts/raycast-runtim
+@@ -25,11 +25,13 @@ lists installed Raycast themes and switches slots through `tinycast://theme` lin
  
  ## Widgets
  
@@ -7170,36 +7383,18 @@ index 2313d2b79d1931ff784d90cff000ce0142c19797..0d0297633fff666a96739caabbac4613
 +to the row from that extension's own settings page (see [palette.md](palette.md#widget-strip)).
  
  A manifest carries a top-level `widgets` array beside `commands`, and an extension with widgets but no
- commands is a valid extension (`ExtensionManifest` still refuses one with neither). Each entry is
-@@ -935,12 +937,12 @@ and four are 3 each. A stored row that no longer fills the board falls back to a
- larger or smaller step takes the nearest arrangement where that one card changes size.
- 
- The cards are `Features/Extensions/UI/Widgets/` and nothing outside that folder reaches inside them:
--`ExtensionWidgetCard` draws one card at a given width, height and chrome, `ExtensionWidgetTemplateViews`
-+`ExtensionWidgetCard` draws one card at a given width and height, `ExtensionWidgetTemplateViews`
- holds one view per template. The row owns that geometry: `WidgetStrip.cardHeight(metrics:)` is the one
--card height, and `WidgetCardChrome` says whether a card sits on the compact bar's glass or the panel's
--fill; both are plain inputs to the card, so palette code never names an extension type. A card is a fill
--one step lighter than the panel, no border, a 16-point corner concentric with the panel's 26, and a
--104-point height; two levels of type (one hero value, muted secondaries), text leading and one graphic
-+card height, a plain input to the card, so palette code never names an extension type. A card is tinted
-+glass drawn past its edge and clipped to an 18-point corner (concentric with the panel's 26 across the
-+row's 8-point inset), so a one-point hairline at the window edge's brightness is its only border, and a
-+64-point height; two levels of type (one hero value, muted secondaries), text leading and one graphic
- trailing, colour only where it means something. Charts are a thin line over a gradient that fades to
- clear with no axes, and a gap in the points breaks both line and gradient rather than bridging them,
- leaving a lone point as a dot. Timed points sit at their time between `start` and `end` (points outside
+ commands is a valid extension (`RaycastExtensionManifest` still refuses one with neither). Each entry is
 diff --git a/docs/features/palette.md b/docs/features/palette.md
-index 9c4d916d098ffd282e46a1f7b5e95c72e1125387..325f0fd00fbd374fbe8dd8fda4b1cd0337d8cd63 100644
+index d5d09448cf8e79874244e38bcf33cc32801aa2d5..9f6d51009a57d4f8f4135cf1aab9d2ae9fe783ce 100644
 --- a/docs/features/palette.md
 +++ b/docs/features/palette.md
-@@ -307,31 +307,127 @@ layer would fill it. See [ui.md](../ui.md#panel-structure) for the shapes and th
+@@ -329,31 +329,127 @@ layer would fill it. See [ui.md](../ui.md#panel-structure) for the shapes and th
  
  ## Widget strip
  
--Source: `Features/Widgets/UI/WidgetStrip.swift`, `Features/Extensions/UI/Widgets/`.
+-Source: `Features/Widgets/UI/WidgetStrip.swift`, `Features/RaycastExtensions/UI/Widgets/`.
 +Source: `Features/Widgets/UI/WidgetStrip.swift`, `Features/Widgets/UI/BuiltIn/`,
-+`Features/Widgets/Service/WidgetFeedCoordinator.swift`, `Features/Extensions/UI/Widgets/`.
++`Features/Widgets/Service/WidgetFeedCoordinator.swift`, `Features/RaycastExtensions/UI/Widgets/`.
  
  The widget row draws above root search, and only there: `WidgetStrip.shows(_:)` is the one rule the
  window's height and the view both read — launcher mode, an empty query, at least one card, "Hide All
@@ -7208,9 +7403,9 @@ index 9c4d916d098ffd282e46a1f7b5e95c72e1125387..325f0fd00fbd374fbe8dd8fda4b1cd03
  
 -- **Compact** (the default): the cards sit below the bar, one glass shape each, in the space the collapsed
 -  body leaves under the header. `PaletteWindowController.positionPanel` adds
--  `WidgetStrip.height(metrics:)` to `compactHeight` while the strip shows, keeping the top edge and
--  growing downward, and `RootPaletteView` re-runs `syncPaletteSize()` when `showsWidgetStrip` flips, the
--  way `paletteIsCollapsed` does.
+-  `WidgetStrip.height(metrics:)` to the compact bar's height while the strip shows in the
+-  `.compactBar` presentation, keeping the top edge and growing downward, and `RootPaletteView`
+-  re-runs `syncPaletteSize()` when `showsWidgetStrip` flips.
 +- **Compact** (the default): the bar becomes one panel holding the search row and the cards, as Raycast
 +  draws it. `CompactWidgetPanel` replaces `CompactBar` while the strip shows: square glass under
 +  `panelScrim` and the theme backdrop, clipped to the `panel` corner (rounded glass feathers its own
@@ -7220,9 +7415,9 @@ index 9c4d916d098ffd282e46a1f7b5e95c72e1125387..325f0fd00fbd374fbe8dd8fda4b1cd03
 +  default window shape. The row keeps its `headerPadding` above and below and the strip drops its own top
 +  inset (`WidgetStrip(compact: true)`), so the row sits centred over the cards. The Quick AI hint skips
 +  `CompactBarRevealFade`, which only waits for the capsule's buttons to bead out.
-+  `PaletteWindowController.positionPanel` adds `WidgetStrip.height(metrics:)` to `compactHeight` while
-+  the strip shows, keeping the top edge and growing downward, and `RootPaletteView` re-runs
-+  `syncPaletteSize()` when `showsWidgetStrip` flips, the way `paletteIsCollapsed` does.
++  `PaletteWindowController.positionPanel` adds `WidgetStrip.height(metrics:)` to the compact bar's
++  height while the strip shows in the `.compactBar` presentation, keeping the top edge and growing
++  downward, and `RootPaletteView` re-runs `syncPaletteSize()` when `showsWidgetStrip` flips.
  - **Expanded** with an empty query: the strip is pinned at the top of `LauncherScreen`'s content, above
    Favorites and outside the scrolling list, so it costs the list height and never its scroll position.
 -  Cards there sit on the panel's own glass and take a fill one step lighter than it.
@@ -7333,10 +7528,10 @@ index 9c4d916d098ffd282e46a1f7b5e95c72e1125387..325f0fd00fbd374fbe8dd8fda4b1cd03
  ## Window placement
  
 diff --git a/docs/release.md b/docs/release.md
-index 73f074029535402b1098291cc0868638bde7e4c2..9395eb996c0adbe2de6c27b250331699afdc9812 100644
+index df7b56361ebdd75c26cd6989007285933b87960c..a8477c305dbac2ff98fb3f290cf1e1a1dba1fbbf 100644
 --- a/docs/release.md
 +++ b/docs/release.md
-@@ -73,7 +73,7 @@ it also announces the release on Discord. A stable run also dispatches the Websi
+@@ -70,7 +70,7 @@ it also announces the release on Discord. A stable run also dispatches the Websi
  the site reads the latest version and the [changelog](https://tinycast.dev/changelog/) from GitHub at
  build time.
  
@@ -7345,54 +7540,3 @@ index 73f074029535402b1098291cc0868638bde7e4c2..9395eb996c0adbe2de6c27b250331699
  each contain only arm64 code and target macOS 26.0. The app’s `LSMinimumSystemVersion` must
  also be `26.0`.
  
-diff --git a/project.yml b/project.yml
-index 0caa2f20f94ce5c0d53da9191c79f54b24361b93..b0888423b68c370c6b684583768828840696321b 100644
---- a/project.yml
-+++ b/project.yml
-@@ -65,6 +65,7 @@ targets:
-           - Features/Clipboard/Service/ClipboardTextHelper.swift
-           - Features/Dictation/Helper
-           - Features/FileSearch/Helper
-+          - Features/Widgets/Helper
-           - Resources/EmojiKeywords
-       # A folder reference keeps the packs in their own directory, which `EmojiIndex` lists.
-       - path: Tinycast/Resources/EmojiKeywords
-@@ -101,6 +102,14 @@ targets:
-         copy:
-           destination: wrapper
-           subpath: Contents/Helpers
-+      # Loaded by /usr/bin/perl, never by the app: macOS lets perl read Now Playing.
-+      - target: NowPlayingBridge
-+        link: false
-+        embed: true
-+        codeSign: true
-+        copy:
-+          destination: wrapper
-+          subpath: Contents/Helpers
-     settings:
-       base:
-         PRODUCT_BUNDLE_IDENTIFIER: "$(TINYCAST_BUNDLE_IDENTIFIER)"
-@@ -186,6 +195,23 @@ targets:
-         SKIP_INSTALL: YES
-         SWIFT_OPTIMIZATION_LEVEL: -O
- 
-+  NowPlayingBridge:
-+    type: library.dynamic
-+    platform: macOS
-+    sources:
-+      - Tinycast/Features/Widgets/Helper/NowPlayingBridge.swift
-+    configFiles:
-+      Debug: Config/Tinycast.xcconfig
-+    settings:
-+      base:
-+        # Pinned: release.yml's PRODUCT_NAME would rename the dylib NowPlayingBridgeClient loads.
-+        PRODUCT_NAME: NowPlayingBridge
-+        EXECUTABLE_PREFIX: lib
-+        EXECUTABLE_NAME: libNowPlayingBridge.dylib
-+        PRODUCT_MODULE_NAME: NowPlayingBridge
-+        SKIP_INSTALL: YES
-+        DYLIB_INSTALL_NAME_BASE: "@rpath"
-+
-   DictationHelper:
-     type: application
-     platform: macOS
