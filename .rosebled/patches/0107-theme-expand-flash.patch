@@ -1,8 +1,8 @@
 diff --git a/Tinycast/Features/Settings/RaycastThemeSwitching.swift b/Tinycast/Features/Settings/RaycastThemeSwitching.swift
-index d7eedaefe9f8a16bbc5464d1340f2d86e261be36..51892537391b3b61dfd3511f136f9cbeab3a8961 100644
+index 222ebb0c06fa000d699340098aba9734012a0d20..4898dbbdf63b89a6ab4b02739ce4b23c0f2d2f6c 100644
 --- a/Tinycast/Features/Settings/RaycastThemeSwitching.swift
 +++ b/Tinycast/Features/Settings/RaycastThemeSwitching.swift
-@@ -145,7 +145,7 @@ extension SpaceTheme {
+@@ -141,7 +141,7 @@ extension SpaceTheme {
  }
  
  /// tinycast-space: the palette's theme gradient behind its glass. The window resizes at once, so
@@ -11,7 +11,7 @@ index d7eedaefe9f8a16bbc5464d1340f2d86e261be36..51892537391b3b61dfd3511f136f9cbe
  /// the compact capsule's shape under the bar's glass, so no frame shows around the bar. With *Theme
  /// the compact bar* on, the bar's own tinted glass is the compact surface, so the gradient is gone
  /// as soon as the palette collapses.
-@@ -180,11 +180,13 @@ struct SpaceThemeBackdrop: ViewModifier {
+@@ -176,11 +176,13 @@ struct SpaceThemeBackdrop: ViewModifier {
                          // The shape snaps with the window; only the opacity moves.
                          .transaction { $0.animation = nil }
                      }

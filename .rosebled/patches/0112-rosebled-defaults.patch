@@ -57,64 +57,18 @@ index 0000000000000000000000000000000000000000..d75bfe87385587b42fc24cb143683dfd
 +        #expect(defaults.string(forKey: "rosebledSearchBarIcon") == "emoji")
 +    }
 +}
-diff --git a/Tests/TinycastTests/Updates/UpdateTrackTests.swift b/Tests/TinycastTests/Updates/UpdateTrackTests.swift
-index 9c4e6f3614131f73dbbf59738e03dd66952e80a9..3dd733963879d49952f44f9c2ecec0e46ca83467 100644
---- a/Tests/TinycastTests/Updates/UpdateTrackTests.swift
-+++ b/Tests/TinycastTests/Updates/UpdateTrackTests.swift
-@@ -23,20 +23,20 @@ struct UpdateTrackTests {
- 
-     @Test func betaTakesABetaNewerThanTheLastRelease() {
-         let body = Self.feed(("v0.3.0", false), ("v0.4.0-beta.2", true))
--        let newest = ReleaseFeed.newest(from: body, channel: .stableAndBeta, architecture: .appleSilicon)
-+        let newest = ReleaseFeed.newest(from: body, channel: .stableAndBeta)
-         #expect(newest?.version == AppVersion("0.4.0-beta.2"))
-     }
- 
-     @Test func aReleaseSupersedesItsBetasOnBeta() throws {
-         let body = Self.feed(("v0.4.0-beta.2", true), ("v0.4.0", false))
--        let newest = ReleaseFeed.newest(from: body, channel: .stableAndBeta, architecture: .appleSilicon)
-+        let newest = ReleaseFeed.newest(from: body, channel: .stableAndBeta)
-         #expect(newest?.version == AppVersion("0.4.0"))
-         #expect(ReleaseFeed.offer(newest, running: try #require(AppVersion("0.4.0-beta.2"))) != nil)
-     }
- 
-     @Test func leavingBetaNeverOffersAnOlderRelease() throws {
-         let body = Self.feed(("v0.3.0", false), ("v0.4.0-beta.2", true))
--        let newest = ReleaseFeed.newest(from: body, channel: .stable, architecture: .appleSilicon)
-+        let newest = ReleaseFeed.newest(from: body, channel: .stable)
-         #expect(ReleaseFeed.offer(newest, running: try #require(AppVersion("0.4.0-beta.2"))) == nil)
-     }
- 
-@@ -45,7 +45,7 @@ struct UpdateTrackTests {
-         let file = scratch.url.appending(path: "update-check.json")
-         let beta = try #require(
-             ReleaseFeed.newest(
--                from: Self.feed(("v1.1.0-beta.3", true)), channel: .stableAndBeta, architecture: .current))
-+                from: Self.feed(("v1.1.0-beta.3", true)), channel: .stableAndBeta))
-         let cache: [String: Any] = [
-             "lastCheckedAt": Date.distantPast.timeIntervalSinceReferenceDate,
-             "latest": try JSONSerialization.jsonObject(with: JSONEncoder().encode(beta))
-@@ -64,7 +64,7 @@ struct UpdateTrackTests {
-             let version = tag.dropFirst()
-             return """
-                 {"tag_name":"\(tag)","prerelease":\(prerelease),"draft":false,"assets":[
--                    {"name":"Tinycast-Universal-\(version).zip","size":100,
-+                    {"name":"Tinycast-\(version).zip","size":100,
-                      "browser_download_url":"https://example.com/update.zip"}]}
-                 """
-         }
 diff --git a/Tinycast/App/TinycastApp.swift b/Tinycast/App/TinycastApp.swift
-index 20ab3b36ad169365c6ff1fdcf77509f704796f12..0c6caa033855f35d683a9e94ec93c15f0780391c 100644
+index abe8f588417158d745ee6afa84db3be011c87f96..82d8f17017d52ec59b8864282a1da2948bc6e849 100644
 --- a/Tinycast/App/TinycastApp.swift
 +++ b/Tinycast/App/TinycastApp.swift
-@@ -9,6 +9,7 @@ enum TinycastLaunch {
+@@ -13,6 +13,7 @@ enum TinycastLaunch {
          }
          LaunchedExecutable.pin()
          AppSettings.pinLanguage()
 +        RosebledDefaultsMigration.run()  // tinycast-rosebled: before either role builds AppCore
-         switch ProcessRole.current {
-         case .main: TinycastApp.main()
-         case .settings: SettingsApp.main()
+         if ProcessRole.current == .settings {
+             SettingsApp.main()
+         } else {
 diff --git a/Tinycast/Migrations/RosebledDefaultsMigration.swift b/Tinycast/Migrations/RosebledDefaultsMigration.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..7fb35fd42ca192a9d674ce51cc29ac3b422280ea
@@ -148,11 +102,24 @@ index 0000000000000000000000000000000000000000..7fb35fd42ca192a9d674ce51cc29ac3b
 +    }
 +}
 diff --git a/docs/migrations.md b/docs/migrations.md
-index 6b94b11334259ce9eb8f541704d4c50fa97228ef..79e13808a1380c619957ffaffefb16c309898925 100644
+index eea3bf19b4680ec84668c4faf6c6c5b62b5337ff..0c7ad5ed166c39c7e0249051820fc49bd9ddbbcc 100644
 --- a/docs/migrations.md
 +++ b/docs/migrations.md
-@@ -31,3 +31,4 @@ When the check fails, delete everything the row lists, then the row.
+@@ -31,6 +31,17 @@ commits, so cite its pull request rather than a branch commit.
+ | Keep                | The per-feed cache, file path, retry times and rate conversion tests.                                                                                                                                                                                                                                                                               |
+ | Verify              | Search for `pricesCoins` and `existingDownloadsKeepWorkingOffline`. Run `CurrencyRateStoreTests` and `CurrencyTests` with the normal full checks.                                                                                                                                                                                                   |
  
- | Migration | Repairs | Delete with it |
- | --------- | ------- | -------------- |
-+| `RosebledDefaultsMigration` | The fork's `roseblud*` `UserDefaults` keys, renamed `rosebled*` | `Tinycast/Migrations/RosebledDefaultsMigration.swift`, its `main()` call in `TinycastApp.swift`, and `RosebledDefaultsMigrationTests` |
++### Rosebled defaults (tinycast-rosebled)
++
++| Field               | Details |
++| ------------------- | ------- |
++| Added               | tinycast-rosebled patch `0112-rosebled-defaults` |
++| Purpose             | At launch, before either role builds `AppCore`, rename the fork's `roseblud*` `UserDefaults` keys to `rosebled*`. |
++| Safe to remove when | Every install has launched a build carrying it; one that skips it falls back to the defaults for those settings. |
++| Remove              | `Tinycast/Migrations/RosebledDefaultsMigration.swift`, its `main()` call in `Tinycast/App/TinycastApp.swift`, and `Tests/TinycastTests/Migrations/RosebledDefaultsMigrationTests.swift`. |
++| Keep                | The `rosebled*` keys themselves. |
++| Verify              | Search for `roseblud` and `RosebledDefaultsMigration`. |
++
+ ## Removed migrations
+ 
+ | Migration                       | Added                     | Removed                                                              |

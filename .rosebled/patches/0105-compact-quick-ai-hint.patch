@@ -41,10 +41,10 @@ index 0000000000000000000000000000000000000000..5c28198e880bf660166b4d79fb91a975
 +    }
 +}
 diff --git a/Tinycast/Palette/RootPaletteView.swift b/Tinycast/Palette/RootPaletteView.swift
-index 1deb30781373ecd13834895ee7961b6839ddcece..659a50c3056c11a39b8d625b16972697b1b9c826 100644
+index 48ff03469b000feb45896bcf9551f6566c7dd452..938bcde44a4f42830d7bc9da433d3886cdb6192b 100644
 --- a/Tinycast/Palette/RootPaletteView.swift
 +++ b/Tinycast/Palette/RootPaletteView.swift
-@@ -886,7 +886,8 @@ struct RootPaletteView: View {
+@@ -859,7 +859,8 @@ struct RootPaletteView: View {
              }
              if tabOpensChat {
                  headerGutter(width: metrics.spacing.md)
@@ -54,7 +54,7 @@ index 1deb30781373ecd13834895ee7961b6839ddcece..659a50c3056c11a39b8d625b16972697
              }
              if !isCollapsed, vm.mode == .clipboard {
                  headerGutter(width: metrics.spacing.md)
-@@ -985,7 +986,8 @@ struct RootPaletteView: View {
+@@ -945,7 +946,8 @@ struct RootPaletteView: View {
  
      /// Resolved through `PaletteTabAction`, so the hint cannot promise the wrong destination.
      private var tabOpensChat: Bool {
@@ -65,10 +65,10 @@ index 1deb30781373ecd13834895ee7961b6839ddcece..659a50c3056c11a39b8d625b16972697
              mode: vm.mode, aiEnabled: settings.aiEnabled,
              clipboardEnabled: settings.clipboardEnabled) == .ask
 diff --git a/docs/features/palette.md b/docs/features/palette.md
-index 477b5f7d99afd3eb7de645727e7a54176dd41b6c..b65e513b1d977b301cfa267a0b0a6de6a1a6a0c0 100644
+index 14d3a04cc3cb5ebe837ca8963ee6365bc625f90b..3353361e3c1a86444287752bc381a31de978c1d3 100644
 --- a/docs/features/palette.md
 +++ b/docs/features/palette.md
-@@ -182,7 +182,9 @@ Appearance, `SearchTextSize` in the plain `rosebledSearchTextSize` default): *La
+@@ -196,7 +196,9 @@ Appearance, `SearchTextSize` in the plain `rosebledSearchTextSize` default): *La
  Interface Size; the header height does not change, so the text only sits smaller in the same bar.
  `searchFieldWidth(for:)` measures with the same font, so a header accessory still follows the prompt.
  

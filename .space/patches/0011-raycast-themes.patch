@@ -1,16 +1,3 @@
-diff --git a/Scripts/raycast-runtime/src/api/components.js b/Scripts/raycast-runtime/src/api/components.js
-index bd3a512c6b59768a642948bd98722bfa523ed409..53e1a0424b700e929593a47b921030cea2ca3b9b 100644
---- a/Scripts/raycast-runtime/src/api/components.js
-+++ b/Scripts/raycast-runtime/src/api/components.js
-@@ -409,6 +409,8 @@ Action.OpenInBrowser = convenience("Action.OpenInBrowser", (props) => ({
- 
- Action.Open = convenience("Action.Open", (props) => ({
-   title: props.title,
-+  // tinycast-space: the host previews a raycast://theme target while its row is highlighted.
-+  target: typeof props.target === "string" ? props.target : undefined,
-   icon: props.icon ?? Icon.Document,
-   shortcut: props.shortcut,
-   style: props.style,
 diff --git a/Tinycast/App/AppCore+SettingsProcess.swift b/Tinycast/App/AppCore+SettingsProcess.swift
 index 312ec857324126cba37f2d346f00de729b792461..8b62faa77e40cc7c67f43ab853d28be3f38b491e 100644
 --- a/Tinycast/App/AppCore+SettingsProcess.swift
@@ -24,10 +11,10 @@ index 312ec857324126cba37f2d346f00de729b792461..8b62faa77e40cc7c67f43ab853d28be3
  
      /// Open chats follow a preset changed elsewhere, as they did when the pane ran here.
 diff --git a/Tinycast/App/AppCore.swift b/Tinycast/App/AppCore.swift
-index 66b62234d6269a57252927bf443691c42ccc18a6..6714eb5ce5aa3e8b96051a852fee741a3e71c096 100644
+index 01122487ef1ec407986302adca4401599e26ba59..e090b2a1cb956ac924f4a4bcc98e19c77dc852ef 100644
 --- a/Tinycast/App/AppCore.swift
 +++ b/Tinycast/App/AppCore.swift
-@@ -341,6 +341,7 @@ final class AppCore {
+@@ -426,6 +426,7 @@ final class AppCore {
  
      func start(launchedByUser: Bool) {
          Signposts.interval("AppCore.start") {
@@ -35,20 +22,20 @@ index 66b62234d6269a57252927bf443691c42ccc18a6..6714eb5ce5aa3e8b96051a852fee741a
              NSApp.setActivationPolicy(.accessory)
              dictationAudioDucker.recover()
              load()
-@@ -599,6 +600,8 @@ final class AppCore {
+@@ -680,6 +681,8 @@ final class AppCore {
              if !ConfettiOverlay.fire() { showMessage("🎉") }
              return
          }
 +        // tinycast-space: a theme link — ray.so, Raycast's Theme Studio, or the Theme command.
 +        if SpaceTheme.handle(url, in: self) { return }
-         if deepLinkCoordinator.handles(url) {
-             deepLinkCoordinator.open(url)
-             return
+         guard deepLinkCoordinator.handles(url) else { return }
+         deepLinkCoordinator.open(url)
+     }
 diff --git a/Tinycast/DesignSystem/PopoverMenu.swift b/Tinycast/DesignSystem/PopoverMenu.swift
-index f4cf448c123094488ee288a3a7ac6f42fb40b4df..d064965488162d6fcd1604c2344302ddd01955fb 100644
+index 45a866a0ca671bf9414fc3e5a6fce9c33a378355..6bf3115d4298d551fe3cee896143e15f3791f9b1 100644
 --- a/Tinycast/DesignSystem/PopoverMenu.swift
 +++ b/Tinycast/DesignSystem/PopoverMenu.swift
-@@ -132,7 +132,7 @@ struct PopoverMenu: View {
+@@ -157,7 +157,7 @@ struct PopoverMenu: View {
              attachedRadius: metrics.size.menuButton / 2)
          surfaceContent
              .frame(width: width ?? metrics.size.actionMenuWidth)
@@ -58,10 +45,10 @@ index f4cf448c123094488ee288a3a7ac6f42fb40b4df..d064965488162d6fcd1604c2344302dd
      }
  
 diff --git a/Tinycast/DesignSystem/Theme.swift b/Tinycast/DesignSystem/Theme.swift
-index 52247ac1ad87d35361a6f016192d56fb61cadeac..d8165497513fa23f45c15a662a96dedf95d4989f 100644
+index b097e09de5a7bd810ad62a142df5a8e5148fd9c0..e838e8c88178109784c8277fde1d329cd6de926c 100644
 --- a/Tinycast/DesignSystem/Theme.swift
 +++ b/Tinycast/DesignSystem/Theme.swift
-@@ -602,8 +602,14 @@ enum Theme {
+@@ -609,8 +609,15 @@ enum Theme {
          }
  
          /// The alpha ramp, inverted: white ink over the dark surface, black ink over the light one.
@@ -70,15 +57,16 @@ index 52247ac1ad87d35361a6f016192d56fb61cadeac..d8165497513fa23f45c15a662a96dedf
 +        static func ramp(dark: Double, light: Double, spaceRole: SpaceTheme.Role = .text) -> Color {
 +            // tinycast-space: a Raycast theme keeps the ramp's alphas and swaps its ink. Reading its
 +            // revision lets a view drawing the token redraw in place when the theme changes.
-+            SpaceTheme.observe()
-+            return Color(nsColor: NSColor(name: nil) {
-+                SpaceTheme.ink(spaceRole, in: $0, dark: dark, light: light)
-+                    ?? ($0.isDark ? .srgbInk(1, alpha: dark) : .srgbInk(0, alpha: light))
-+            })
++            SpaceTheme.token(dark: dark, light: light, role: spaceRole) {
++                Color(nsColor: NSColor(name: nil) {
++                    SpaceTheme.ink(spaceRole, in: $0, dark: dark, light: light)
++                        ?? ($0.isDark ? .srgbInk(1, alpha: dark) : .srgbInk(0, alpha: light))
++                })
++            }
          }
  
          static let panelScrim = adaptive(dark: .srgbInk(0, alpha: 0.40), light: .srgbInk(1, alpha: 0.55))
-@@ -623,7 +629,7 @@ enum Theme {
+@@ -630,7 +637,7 @@ enum Theme {
              dark: .srgbInk(0, alpha: 0.18), light: .srgbInk(0, alpha: 0.18))
  
          /// Selection fill, shared by every list so they look identical.
@@ -87,7 +75,7 @@ index 52247ac1ad87d35361a6f016192d56fb61cadeac..d8165497513fa23f45c15a662a96dedf
          static let rowHover = ramp(dark: 0.05, light: 0.045)
          static let emojiCell = ramp(dark: 0.045, light: 0.04)
          static let emojiHoverBorder = ramp(dark: 0.42, light: 0.34)
-@@ -802,6 +808,6 @@ enum Theme {
+@@ -809,6 +816,6 @@ enum Theme {
  
  extension View {
      func frosted(in shape: some Shape) -> some View {
@@ -95,69 +83,6 @@ index 52247ac1ad87d35361a6f016192d56fb61cadeac..d8165497513fa23f45c15a662a96dedf
 +        glassEffect(SpaceTheme.tinted(.regular).interactive(), in: shape)  // tinycast-space
      }
  }
-diff --git a/Tinycast/Features/Extensions/Service/ExtensionHostBridge.swift b/Tinycast/Features/Extensions/Service/ExtensionHostBridge.swift
-index 8011643d79b0f8fe10e8ca8789d061a1c7d09f56..9eddaf9ef1459259730ff8f105c89b397a7b9cb4 100644
---- a/Tinycast/Features/Extensions/Service/ExtensionHostBridge.swift
-+++ b/Tinycast/Features/Extensions/Service/ExtensionHostBridge.swift
-@@ -121,6 +121,9 @@ enum ExtensionHostError: LocalizedError {
- 
- @MainActor
- final class ExtensionHostBridge: ExtensionHostAPI {
-+    /// tinycast-space: Raycast Explorer closes the window right after opening a theme link, but the
-+    /// link now asks first, in a dialog over the window, so the close that follows is skipped.
-+    private var keepsWindowUntil = Date.distantPast
-     weak var context: ExtensionHostContext?
-     private let clipboardStore: ClipboardStore
-     private let fetcher: ExtensionFetcher
-@@ -358,6 +361,7 @@ final class ExtensionHostBridge: ExtensionHostAPI {
-         guard context?.activeLaunchType != .background else { return nil }
-         switch method {
-         case "close":
-+            guard Date.now > keepsWindowUntil else { return nil }  // tinycast-space
-             let options = arguments.first?.objectValue ?? [:]
-             context?.closeMainWindow(clearRootSearch: options["clearRootSearch"]?.boolValue ?? false)
-         case "popToRoot":
-@@ -554,6 +558,12 @@ final class ExtensionHostBridge: ExtensionHostAPI {
- 
-     /// A command URL runs it when installed; every other Raycast URL just brings the palette back.
-     private func openRaycastURL(_ url: URL) {
-+        // tinycast-space: a theme or confetti link goes where an outside `open` lands, in AppCore.
-+        if ["theme", "confetti"].contains(url.host()?.lowercased() ?? "") {
-+            if RaycastThemeLink(url: url)?.applies == false { keepsWindowUntil = .now + 1 }
-+            NSApp.delegate?.application?(NSApp, open: [url])
-+            return
-+        }
-         if let link = ExtensionDeepLink.parse(url: url), (try? context?.launch(link)) != nil {
-             return
-         }
-diff --git a/Tinycast/Features/Extensions/UI/ExtensionActionsPanel.swift b/Tinycast/Features/Extensions/UI/ExtensionActionsPanel.swift
-index d9e96d7a9f5cd8d5babe8368b32a87a340cd8999..e6cfb20f8b39b0e040efb15e5c39ee2e13960a50 100644
---- a/Tinycast/Features/Extensions/UI/ExtensionActionsPanel.swift
-+++ b/Tinycast/Features/Extensions/UI/ExtensionActionsPanel.swift
-@@ -90,7 +90,7 @@ struct ExtensionActionsPanel: View {
-             return .handled
-         }
-         .frame(width: panel.width)
--        .glassEffect(.regular, in: shape)
-+        .glassEffect(SpaceTheme.tinted(.regular), in: shape)  // tinycast-space
-         .clipShape(shape)
-     }
- 
-diff --git a/Tinycast/Features/Extensions/UI/ExtensionImage.swift b/Tinycast/Features/Extensions/UI/ExtensionImage.swift
-index 27b4572c4deb73a41a351691da37783dd96b6b34..d6254cb267c37b20e4ccf4c25915645d852872a4 100644
---- a/Tinycast/Features/Extensions/UI/ExtensionImage.swift
-+++ b/Tinycast/Features/Extensions/UI/ExtensionImage.swift
-@@ -173,7 +173,9 @@ enum ExtensionImage {
- 
-     private static func color(named raw: String) -> Color? {
-         // Extensions also pass raw CSS, in every notation `ColorValue` reads.
--        palette[raw]
-+        // tinycast-space: under a Raycast theme, `Color.Red` and friends are the theme's own.
-+        SpaceTheme.namedColor(raw, fallback: palette[raw])
-+            ?? palette[raw]
-             ?? ColorValue.parse(raw).map {
-                 Color(.sRGB, red: $0.red, green: $0.green, blue: $0.blue, opacity: $0.alpha)
-             }
 diff --git a/Tinycast/Features/Launcher/UI/CompactBar.swift b/Tinycast/Features/Launcher/UI/CompactBar.swift
 index 56c87c60a8be2d42f44688d4bf4aa4b25b76ed8f..271a13397f9cfc2dc6cc905e3624771aaade4fc6 100644
 --- a/Tinycast/Features/Launcher/UI/CompactBar.swift
@@ -1257,214 +1182,12 @@ index 0000000000000000000000000000000000000000..c740982b6c5e7c240f1810cce5e11530
 +            ]),
 +    ]
 +}
-diff --git a/Tinycast/Features/Settings/RaycastThemeCommand.swift b/Tinycast/Features/Settings/RaycastThemeCommand.swift
-new file mode 100644
-index 0000000000000000000000000000000000000000..b568e94ed648225b9013d8fba774ba5ff29351ea
---- /dev/null
-+++ b/Tinycast/Features/Settings/RaycastThemeCommand.swift
-@@ -0,0 +1,196 @@
-+import AppKit
-+
-+/// tinycast-space: the Theme command — a small extension Tinycast writes into its own extensions
-+/// folder, so picking a theme needs no new palette mode. Its rows offer `tinycast://theme` links,
-+/// so the palette previews each one as it is highlighted (`RaycastThemeLinkPreview`), and their
-+/// `apply=1` makes ↵ switch at once. The installed themes reach it as `assets/themes.json`.
-+enum RaycastThemeCommand {
-+    static let folderName = "tinycast-space-themes"
-+
-+    private static var folder: URL {
-+        ExtensionCatalog.extensionsDirectory().appendingPathComponent(folderName, isDirectory: true)
-+    }
-+
-+    /// Writes the extension when it is missing or older than this build's, then the theme list.
-+    @MainActor static func install() {
-+        let fm = FileManager.default
-+        let assets = folder.appendingPathComponent("assets", isDirectory: true)
-+        try? fm.createDirectory(at: assets, withIntermediateDirectories: true)
-+        write(manifest, to: folder.appendingPathComponent("package.json"))
-+        write(script, to: folder.appendingPathComponent("theme.js"))
-+        let icon = assets.appendingPathComponent("icon.png")
-+        if !fm.fileExists(atPath: icon.path), let png = renderIcon() { try? png.write(to: icon) }
-+        publish()
-+    }
-+
-+    /// The installed themes and what each slot holds, for the command to list.
-+    @MainActor static func publish() {
-+        let slots = RaycastTheme.Appearance.allCases.map { SpaceTheme.theme(for: $0) }.compactMap { $0 }
-+        var themes = SpaceTheme.imported
-+        for theme in slots where !themes.contains(where: { $0.id == theme.id }) { themes.append(theme) }
-+        let payload: [String: Any] = [
-+            "light": SpaceTheme.theme(for: .light)?.id as Any,
-+            "dark": SpaceTheme.theme(for: .dark)?.id as Any,
-+            "themes": themes.map {
-+                [
-+                    "name": $0.name, "author": $0.author, "appearance": $0.appearance.rawValue,
-+                    "colors": $0.colors
-+                ]
-+            }
-+        ]
-+        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]) else {
-+            return
-+        }
-+        let url = folder.appendingPathComponent("assets/themes.json")
-+        guard (try? Data(contentsOf: url)) != data else { return }
-+        try? data.write(to: url, options: .atomic)
-+    }
-+
-+    private static func write(_ text: String, to url: URL) {
-+        let data = Data(text.utf8)
-+        guard (try? Data(contentsOf: url)) != data else { return }
-+        try? data.write(to: url, options: .atomic)
-+    }
-+
-+    private static func renderIcon() -> Data? {
-+        let side: CGFloat = 128
-+        let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
-+            let tile = NSBezierPath(roundedRect: rect.insetBy(dx: 4, dy: 4), xRadius: 28, yRadius: 28)
-+            NSGradient(
-+                colors: [
-+                    NSColor(srgbRed: 0.55, green: 0.36, blue: 0.96, alpha: 1),
-+                    NSColor(srgbRed: 0.93, green: 0.36, blue: 0.62, alpha: 1)
-+                ])?
-+                .draw(in: tile, angle: -60)
-+            let config = NSImage.SymbolConfiguration(pointSize: 64, weight: .semibold)
-+                .applying(.init(paletteColors: [.white]))
-+            guard
-+                let symbol = NSImage(systemSymbolName: "paintpalette.fill", accessibilityDescription: nil)?
-+                    .withSymbolConfiguration(config)
-+            else { return true }
-+            let size = symbol.size
-+            symbol.draw(in: NSRect(
-+                x: (side - size.width) / 2, y: (side - size.height) / 2,
-+                width: size.width, height: size.height))
-+            return true
-+        }
-+        guard let tiff = image.tiffRepresentation else { return nil }
-+        return NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
-+    }
-+
-+    private static let manifest = """
-+        {
-+          "name": "tinycast-space-themes",
-+          "title": "Themes",
-+          "description": "Switch between your installed Raycast themes. Part of Tinycast Space Edition.",
-+          "icon": "icon.png",
-+          "author": "tinycast-space",
-+          "categories": ["System"],
-+          "license": "AGPL-3.0",
-+          "platforms": ["macOS"],
-+          "commands": [
-+            {
-+              "name": "theme",
-+              "title": "Theme",
-+              "subtitle": "Themes",
-+              "description": "Pick a light or dark theme; the window previews each one as you move.",
-+              "mode": "view"
-+            }
-+          ]
-+        }
-+
-+        """
-+
-+    private static let script = """
-+        "use strict";
-+        // Written by Tinycast Space Edition (RaycastThemeCommand.swift) on every launch; edits are lost.
-+        Object.defineProperty(exports, "__esModule", { value: true });
-+        const { List, ActionPanel, Action, Icon, environment, closeMainWindow } = require("@raycast/api");
-+        const { jsx } = require("react/jsx-runtime");
-+        const fs = require("fs");
-+        const path = require("path");
-+
-+        function load() {
-+          const files = [
-+            path.join(environment.assetsPath || "", "themes.json"),
-+            path.join(__dirname, "assets", "themes.json"),
-+          ];
-+          for (const file of files) {
-+            try {
-+              return JSON.parse(fs.readFileSync(file, "utf8"));
-+            } catch {}
-+          }
-+          return { light: null, dark: null, themes: [] };
-+        }
-+
-+        const q = encodeURIComponent;
-+        const capital = (s) => s[0].toUpperCase() + s.slice(1);
-+        const themeID = (t) => (t.author ? `${t.name} · ${t.author}` : t.name);
-+        const link = (t) =>
-+          `tinycast://theme?apply=1&version=1&name=${q(t.name)}&author=${q(t.author)}` +
-+          `&appearance=${t.appearance}&colors=${t.colors.map(q).join(",")}`;
-+        const swatch = (t) =>
-+          "data:image/svg+xml," +
-+          q(
-+            `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><defs>` +
-+              `<linearGradient id="g" x1="0" x2="0" y1="0" y2="1">` +
-+              `<stop offset="0%" stop-color="${t.colors[0]}"/>` +
-+              `<stop offset="100%" stop-color="${t.colors[1]}"/></linearGradient></defs>` +
-+              `<circle cx="12" cy="12" r="10" fill="url(#g)"` +
-+              ` stroke="${t.colors[2]}" stroke-opacity="0.35"/>` +
-+              `<circle cx="12" cy="12" r="3.5" fill="${t.colors[3]}"/></svg>`,
-+          );
-+
-+        function row(slot, current, theme) {
-+          const id = theme ? themeID(theme) : null;
-+          const inUse = current === id;
-+          return jsx(
-+            List.Item,
-+            {
-+              id: `${slot}:${id ?? "tinycast"}`,
-+              title: theme ? theme.name : "Tinycast",
-+              subtitle: theme ? theme.author : "No theme",
-+              icon: theme ? swatch(theme) : Icon.Circle,
-+              keywords: [slot, ...(theme ? [theme.author] : [])],
-+              accessories: inUse ? [{ icon: Icon.Checkmark, tooltip: "In use" }] : [],
-+              actions: jsx(ActionPanel, {
-+                children: jsx(Action.Open, {
-+                  title: `Use as ${capital(slot)} Theme`,
-+                  icon: Icon.Brush,
-+                  target: theme ? link(theme) : `tinycast://theme?apply=1&none=${slot}`,
-+                  onOpen: () => closeMainWindow(),
-+                }),
-+              }),
-+            },
-+            `${slot}:${id ?? "tinycast"}`,
-+          );
-+        }
-+
-+        function Command() {
-+          const data = load();
-+          const now = environment.appearance === "dark" ? "dark" : "light";
-+          const slots = now === "dark" ? ["dark", "light"] : ["light", "dark"];
-+          return jsx(List, {
-+            searchBarPlaceholder: "Search installed themes",
-+            selectedItemId: `${now}:${data[now] ?? "tinycast"}`,
-+            // Tinycast seeds selectedItemId only for a list that also reports selection changes.
-+            onSelectionChange: () => {},
-+            children: slots.map((slot) =>
-+              jsx(
-+                List.Section,
-+                {
-+                  title: `${capital(slot)} Themes`,
-+                  children: [null, ...data.themes.filter((t) => t.appearance === slot)].map((theme) =>
-+                    row(slot, data[slot] ?? null, theme),
-+                  ),
-+                },
-+                slot,
-+              ),
-+            ),
-+          });
-+        }
-+
-+        exports.default = Command;
-+
-+        """
-+}
 diff --git a/Tinycast/Features/Settings/RaycastThemeCore.swift b/Tinycast/Features/Settings/RaycastThemeCore.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..8c27ab8ee0cbc867ee5e0afdf0af3c9f933f446c
+index 0000000000000000000000000000000000000000..fdcb6c0719a3764c6bcd2aae7174eabe1a1da73a
 --- /dev/null
 +++ b/Tinycast/Features/Settings/RaycastThemeCore.swift
-@@ -0,0 +1,306 @@
+@@ -0,0 +1,332 @@
 +import AppKit
 +import Observation
 +import SwiftUI
@@ -1641,6 +1364,32 @@ index 0000000000000000000000000000000000000000..8c27ab8ee0cbc867ee5e0afdf0af3c9f
 +
 +    static func observe() { _ = revision.value }
 +
++    /// One color per token until the next revision: AppKit views that compare colors before
++    /// setting them (a field's placeholder) see no change between theme switches, so a redraw
++    /// never resets a field that is being edited.
++    static func token(dark: Double, light: Double, role: Role, make: () -> Color) -> Color {
++        let current = revision.value
++        let key = TokenKey(dark: dark, light: light, role: role)
++        return tokens.withLock { cache in
++            if cache.revision != current { cache = TokenCache(revision: current) }
++            if let color = cache.colors[key] { return color }
++            let color = make()
++            cache.colors[key] = color
++            return color
++        }
++    }
++
++    private struct TokenKey: Hashable, Sendable {
++        let dark: Double, light: Double, role: Role
++    }
++
++    private struct TokenCache: @unchecked Sendable {
++        var revision: Int
++        var colors: [TokenKey: Color] = [:]
++    }
++
++    private static let tokens = Mutex(TokenCache(revision: -1))
++
 +    static let state = Mutex(
 +        Palettes(
 +            light: theme(for: .light).map(RaycastThemePalette.init),
@@ -1773,10 +1522,10 @@ index 0000000000000000000000000000000000000000..8c27ab8ee0cbc867ee5e0afdf0af3c9f
 +}
 diff --git a/Tinycast/Features/Settings/RaycastThemeSwitching.swift b/Tinycast/Features/Settings/RaycastThemeSwitching.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..d7eedaefe9f8a16bbc5464d1340f2d86e261be36
+index 0000000000000000000000000000000000000000..222ebb0c06fa000d699340098aba9734012a0d20
 --- /dev/null
 +++ b/Tinycast/Features/Settings/RaycastThemeSwitching.swift
-@@ -0,0 +1,218 @@
+@@ -0,0 +1,186 @@
 +import AppKit
 +import SwiftUI
 +
@@ -1785,7 +1534,6 @@ index 0000000000000000000000000000000000000000..d7eedaefe9f8a16bbc5464d1340f2d86
 +extension SpaceTheme {
 +    /// At launch: the Theme command's extension.
 +    @MainActor static func start() {
-+        RaycastThemeCommand.install()
 +    }
 +
 +    /// The other process (Settings runs in its own) changed the shared defaults: a slot or the
@@ -1822,14 +1570,12 @@ index 0000000000000000000000000000000000000000..d7eedaefe9f8a16bbc5464d1340f2d86
 +        state.withLock {
 +            if slot == .dark { $0.dark = palette } else { $0.light = palette }
 +        }
-+        RaycastThemeCommand.publish()
 +        repaint()
 +    }
 +
 +    /// Kept in the imported list, newest first, without touching either slot.
 +    @MainActor static func add(_ theme: RaycastTheme) {
 +        encode([theme] + imported.filter { $0.id != theme.id }, forKey: importedKey)
-+        RaycastThemeCommand.publish()
 +    }
 +
 +    /// A theme from a link: kept in the imported list and put in its slot.
@@ -1840,7 +1586,6 @@ index 0000000000000000000000000000000000000000..d7eedaefe9f8a16bbc5464d1340f2d86
 +
 +    @MainActor static func remove(_ theme: RaycastTheme) {
 +        encode(imported.filter { $0.id != theme.id }, forKey: importedKey)
-+        RaycastThemeCommand.publish()
 +        if self.theme(for: theme.appearance)?.id == theme.id { select(nil, for: theme.appearance) }
 +    }
 +
@@ -1967,36 +1712,8 @@ index 0000000000000000000000000000000000000000..d7eedaefe9f8a16bbc5464d1340f2d86
 +            }
 +    }
 +}
-+
-+/// tinycast-space: previews the theme an extension row offers — Raycast Explorer's *Add to
-+/// Raycast* is an `Action.Open` on a `raycast://theme` link — on the palette while it is highlighted.
-+struct RaycastThemeLinkPreview: ViewModifier {
-+    let screen: ExtensionScreen
-+    let selection: Int
-+
-+    func body(content: Content) -> some View {
-+        content
-+            .onChange(of: target(at: selection), initial: true) { _, target in
-+                SpaceTheme.preview(target, in: NSApp.keyWindow)
-+            }
-+            .onDisappear { SpaceTheme.preview(nil, in: nil) }
-+    }
-+
-+    private func target(at index: Int) -> RaycastThemeLink.Target? {
-+        screen.actionPanel(forItemAt: index).flatMap(Self.themeLink)?.target
-+    }
-+
-+    private static func themeLink(in node: RenderNode) -> RaycastThemeLink? {
-+        if let target = node.props["target"]?.stringValue, let url = URL(string: target),
-+            let link = RaycastThemeLink(url: url)
-+        {
-+            return link
-+        }
-+        return node.children.lazy.compactMap(themeLink).first
-+    }
-+}
 diff --git a/Tinycast/Features/Settings/SettingsSearchCatalog.swift b/Tinycast/Features/Settings/SettingsSearchCatalog.swift
-index 0438971c573aa8354117bb521b8e9d18adbeb652..54c656b83c0d41ecb5aaa93afad8fb1140e325e4 100644
+index 9380880c05b683773f44bad1ebe85c2bd05f3464..2d4ebee0f5dcb42f98f3e68a1b92bfe16653b1c2 100644
 --- a/Tinycast/Features/Settings/SettingsSearchCatalog.swift
 +++ b/Tinycast/Features/Settings/SettingsSearchCatalog.swift
 @@ -147,6 +147,18 @@ enum SettingsSearchCatalog {
@@ -2019,27 +1736,18 @@ index 0438971c573aa8354117bb521b8e9d18adbeb652..54c656b83c0d41ecb5aaa93afad8fb11
              .generalAppearance, "Show animations",
              keywords: ["motion", "transitions", "reduce motion", "effects", "instant"]),
 diff --git a/Tinycast/Palette/RootPaletteView.swift b/Tinycast/Palette/RootPaletteView.swift
-index ad74113467d676eaf5c7c9c5f06920165b80a1d3..06866ceb10321a9a27ce174e5f285f18d8815fac 100644
+index 4cd514958a57d3f82a11beb76ee3e596d8f06478..e768f5e5c003988a29c5f70b52859c0fd9d4a484 100644
 --- a/Tinycast/Palette/RootPaletteView.swift
 +++ b/Tinycast/Palette/RootPaletteView.swift
-@@ -372,6 +372,7 @@ struct RootPaletteView: View {
+@@ -366,6 +366,7 @@ struct RootPaletteView: View {
                  )
                  // The window's frame is the size source, so the glass and clip stay matched.
                  .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-+                .modifier(SpaceThemeBackdrop(collapsed: isCollapsed, capsuleWidth: themeCapsuleWidth))  // tinycast-space
-                 .background(isCollapsed ? .clear : Theme.Colors.panelScrim)
++                .modifier(SpaceThemeBackdrop(collapsed: bareWindow, capsuleWidth: themeCapsuleWidth))  // tinycast-space
+                 .background(bareWindow ? .clear : Theme.Colors.panelScrim)
                  // Square, as rounded glass feathers its edge; the clip alone cuts a crisp corner.
                  .background {
-@@ -491,6 +492,8 @@ struct RootPaletteView: View {
-                 extensions.dispatch(handler: handler, arguments: [vm.query])
-             }
-             .modifier(ExtensionSelectionForwarder(screen: extensionScreen, selection: vm.selection))
-+            // tinycast-space: a highlighted row offering a raycast://theme link previews it.
-+            .modifier(RaycastThemeLinkPreview(screen: extensionScreen, selection: vm.selection))
-             // A narrower list means the old index points at a different row, or at none.
-             .onChange(of: vm.clipboardFilter) { land(restoringSelection: true) }
-             // The filter is part of the query, so narrowing re-runs it rather than thinning rows.
-@@ -1853,3 +1856,10 @@ private struct HeaderBackButton: View {
+@@ -1864,3 +1865,10 @@ private struct HeaderBackButton: View {
          .help(help)
      }
  }

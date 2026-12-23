@@ -1,14 +1,14 @@
-diff --git a/Tests/TinycastTests/Clipboard/ClipboardTests.swift b/Tests/TinycastTests/Clipboard/ClipboardTests.swift
-index 30df80d13b6f908e8d9ca5aa1ef38af1ef9dff39..6e4ff7aed0b8758b9ed56725c8cb281f4999a3e4 100644
---- a/Tests/TinycastTests/Clipboard/ClipboardTests.swift
-+++ b/Tests/TinycastTests/Clipboard/ClipboardTests.swift
-@@ -563,3 +563,32 @@ extension ClipboardTests {
+diff --git a/Tests/TinycastTests/Features/Clipboard/ClipboardTests.swift b/Tests/TinycastTests/Features/Clipboard/ClipboardTests.swift
+index 84e912495b8673860324b9194a9facf2aff1ac71..7e04dc76ba0aa78c9db0c8a5b88ae96586144a84 100644
+--- a/Tests/TinycastTests/Features/Clipboard/ClipboardTests.swift
++++ b/Tests/TinycastTests/Features/Clipboard/ClipboardTests.swift
+@@ -568,3 +568,32 @@ extension ClipboardSuite.ClipboardTests {
          #expect(texts(in: history.store, filter: .file) == ["/Users/me/Desktop/Report.pdf"])
      }
  }
 +
 +/// ⌘1–9 reach past the pins: pinned slots keep their meaning, unpinned rows continue the numbering.
-+extension ClipboardTests {
++extension ClipboardSuite.ClipboardTests {
 +    @Test(arguments: [
 +        (3, "", "plain text" as String?), (4, "", nil), (0, "plain", "plain text")
 +    ])
@@ -77,7 +77,7 @@ index 538acf14fd1efcd031ec448ef695db18cb8c9544..d01e9cd13784758d27ae3cd9f278903e
          }
          core.clipboardCoordinator.activate(item)
 diff --git a/Tinycast/Features/Clipboard/UI/ClipboardView.swift b/Tinycast/Features/Clipboard/UI/ClipboardView.swift
-index 94626e5f0829b0523fc1688d5c9deabef151002f..5a37df1ed9093a27eb608fe044bbc6e0d16f6281 100644
+index 7eaa05b169e14b185e44eca566769ce58b65aa51..0ecef7c8a31d86da6bf473d39570a5598d2f6f10 100644
 --- a/Tinycast/Features/Clipboard/UI/ClipboardView.swift
 +++ b/Tinycast/Features/Clipboard/UI/ClipboardView.swift
 @@ -36,17 +36,18 @@ struct ClipboardList: View {

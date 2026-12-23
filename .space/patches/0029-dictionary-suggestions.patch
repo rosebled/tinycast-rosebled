@@ -1,8 +1,8 @@
-diff --git a/Tests/TinycastTests/Dictionary/DictionarySessionTests.swift b/Tests/TinycastTests/Dictionary/DictionarySessionTests.swift
+diff --git a/Tests/TinycastTests/Features/Dictionary/DictionarySessionTests.swift b/Tests/TinycastTests/Features/Dictionary/DictionarySessionTests.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..0f9627494b98e13a64b2cb6a09e8b3f83dc17167
 --- /dev/null
-+++ b/Tests/TinycastTests/Dictionary/DictionarySessionTests.swift
++++ b/Tests/TinycastTests/Features/Dictionary/DictionarySessionTests.swift
 @@ -0,0 +1,77 @@
 +import Foundation
 +import Testing

@@ -1,6 +1,6 @@
 diff --git a/Tests/TinycastTests/Palette/SnippetDraftTests.swift b/Tests/TinycastTests/Palette/SnippetDraftTests.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..2eab753f23dc61404c1bb6c63fd318ef685c8f40
+index 0000000000000000000000000000000000000000..c628ec3774115948709d4895d1db2ca79de76d28
 --- /dev/null
 +++ b/Tests/TinycastTests/Palette/SnippetDraftTests.swift
 @@ -0,0 +1,38 @@
@@ -12,7 +12,7 @@ index 0000000000000000000000000000000000000000..2eab753f23dc61404c1bb6c63fd318ef
 +@MainActor
 +struct SnippetDraftTests {
 +    @Test func closingASnippetDraftRestoresTheClipboardQuerySelectionAndFilter() {
-+        let state = PaletteNavigationTests.searchingLauncher()
++        let state = PaletteSuite.PaletteNavigationTests.searchingLauncher()
 +        state.push(mode: .clipboard)
 +        state.query = "reusable"
 +        state.selection = 3
@@ -31,14 +31,14 @@ index 0000000000000000000000000000000000000000..2eab753f23dc61404c1bb6c63fd318ef
 +    }
 +
 +    @Test(arguments: [
-+        PaletteShortcutTests.Chord(
++        PaletteSuite.PaletteShortcutTests.Chord(
 +            testDescription: "⌘S saves a clipboard entry as a snippet", key: "s", command: true,
 +            expected: .saveAsSnippet),
-+        PaletteShortcutTests.Chord(
++        PaletteSuite.PaletteShortcutTests.Chord(
 +            testDescription: "⇧⌘S is no row chord", key: "s", command: true, shift: true, expected: nil),
-+        PaletteShortcutTests.Chord(testDescription: "a bare S stays with the search field", key: "s", expected: nil)
++        PaletteSuite.PaletteShortcutTests.Chord(testDescription: "a bare S stays with the search field", key: "s", expected: nil)
 +    ])
-+    func saveAsSnippetChord(_ chord: PaletteShortcutTests.Chord) {
++    func saveAsSnippetChord(_ chord: PaletteSuite.PaletteShortcutTests.Chord) {
 +        #expect(chord.shortcut == chord.expected)
 +    }
 +}
@@ -198,26 +198,25 @@ index 1cf4e2e18cc042ed8305b18889bebc7047deaecc..72afad026b0e6fa4d2e11e77a5637f0c
          case .commandDelete, .pasteFile, .quit, .forceQuit, .hideApp, .restart, .pin, .favoriteSlot,
              .continueInChat:
 diff --git a/Tinycast/Palette/PaletteState.swift b/Tinycast/Palette/PaletteState.swift
-index cecb7a91f7ffa5941967973f8eaf184112b0f4f1..802ff3ded690e000f99549c5ac69cca79750bfb6 100644
+index a2e897f6182732f3a4cbe65109552a0ade615442..74545d50987a8ca1124bf3bc37a2abd6542dd245 100644
 --- a/Tinycast/Palette/PaletteState.swift
 +++ b/Tinycast/Palette/PaletteState.swift
-@@ -5,6 +5,8 @@ struct PaletteFrame: Equatable {
-     let mode: PaletteMode
+@@ -7,6 +7,8 @@ struct PaletteFrame: Equatable {
      let query: String
      let selection: Int
+     var launcherRowID: String?
 +    /// tinycast-space: a clipboard screen is left and returned to with its filter.
 +    var clipboardFilter: ClipboardFilter = .all
  }
  
  @MainActor
-@@ -114,14 +116,23 @@ final class PaletteState {
- 
-     func push(mode: PaletteMode) {
-         if !self.mode.isNativeEditor {
--            backStack.append(PaletteFrame(mode: self.mode, query: query, selection: selection))
-+            backStack.append(
-+                PaletteFrame(
-+                    mode: self.mode, query: query, selection: selection, clipboardFilter: clipboardFilter))
+@@ -170,14 +172,22 @@ final class PaletteState {
+             backStack.append(
+                 PaletteFrame(
+                     mode: self.mode, query: query, selection: selection,
+-                    launcherRowID: self.mode == .launcher ? launchingEntryID : nil))
++                    launcherRowID: self.mode == .launcher ? launchingEntryID : nil,
++                    clipboardFilter: clipboardFilter))
          }
          replace(mode: mode)
      }
@@ -225,7 +224,7 @@ index cecb7a91f7ffa5941967973f8eaf184112b0f4f1..802ff3ded690e000f99549c5ac69cca7
 +    /// Lands on a row that moved while the screen was away.
 +    func restoreSelection(_ index: Int) {
 +        selection = index
-+        restoredSelection = index
++        restoredRow = (index, nil)
 +    }
 +
      func pop(preservingSelection: Bool = false) -> Bool {
@@ -234,8 +233,8 @@ index cecb7a91f7ffa5941967973f8eaf184112b0f4f1..802ff3ded690e000f99549c5ac69cca7
 +        clipboardFilter = frame.clipboardFilter
          query = frame.query
          selection = frame.selection
-         restoredSelection = preservingSelection ? frame.selection : nil
-@@ -132,7 +143,9 @@ final class PaletteState {
+         if preservingSelection || frame.mode == .launcher {
+@@ -190,7 +200,9 @@ final class PaletteState {
  
      /// Tab's step deeper into the ring: the screen crossed from is the step back, query and all.
      func pushCarryingQuery(mode: PaletteMode) {
@@ -247,10 +246,10 @@ index cecb7a91f7ffa5941967973f8eaf184112b0f4f1..802ff3ded690e000f99549c5ac69cca7
      }
  
 diff --git a/Tinycast/Palette/RootPaletteView.swift b/Tinycast/Palette/RootPaletteView.swift
-index 932e3bc193335130e1210fdcaacbed2f105f81d2..8c5c02417a6aad724cea2e975fd5f643a610519e 100644
+index a4e2dc228dd2eef3c6748a09252a3298cd4e66c3..3bee25756e7aa204b610fa8995d837f1e251115d 100644
 --- a/Tinycast/Palette/RootPaletteView.swift
 +++ b/Tinycast/Palette/RootPaletteView.swift
-@@ -502,7 +502,8 @@ struct RootPaletteView: View {
+@@ -484,7 +484,8 @@ struct RootPaletteView: View {
                  fileSearch.search(vm.query, filter: vm.fileSearchFilter)
              }
              .onChange(of: vm.mode) {

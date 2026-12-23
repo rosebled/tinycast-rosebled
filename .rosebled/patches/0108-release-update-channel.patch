@@ -1,15 +1,15 @@
-diff --git a/Tests/TinycastTests/Updates/UpdatesTests.swift b/Tests/TinycastTests/Updates/UpdatesTests.swift
-index 7f88807f9e652751396fcbaad1194265374d4dfb..8c0355644faba8bf7f67d2e8541d2c509b56cb4f 100644
---- a/Tests/TinycastTests/Updates/UpdatesTests.swift
-+++ b/Tests/TinycastTests/Updates/UpdatesTests.swift
-@@ -65,6 +65,7 @@ struct UpdatesTests {
+diff --git a/Tests/TinycastTests/Features/Updates/UpdatesTests.swift b/Tests/TinycastTests/Features/Updates/UpdatesTests.swift
+index 4a33d3911d2d78ff6d576964f5fdd568b5b1172a..ee154283bd7713884483743bd8bccb2b82211d10 100644
+--- a/Tests/TinycastTests/Features/Updates/UpdatesTests.swift
++++ b/Tests/TinycastTests/Features/Updates/UpdatesTests.swift
+@@ -67,6 +67,7 @@ extension UpdatesSuite {
  
-     @Test(arguments: [
-         (String?.some("com.abueammar.tinycast"), ReleaseChannel.stable, true),
-+        ("com.tinycast.app", .stable, true),  // tinycast-rosebled: the fork's release bundle
-         ("com.abueammar.tinycast.beta", .beta, true),
-         ("com.abueammar.tinycast.dev", .development, false),
-         (String?.none, .development, false)
+         @Test(arguments: [
+             (String?.some("com.abueammar.tinycast"), ReleaseChannel.stable, true),
++            ("com.tinycast.app", .stable, true),  // tinycast-rosebled: the fork's release bundle
+             ("com.abueammar.tinycast.beta", .beta, true),
+             ("com.abueammar.tinycast.dev", .development, false),
+             (String?.none, .development, false)
 diff --git a/Tinycast/Features/Updates/Model/ReleaseChannel.swift b/Tinycast/Features/Updates/Model/ReleaseChannel.swift
 index fb06c317ec3b4938b442e3731603a4e79f460db8..4dcc7fe401d157663cef50d3affb46928821a831 100644
 --- a/Tinycast/Features/Updates/Model/ReleaseChannel.swift
@@ -24,10 +24,10 @@ index fb06c317ec3b4938b442e3731603a4e79f460db8..4dcc7fe401d157663cef50d3affb4692
          default: self = .development
          }
 diff --git a/docs/features/updates.md b/docs/features/updates.md
-index 990f0b1a4a61460699583d46d1cd267d6656e306..f70430dcf81f6c1baaee5a2c97b642780eed41f4 100644
+index c435185fcefb5e14b429b5b40be189930a7ca56a..57488616706e8f7d2da74fd2cf14b84a6c850a01 100644
 --- a/docs/features/updates.md
 +++ b/docs/features/updates.md
-@@ -82,6 +82,9 @@ the header row. It cannot reuse `ExtensionToastPill`, because extension views st
+@@ -81,6 +81,9 @@ the header row.
  | `com.abueammar.tinycast.beta` | `.beta`        | prereleases |
  | anything else                 | `.development` | nothing     |
  

@@ -1,17 +1,17 @@
 diff --git a/Tinycast/Palette/RootPaletteView.swift b/Tinycast/Palette/RootPaletteView.swift
-index 1528a342fa07498ef32d09ce12b65d1526234a52..b4e47d381af928ba8d473237b4832051c4d59df2 100644
+index 054f3d63eb37ff954fd7dc30699d9cc75d2a6f05..5419be6df321c662c8ebea412c1f32c9ed2902e1 100644
 --- a/Tinycast/Palette/RootPaletteView.swift
 +++ b/Tinycast/Palette/RootPaletteView.swift
-@@ -720,6 +720,8 @@ struct RootPaletteView: View {
+@@ -704,6 +704,8 @@ struct RootPaletteView: View {
                  advanceTabFocus(backwards: press.modifiers.contains(.shift))
                  return .handled
              }
 +            // tinycast-space: the alias jump. Later in the chain is asked first; see `aliasKeyPress`.
 +            .onKeyPress(keys: [.space], phases: .down) { aliasKeyPress($0) }
-             .modifier(
-                 ExtensionShortcutKeys(
-                     screen: { menuOpen ? nil : screen as? ExtensionCommandScreen }, selection: sel)
-@@ -1618,7 +1620,8 @@ struct RootPaletteView: View {
+             .onKeyPress(phases: .down) { press in
+                 guard press.modifiers.contains(.command),
+                     ASCIIKeyboardLayout.matches(press.key, character: "k")
+@@ -1630,7 +1632,8 @@ struct RootPaletteView: View {
      /// The palette was opened to fill one row's fields, so the caret starts in the first empty one.
      private func focusPendingArgument() {
          guard vm.pendingArgumentEntryID != nil,
@@ -21,7 +21,7 @@ index 1528a342fa07498ef32d09ce12b65d1526234a52..b4e47d381af928ba8d473237b4832051
          else { return }
          argumentFocused = field
          searchFocused = false
-@@ -1684,6 +1687,86 @@ struct RootPaletteView: View {
+@@ -1695,6 +1698,86 @@ struct RootPaletteView: View {
  
  }
  
@@ -35,7 +35,7 @@ index 1528a342fa07498ef32d09ce12b65d1526234a52..b4e47d381af928ba8d473237b4832051
 +    /// one view's `onKeyPress` handlers, the one later in the chain is asked first.
 +    private func aliasKeyPress(_ press: KeyPress) -> KeyPress.Result {
 +        guard vm.mode == .launcher, searchFocused, argumentFocused == nil, !menuOpen,
-+            !vm.isComposing, !vm.isControlListOpen, !isCollapsed,
++            !vm.isComposing, !isCollapsed,
 +            press.modifiers.subtracting(.capsLock).isEmpty,
 +            !vm.query.isEmpty, searchCaretAtEnd
 +        else { return .ignored }
@@ -76,9 +76,9 @@ index 1528a342fa07498ef32d09ce12b65d1526234a52..b4e47d381af928ba8d473237b4832051
 +        case .customCommand:
 +            wantsArguments = !(core.customCommands.command(entryID: app.id)?.arguments ?? []).isEmpty
 +        case .extensionCommand:
-+            let command = extensions.resolve(app)?.1
++            let command = ExtensionCommandID(entryID: app.id).flatMap(core.extensionCoordinator.command(for:))
 +            let arguments = command?.arguments ?? []
-+            opensInside = command?.mode == .view && !arguments.contains(where: \.required)
++            opensInside = command?.mode == .view && !arguments.contains(where: \.isRequired)
 +            wantsArguments = !arguments.isEmpty && !opensInside
 +        default:
 +            wantsArguments = false

@@ -1,7 +1,7 @@
-diff --git a/Tests/TinycastTests/Settings/SettingsSearchScopeTests.swift b/Tests/TinycastTests/Settings/SettingsSearchScopeTests.swift
+diff --git a/Tests/TinycastTests/Features/Settings/SettingsSearchScopeTests.swift b/Tests/TinycastTests/Features/Settings/SettingsSearchScopeTests.swift
 index 9e799db454f5ee34bcf47b9c05fe19621d5f8f43..303059b062b3d7f9178f1c46a6100cf7bf031ed8 100644
---- a/Tests/TinycastTests/Settings/SettingsSearchScopeTests.swift
-+++ b/Tests/TinycastTests/Settings/SettingsSearchScopeTests.swift
+--- a/Tests/TinycastTests/Features/Settings/SettingsSearchScopeTests.swift
++++ b/Tests/TinycastTests/Features/Settings/SettingsSearchScopeTests.swift
 @@ -8,8 +8,8 @@ struct SettingsSearchScopeTests {
      @Test(arguments: ["", "   "])
      func aBareScopeListsEveryPaneOnce(_ query: String) {
@@ -13,11 +13,11 @@ index 9e799db454f5ee34bcf47b9c05fe19621d5f8f43..303059b062b3d7f9178f1c46a6100cf7
          #expect(panes.allSatisfy { $0.target == nil }, "every row opens its pane")
      }
  
-diff --git a/Tests/TinycastTests/Settings/SettingsTabAvailabilityTests.swift b/Tests/TinycastTests/Settings/SettingsTabAvailabilityTests.swift
+diff --git a/Tests/TinycastTests/Features/Settings/SettingsTabAvailabilityTests.swift b/Tests/TinycastTests/Features/Settings/SettingsTabAvailabilityTests.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..b35fe266d1c8f4f3e9f0eed58c99db7d3aa9a0ca
 --- /dev/null
-+++ b/Tests/TinycastTests/Settings/SettingsTabAvailabilityTests.swift
++++ b/Tests/TinycastTests/Features/Settings/SettingsTabAvailabilityTests.swift
 @@ -0,0 +1,50 @@
 +import Testing
 +
@@ -91,7 +91,7 @@ index ae669056906ee63f627c5d5c299659c05378105d..a61efb73f52b23d426fe0d81a1d5f88a
          // Any navigation puts the previous pulse out, so a stale light can't outlive its pane.
          flashing = nil
 diff --git a/Tinycast/Features/Settings/SettingsSearchCatalog.swift b/Tinycast/Features/Settings/SettingsSearchCatalog.swift
-index 7d6acb32511d2bf21bc50e4c4bc04c9c540206f4..ab6e20265dc5f9c72c46e798af302cebe7bcef5a 100644
+index 1ef395b47b2fe3df83fc5c0c91520cbdbcd83e63..d57d5523f2f17d90311a85fd175bcd7c268febae 100644
 --- a/Tinycast/Features/Settings/SettingsSearchCatalog.swift
 +++ b/Tinycast/Features/Settings/SettingsSearchCatalog.swift
 @@ -61,7 +61,7 @@ enum SettingsSearchCatalog {
@@ -156,7 +156,7 @@ index 0000000000000000000000000000000000000000..ae4c481cce36c3a6b346a001ffbe7b67
 +    static let availableEntries: [SettingsSearchEntry] = entries.filter { $0.tab.isAvailable }
 +}
 diff --git a/docs/features/icloud-sync.md b/docs/features/icloud-sync.md
-index 168350830a2a3b38ff53871ed7a3d41981920502..d178447123dee4b539c14df07f4a878d922074fa 100644
+index 3ee20cfdae2536e5789968e1b9fe022c3f8f50e8..091a7e5293caa2d5bdd9b9a1cae863ae8f395ce1 100644
 --- a/docs/features/icloud-sync.md
 +++ b/docs/features/icloud-sync.md
 @@ -25,6 +25,9 @@ or a missing folder with known local notes stays unavailable, so it cannot signa

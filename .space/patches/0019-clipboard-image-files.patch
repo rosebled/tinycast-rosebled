@@ -1,14 +1,14 @@
-diff --git a/Tests/TinycastTests/Clipboard/ClipboardTests.swift b/Tests/TinycastTests/Clipboard/ClipboardTests.swift
-index ace82402ca992cdd670551dbfbe9d645d2174156..30df80d13b6f908e8d9ca5aa1ef38af1ef9dff39 100644
---- a/Tests/TinycastTests/Clipboard/ClipboardTests.swift
-+++ b/Tests/TinycastTests/Clipboard/ClipboardTests.swift
-@@ -553,3 +553,13 @@ struct ClipboardTests {
-         return copies
+diff --git a/Tests/TinycastTests/Features/Clipboard/ClipboardTests.swift b/Tests/TinycastTests/Features/Clipboard/ClipboardTests.swift
+index 05ac4b494543b0f6349f8ffde540ffdab47ab2d6..84e912495b8673860324b9194a9facf2aff1ac71 100644
+--- a/Tests/TinycastTests/Features/Clipboard/ClipboardTests.swift
++++ b/Tests/TinycastTests/Features/Clipboard/ClipboardTests.swift
+@@ -558,3 +558,13 @@ extension ClipboardSuite {
+         }
      }
  }
 +
 +/// Images copied in Finder: an image file is an image, so Files Only leaves it out.
-+extension ClipboardTests {
++extension ClipboardSuite.ClipboardTests {
 +    @Test func anImageFileCopiedInFinderIsAnImage() throws {
 +        let history = try History()
 +        history.store.addFiles(["/Users/me/Desktop/Shot.png", "/Users/me/Desktop/Report.pdf"], sourceBundleID: nil)

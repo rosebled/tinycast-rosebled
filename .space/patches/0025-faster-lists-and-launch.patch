@@ -1,7 +1,7 @@
-diff --git a/Tinycast/Features/AI/UI/AIChatSidebarView.swift b/Tinycast/Features/AI/UI/AIChatSidebarView.swift
+diff --git a/Tinycast/Features/AI/Chat/UI/AIChatSidebarView.swift b/Tinycast/Features/AI/Chat/UI/AIChatSidebarView.swift
 index 670f82df261c39cfec07fe1afb7a392836906aeb..c476bd0cb228fa8c12a0480800b18a1c8da0c263 100644
---- a/Tinycast/Features/AI/UI/AIChatSidebarView.swift
-+++ b/Tinycast/Features/AI/UI/AIChatSidebarView.swift
+--- a/Tinycast/Features/AI/Chat/UI/AIChatSidebarView.swift
++++ b/Tinycast/Features/AI/Chat/UI/AIChatSidebarView.swift
 @@ -21,11 +21,12 @@ struct AIChatSidebarView: View {
      /// Recency order already groups each day together, so a bucket only ever opens once.
      private var sections: [ChatSection] {
@@ -16,10 +16,10 @@ index 670f82df261c39cfec07fe1afb7a392836906aeb..c476bd0cb228fa8c12a0480800b18a1c
              if sections.last?.title == title {
                  sections[sections.count - 1].conversations.append(conversation)
              } else {
-diff --git a/Tinycast/Features/AI/UI/ChatHistoryView.swift b/Tinycast/Features/AI/UI/ChatHistoryView.swift
+diff --git a/Tinycast/Features/AI/Chat/UI/ChatHistoryView.swift b/Tinycast/Features/AI/Chat/UI/ChatHistoryView.swift
 index d1f3f3d54c0f33ee911c456f1297275b56fe0ef8..35425b4d7f7c6f204540bed4892e6a1aae894e81 100644
---- a/Tinycast/Features/AI/UI/ChatHistoryView.swift
-+++ b/Tinycast/Features/AI/UI/ChatHistoryView.swift
+--- a/Tinycast/Features/AI/Chat/UI/ChatHistoryView.swift
++++ b/Tinycast/Features/AI/Chat/UI/ChatHistoryView.swift
 @@ -29,8 +29,9 @@ struct ChatHistoryList: View {
      private var rows: [Row] {
          var rows: [Row] = []
@@ -31,11 +31,11 @@ index d1f3f3d54c0f33ee911c456f1297275b56fe0ef8..35425b4d7f7c6f204540bed4892e6a1a
              if bucket != currentBucket {
                  rows.append(.header(bucket.title))
                  currentBucket = bucket
-diff --git a/Tinycast/Features/Calculator/UI/CalculatorHistoryView.swift b/Tinycast/Features/Calculator/UI/CalculatorHistoryView.swift
-index 06fd1ebd7e30f807b73c1c6ba89f03f6f8294a48..6520cf4ab4a65eaf3af8174eb63b1a0d2b07ed53 100644
---- a/Tinycast/Features/Calculator/UI/CalculatorHistoryView.swift
-+++ b/Tinycast/Features/Calculator/UI/CalculatorHistoryView.swift
-@@ -44,8 +44,9 @@ struct CalculatorHistoryList: View {
+diff --git a/Tinycast/Features/Calculator/CalculatorHistoryView.swift b/Tinycast/Features/Calculator/CalculatorHistoryView.swift
+index aba7139a2ea160d0b1671b1ce6a98576da247466..fc7e72918022268c67f84a80a782e068c3e67547 100644
+--- a/Tinycast/Features/Calculator/CalculatorHistoryView.swift
++++ b/Tinycast/Features/Calculator/CalculatorHistoryView.swift
+@@ -45,8 +45,9 @@ struct CalculatorHistoryList: View {
          var rows: [Row] = []
          if let calc { rows = [.header(String(localized: "Calculator")), .calc(calc)] }
          var currentBucket: DateBucket?
@@ -47,7 +47,7 @@ index 06fd1ebd7e30f807b73c1c6ba89f03f6f8294a48..6520cf4ab4a65eaf3af8174eb63b1a0d
                  rows.append(.header(bucket.title))
                  currentBucket = bucket
 diff --git a/Tinycast/Features/Clipboard/UI/ClipboardView.swift b/Tinycast/Features/Clipboard/UI/ClipboardView.swift
-index bc06cd56c819f4ed7c39144a5b716f713d950a3f..94626e5f0829b0523fc1688d5c9deabef151002f 100644
+index 50544084fc84621ec3678536cec6290ad2e19300..7eaa05b169e14b185e44eca566769ce58b65aa51 100644
 --- a/Tinycast/Features/Clipboard/UI/ClipboardView.swift
 +++ b/Tinycast/Features/Clipboard/UI/ClipboardView.swift
 @@ -37,8 +37,10 @@ struct ClipboardList: View {
@@ -108,10 +108,10 @@ index bc06cd56c819f4ed7c39144a5b716f713d950a3f..94626e5f0829b0523fc1688d5c9deabe
      }
  }
 diff --git a/Tinycast/Features/Settings/AppSettings.swift b/Tinycast/Features/Settings/AppSettings.swift
-index 2afaae18d312645860ad3771e7b43fe7b7172232..d2d684fd61195cc5df5c31604019603bd2470ef1 100644
+index 97f829319ebeb8e64c14fdf18c742b4ecd90e87a..52b0b789d438ff17c3bc1acfd584fe39b3f875d0 100644
 --- a/Tinycast/Features/Settings/AppSettings.swift
 +++ b/Tinycast/Features/Settings/AppSettings.swift
-@@ -157,8 +157,17 @@ final class AppSettings {
+@@ -159,8 +159,17 @@ final class AppSettings {
      }
  
      var launchAtLogin: Bool {
@@ -130,7 +130,7 @@ index 2afaae18d312645860ad3771e7b43fe7b7172232..d2d684fd61195cc5df5c31604019603b
  
      /// The launcher icon's visibility; dragging the icon out of the menu bar turns it off.
      var showInMenuBar: Bool {
-@@ -741,8 +750,13 @@ final class AppSettings {
+@@ -732,8 +741,13 @@ final class AppSettings {
  
      /// Not in defaults: the login item is the system's, so it is read back rather than told.
      func reloadLaunchAtLogin() {
@@ -146,7 +146,7 @@ index 2afaae18d312645860ad3771e7b43fe7b7172232..d2d684fd61195cc5df5c31604019603b
      }
  
      /// Exhaustive, so a new key can't build unadopted; key order moves size before position.
-@@ -904,7 +918,6 @@ final class AppSettings {
+@@ -896,7 +910,6 @@ final class AppSettings {
          clipboardDefaultAction =
              defaults.string(forKey: Key.clipboardDefaultAction.rawValue)
              .flatMap(ClipboardDefaultAction.init) ?? .paste
@@ -154,7 +154,7 @@ index 2afaae18d312645860ad3771e7b43fe7b7172232..d2d684fd61195cc5df5c31604019603b
          showInMenuBar =
              defaults.object(forKey: Key.showInMenuBar.rawValue) == nil
              || defaults.bool(forKey: Key.showInMenuBar.rawValue)
-@@ -1148,5 +1161,10 @@ final class AppSettings {
+@@ -1135,5 +1148,10 @@ final class AppSettings {
              (defaults.stringArray(forKey: Key.iCloudSyncOptedInCategories.rawValue) ?? [])
                  .compactMap(SyncCategory.init(rawValue:)))
          allowedDeepLinks = defaults.stringArray(forKey: Key.allowedDeepLinks.rawValue) ?? []

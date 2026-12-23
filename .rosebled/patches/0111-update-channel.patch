@@ -1,21 +1,21 @@
-diff --git a/Tests/TinycastTests/Updates/UpdateCheckTests.swift b/Tests/TinycastTests/Updates/UpdateCheckTests.swift
-index d06f860b854ffc49273536b566f70722813d3ab5..529d11351aedd8b5b0d3660e58ae4e33a3e79d91 100644
---- a/Tests/TinycastTests/Updates/UpdateCheckTests.swift
-+++ b/Tests/TinycastTests/Updates/UpdateCheckTests.swift
-@@ -228,7 +228,7 @@ struct UpdateCheckTests {
+diff --git a/Tests/TinycastTests/Features/Updates/UpdateCheckTests.swift b/Tests/TinycastTests/Features/Updates/UpdateCheckTests.swift
+index a3a1c14ddc6fcb141a8512ad17d9df4da76c9f0e..f2a9c668989688d298f2c766e078fccebfa41445 100644
+--- a/Tests/TinycastTests/Features/Updates/UpdateCheckTests.swift
++++ b/Tests/TinycastTests/Features/Updates/UpdateCheckTests.swift
+@@ -229,7 +229,7 @@ extension UpdatesSuite {
  
-         func store(running: AppVersion? = AppVersion("1.0.0")) -> UpdateCheckStore {
-             UpdateCheckStore(
--                channel: .stable, runningVersion: running, fileURL: file,
-+                channel: .stable, track: .stable, runningVersion: running, fileURL: file,
-                 fetch: { [fetches] in try await fetches.fetch() },
-                 wait: { [waits] delay, tolerance in
-                     try Task.checkCancellation()
-diff --git a/Tests/TinycastTests/Updates/UpdateTrackTests.swift b/Tests/TinycastTests/Updates/UpdateTrackTests.swift
+             func store(running: AppVersion? = AppVersion("1.0.0")) -> UpdateCheckStore {
+                 UpdateCheckStore(
+-                    channel: .stable, runningVersion: running, fileURL: file,
++                    channel: .stable, track: .stable, runningVersion: running, fileURL: file,
+                     fetch: { [fetches] in try await fetches.fetch() },
+                     wait: { [waits] delay, tolerance in
+                         try Task.checkCancellation()
+diff --git a/Tests/TinycastTests/Features/Updates/UpdateTrackTests.swift b/Tests/TinycastTests/Features/Updates/UpdateTrackTests.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..9c4e6f3614131f73dbbf59738e03dd66952e80a9
+index 0000000000000000000000000000000000000000..3dd733963879d49952f44f9c2ecec0e46ca83467
 --- /dev/null
-+++ b/Tests/TinycastTests/Updates/UpdateTrackTests.swift
++++ b/Tests/TinycastTests/Features/Updates/UpdateTrackTests.swift
 @@ -0,0 +1,73 @@
 +import Foundation
 +import Testing
@@ -42,20 +42,20 @@ index 0000000000000000000000000000000000000000..9c4e6f3614131f73dbbf59738e03dd66
 +
 +    @Test func betaTakesABetaNewerThanTheLastRelease() {
 +        let body = Self.feed(("v0.3.0", false), ("v0.4.0-beta.2", true))
-+        let newest = ReleaseFeed.newest(from: body, channel: .stableAndBeta, architecture: .appleSilicon)
++        let newest = ReleaseFeed.newest(from: body, channel: .stableAndBeta)
 +        #expect(newest?.version == AppVersion("0.4.0-beta.2"))
 +    }
 +
 +    @Test func aReleaseSupersedesItsBetasOnBeta() throws {
 +        let body = Self.feed(("v0.4.0-beta.2", true), ("v0.4.0", false))
-+        let newest = ReleaseFeed.newest(from: body, channel: .stableAndBeta, architecture: .appleSilicon)
++        let newest = ReleaseFeed.newest(from: body, channel: .stableAndBeta)
 +        #expect(newest?.version == AppVersion("0.4.0"))
 +        #expect(ReleaseFeed.offer(newest, running: try #require(AppVersion("0.4.0-beta.2"))) != nil)
 +    }
 +
 +    @Test func leavingBetaNeverOffersAnOlderRelease() throws {
 +        let body = Self.feed(("v0.3.0", false), ("v0.4.0-beta.2", true))
-+        let newest = ReleaseFeed.newest(from: body, channel: .stable, architecture: .appleSilicon)
++        let newest = ReleaseFeed.newest(from: body, channel: .stable)
 +        #expect(ReleaseFeed.offer(newest, running: try #require(AppVersion("0.4.0-beta.2"))) == nil)
 +    }
 +
@@ -64,7 +64,7 @@ index 0000000000000000000000000000000000000000..9c4e6f3614131f73dbbf59738e03dd66
 +        let file = scratch.url.appending(path: "update-check.json")
 +        let beta = try #require(
 +            ReleaseFeed.newest(
-+                from: Self.feed(("v1.1.0-beta.3", true)), channel: .stableAndBeta, architecture: .current))
++                from: Self.feed(("v1.1.0-beta.3", true)), channel: .stableAndBeta))
 +        let cache: [String: Any] = [
 +            "lastCheckedAt": Date.distantPast.timeIntervalSinceReferenceDate,
 +            "latest": try JSONSerialization.jsonObject(with: JSONEncoder().encode(beta))
@@ -83,7 +83,7 @@ index 0000000000000000000000000000000000000000..9c4e6f3614131f73dbbf59738e03dd66
 +            let version = tag.dropFirst()
 +            return """
 +                {"tag_name":"\(tag)","prerelease":\(prerelease),"draft":false,"assets":[
-+                    {"name":"Tinycast-Universal-\(version).zip","size":100,
++                    {"name":"Tinycast-\(version).zip","size":100,
 +                     "browser_download_url":"https://example.com/update.zip"}]}
 +                """
 +        }
@@ -91,10 +91,10 @@ index 0000000000000000000000000000000000000000..9c4e6f3614131f73dbbf59738e03dd66
 +    }
 +}
 diff --git a/Tinycast/Features/Settings/Service/MainAppStatus.swift b/Tinycast/Features/Settings/Service/MainAppStatus.swift
-index 9dbf5505d6d8823d85d6695f7f8b7cd95f2daab3..f3376a80d28e4deec4c456084190cf4b867c1b69 100644
+index 67dc4f3b7da07b7358956137d15a8cf3cb442794..1f55696a4b98ac5acaa774997643953102a3cd7e 100644
 --- a/Tinycast/Features/Settings/Service/MainAppStatus.swift
 +++ b/Tinycast/Features/Settings/Service/MainAppStatus.swift
-@@ -52,6 +52,7 @@ struct MainAppStatus: Codable, Equatable, Sendable {
+@@ -42,6 +42,7 @@ struct MainAppStatus: Codable, Equatable, Sendable {
          var isChecking = false
          var lastCheckedAt: Date?
          var availableVersion: String?
@@ -103,11 +103,11 @@ index 9dbf5505d6d8823d85d6695f7f8b7cd95f2daab3..f3376a80d28e4deec4c456084190cf4b
  
      var hiddenCommands: Set<CommandID> = []
 diff --git a/Tinycast/Features/Settings/Service/SettingsAction.swift b/Tinycast/Features/Settings/Service/SettingsAction.swift
-index 4c4226224b9c7b8854a417532d94e4ce8bf333a9..a7a67a1ac89f50584d753bf130af333057ade219 100644
+index de0b38c610c03aff3dcf2856d58b17e8e6cd45f2..6b7f1efb18f691e79ebeca5772733bcf70e6c71e 100644
 --- a/Tinycast/Features/Settings/Service/SettingsAction.swift
 +++ b/Tinycast/Features/Settings/Service/SettingsAction.swift
-@@ -43,6 +43,7 @@ enum SettingsAction: Codable, Sendable {
-     case setExtensionPreference(String, key: String, ExtensionPreferenceValue?)
+@@ -40,6 +40,7 @@ enum SettingsAction: Codable, Sendable {
+     case setSettingsFile(SettingsFileChange)
      case discardBackup(UUID)
      case checkForUpdates
 +    case setUpdateTrack(UpdateTrack)  // tinycast-rosebled
@@ -115,10 +115,10 @@ index 4c4226224b9c7b8854a417532d94e4ce8bf333a9..a7a67a1ac89f50584d753bf130af3330
      case showOnboarding
  
 diff --git a/Tinycast/Features/Settings/Service/SettingsProcessController.swift b/Tinycast/Features/Settings/Service/SettingsProcessController.swift
-index 7f05f33e41e58bca99b36cbc90df10a2f21bffe9..22eefe6036ab33b215aa330957e0b7d4bc0cb594 100644
+index 125799cc8a0a13746114c477e014c18feb0f3915..55171c83a30ac34ea18ea525862a1af0de953072 100644
 --- a/Tinycast/Features/Settings/Service/SettingsProcessController.swift
 +++ b/Tinycast/Features/Settings/Service/SettingsProcessController.swift
-@@ -236,6 +236,8 @@ final class SettingsProcessController {
+@@ -224,6 +224,8 @@ final class SettingsProcessController {
              if stagedBackup?.preview.id == id { discardStagedBackup() }
          case .checkForUpdates:
              core.updateCoordinator.checkForUpdates()
@@ -127,21 +127,21 @@ index 7f05f33e41e58bca99b36cbc90df10a2f21bffe9..22eefe6036ab33b215aa330957e0b7d4
          case .showSupport:
              core.supportCoordinator.showSupport()
          case .showOnboarding:
-@@ -430,7 +432,8 @@ final class SettingsProcessController {
+@@ -395,7 +397,8 @@ final class SettingsProcessController {
              mcpAuthentication: core.mcpOAuth.statuses,
              updates: MainAppStatus.Updates(
                  updatesItself: updates.updatesItself, isChecking: updates.isChecking,
 -                lastCheckedAt: updates.lastCheckedAt, availableVersion: updates.availableVersion?.description),
 +                lastCheckedAt: updates.lastCheckedAt, availableVersion: updates.availableVersion?.description,
 +                track: core.updateChecker.track),
-             extensions: extensionsStatus())
+             extensions: core.installedExtensions.records
+         )
      }
- 
 diff --git a/Tinycast/Features/Settings/SettingsSearchCatalog.swift b/Tinycast/Features/Settings/SettingsSearchCatalog.swift
-index fb30f447ef0d49f05f0453ec8f2dde66b0699f98..8b57744a61d98e1b591b6d36f3bc0cb6c685c7cf 100644
+index a4133daddb130c790275cc35f2b31f3fdb08e2c9..1ef395b47b2fe3df83fc5c0c91520cbdbcd83e63 100644
 --- a/Tinycast/Features/Settings/SettingsSearchCatalog.swift
 +++ b/Tinycast/Features/Settings/SettingsSearchCatalog.swift
-@@ -762,6 +762,8 @@ enum SettingsSearchCatalog {
+@@ -746,6 +746,8 @@ enum SettingsSearchCatalog {
          .init(
              .aboutAbout, "Check for Updates",
              keywords: ["version", "upgrade", "release"]),
@@ -282,10 +282,10 @@ index 0000000000000000000000000000000000000000..5d5124a8dc2571fa11074b15b5c43fde
 +    }
 +}
 diff --git a/Tinycast/Resources/Localizable.xcstrings b/Tinycast/Resources/Localizable.xcstrings
-index 2f66d0ff76c3de02ae0bdcbd50e76568aa6cd9d9..0eab71552d0988e9672868afd61503cb119ca554 100644
+index 6548018728f98911da0d497dc9170d466a20375b..c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b 100644
 --- a/Tinycast/Resources/Localizable.xcstrings
 +++ b/Tinycast/Resources/Localizable.xcstrings
-@@ -30091,6 +30091,110 @@
+@@ -27480,6 +27480,110 @@
          }
        }
      },
@@ -396,7 +396,7 @@ index 2f66d0ff76c3de02ae0bdcbd50e76568aa6cd9d9..0eab71552d0988e9672868afd61503cb
      "Between tiled windows and screen edges." : {
        "localizations" : {
          "de" : {
-@@ -109375,6 +109479,58 @@
+@@ -98462,6 +98566,58 @@
          }
        }
      },
@@ -455,7 +455,7 @@ index 2f66d0ff76c3de02ae0bdcbd50e76568aa6cd9d9..0eab71552d0988e9672868afd61503cb
      "Releasing it when idle frees memory. The next dictation takes a moment longer." : {
        "localizations" : {
          "de" : {
-@@ -126799,6 +126955,58 @@
+@@ -114786,6 +114942,58 @@
          }
        }
      },
@@ -514,7 +514,7 @@ index 2f66d0ff76c3de02ae0bdcbd50e76568aa6cd9d9..0eab71552d0988e9672868afd61503cb
      "Stack" : {
        "comment" : "Room layout name",
        "localizations" : {
-@@ -149182,6 +149390,58 @@
+@@ -133565,6 +133773,58 @@
          }
        }
      },
@@ -570,9 +570,9 @@ index 2f66d0ff76c3de02ae0bdcbd50e76568aa6cd9d9..0eab71552d0988e9672868afd61503cb
 +        }
 +      }
 +    },
-     "Update failed" : {
-       "localizations" : {
-         "de" : {
+     "URL" : {
+       "comment" : "Subtitle on the Open in Browser row for a typed web address",
+       "shouldTranslate" : false
 diff --git a/Tinycast/Windows/About/AboutView.swift b/Tinycast/Windows/About/AboutView.swift
 index eec8af67fe5e7c0f7731a77d9010aab513310aa9..38ed7fd8808fd3ab5c139f9bdecaa8d7f1d73c18 100644
 --- a/Tinycast/Windows/About/AboutView.swift
@@ -637,7 +637,7 @@ index 0000000000000000000000000000000000000000..218f75da08dac4597c3673aeab051576
 +    }
 +}
 diff --git a/docs/features/updates.md b/docs/features/updates.md
-index f70430dcf81f6c1baaee5a2c97b642780eed41f4..4773e8262a87215ff3f59cabe81c6850ee256c4d 100644
+index 57488616706e8f7d2da74fd2cf14b84a6c850a01..0407861349e83f4e15dbb73123c7b497bd605f24 100644
 --- a/docs/features/updates.md
 +++ b/docs/features/updates.md
 @@ -27,7 +27,9 @@ uninstall` and `brew list` keep working unchanged.
@@ -651,7 +651,7 @@ index f70430dcf81f6c1baaee5a2c97b642780eed41f4..4773e8262a87215ff3f59cabe81c6850
  - **Nothing is installed unless every check passes.** Bundle id, version and signature are all checked
    on the expanded copy, and the running app survives any failure untouched.
  - **The swap waits for quit.** A verified update stays staged until Tinycast quits, by Relaunch or
-@@ -85,6 +87,20 @@ the header row. It cannot reuse `ExtensionToastPill`, because extension views st
+@@ -84,6 +86,20 @@ the header row.
  Rosebled releases retain `com.tinycast.app` and use the regular release zip, with the same bundle-id
  and signature checks as every other stable build. Development and unknown bundle ids never update.
  

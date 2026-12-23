@@ -1,8 +1,8 @@
 diff --git a/Tinycast/App/AppCore.swift b/Tinycast/App/AppCore.swift
-index e927ed55eeac162612a2eb0e467f13bbb160310a..5904bcc4fececcbbf1ed4af4f22e337f5c467453 100644
+index 913d6491f8fa9b6179eaa6445e231479ca36e684..ecedeee9b621c2320c0418818989ba80fa0e0395 100644
 --- a/Tinycast/App/AppCore.swift
 +++ b/Tinycast/App/AppCore.swift
-@@ -537,7 +537,10 @@ final class AppCore {
+@@ -618,7 +618,10 @@ final class AppCore {
          hotKeys.dictationEnabled = settings.dictationEnabled
          hotKeys.dictationHoldToTalk = settings.dictationMode == .pushToTalk
          KeyShortcut.displayedHyperChord = { [settings] in
@@ -48,7 +48,7 @@ index 10fae52683f0c60354e19d5eaf2eae9417ce8d23..bbb99be26d85345a918d71e6015956c5
              if settings.hyperKey.supportsSecureInputCompatibility {
                  Toggle(isOn: $settings.hyperKeySecureInputCompatibility) {
 diff --git a/Tinycast/Features/Settings/SettingsSearchCatalog.swift b/Tinycast/Features/Settings/SettingsSearchCatalog.swift
-index 9534019db217c66677204d7fe58d8d7a3c69354b..0438971c573aa8354117bb521b8e9d18adbeb652 100644
+index e819309d9bef4046792f753fc6ef2d4ffa864f0a..9380880c05b683773f44bad1ebe85c2bd05f3464 100644
 --- a/Tinycast/Features/Settings/SettingsSearchCatalog.swift
 +++ b/Tinycast/Features/Settings/SettingsSearchCatalog.swift
 @@ -171,6 +171,9 @@ enum SettingsSearchCatalog {

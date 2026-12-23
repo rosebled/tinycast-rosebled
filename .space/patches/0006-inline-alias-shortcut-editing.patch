@@ -1,11 +1,11 @@
 diff --git a/Tinycast/DesignSystem/PopoverMenu.swift b/Tinycast/DesignSystem/PopoverMenu.swift
-index a9cd4deee9c2eea266ccc0dc94d9f3dfce43b3dc..f4cf448c123094488ee288a3a7ac6f42fb40b4df 100644
+index fb1a8e5d5a5d21063ebc551eecd20d910d8ef1c4..45a866a0ca671bf9414fc3e5a6fce9c33a378355 100644
 --- a/Tinycast/DesignSystem/PopoverMenu.swift
 +++ b/Tinycast/DesignSystem/PopoverMenu.swift
-@@ -26,6 +26,10 @@ struct PopoverMenuItem {
-     /// A value the row states rather than a chord it runs — what a "Copy as" row copies.
-     var detail: String?
+@@ -36,6 +36,10 @@ struct PopoverMenuItem {
      var isDestructive: Bool = false
+     let isCurrent: Bool
+     let submenu: Submenu?
 +    /// tinycast-space: a control drawn where the shortcut caps would be — an inline editor.
 +    var trailingAccessory: (@MainActor @Sendable () -> AnyView)?
 +    /// tinycast-space: activating the row edits it in place instead of closing the menu.
@@ -13,7 +13,7 @@ index a9cd4deee9c2eea266ccc0dc94d9f3dfce43b3dc..f4cf448c123094488ee288a3a7ac6f42
      let action: () -> Void
  
      /// What the keyboard and pointer may land on; a loading or disabled row only states itself.
-@@ -388,6 +392,7 @@ private struct PopoverMenuRow: View {
+@@ -437,6 +441,7 @@ private struct PopoverMenuRow: View {
                      .foregroundStyle(item.isDestructive ? Color.red : Color.primary)
                      .lineLimit(1)
                  Spacer(minLength: metrics.spacing.sm)
@@ -22,7 +22,7 @@ index a9cd4deee9c2eea266ccc0dc94d9f3dfce43b3dc..f4cf448c123094488ee288a3a7ac6f42
                      Text(detail)
                          // Smaller than the title it trails: a stated value, not a second label.
 diff --git a/Tinycast/Features/Launcher/UI/AppActionsMenu.swift b/Tinycast/Features/Launcher/UI/AppActionsMenu.swift
-index 0a4582224da10d81a4ef0a2dce0a64c2426396cb..3fea1355b044963324f76f50a7982903d488259f 100644
+index e598963bc9268ef55805075ab4431d56d9e3685f..e913cdcc91d1146f10448d2463f5c680603590be 100644
 --- a/Tinycast/Features/Launcher/UI/AppActionsMenu.swift
 +++ b/Tinycast/Features/Launcher/UI/AppActionsMenu.swift
 @@ -37,6 +37,7 @@ enum AppActionsMenu {
@@ -35,10 +35,10 @@ index 0a4582224da10d81a4ef0a2dce0a64c2426396cb..3fea1355b044963324f76f50a7982903
                  PopoverMenuItem(
 diff --git a/Tinycast/Features/Launcher/UI/InlineEntryEditor.swift b/Tinycast/Features/Launcher/UI/InlineEntryEditor.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..a7d90290dc6ebb4fd087b1d876236baa5de029ab
+index 0000000000000000000000000000000000000000..35cfa6d9e8b306ec59382010da7b37eb610cae3c
 --- /dev/null
 +++ b/Tinycast/Features/Launcher/UI/InlineEntryEditor.swift
-@@ -0,0 +1,132 @@
+@@ -0,0 +1,131 @@
 +import AppKit
 +import Carbon.HIToolbox
 +import SwiftUI
@@ -83,10 +83,9 @@ index 0000000000000000000000000000000000000000..a7d90290dc6ebb4fd087b1d876236baa
 +        return items
 +    }
 +
-+    /// `AppEntry.hotKeyAction` leaves extension commands out; their binding is keyed by entry ID.
++    /// Upstream's `AppEntry.hotKeyAction` covers every bindable kind, native extension commands included.
 +    static func hotKeyAction(for app: AppEntry) -> HotKeyAction? {
-+        if let action = app.hotKeyAction { return action }
-+        return app.kind == .extensionCommand ? .extensionCommand(entryID: app.id) : nil
++        app.hotKeyAction
 +    }
 +
 +    /// Seeds the draft with the saved alias; ↵ commits it, Esc drops it.
@@ -172,7 +171,7 @@ index 0000000000000000000000000000000000000000..a7d90290dc6ebb4fd087b1d876236baa
 +    }
 +}
 diff --git a/Tinycast/Palette/MenuPanel.swift b/Tinycast/Palette/MenuPanel.swift
-index 858a32a33e4660e3ae817793ccc3b289f537b6f5..4a8f8f8ce79cd7bdfe2abdb769e97e0443006220 100644
+index 40b01b4b009db8c187ea363f3a08b0398604748e..e2cf4c719d82a5057e0837a1916e50b8f810b1f8 100644
 --- a/Tinycast/Palette/MenuPanel.swift
 +++ b/Tinycast/Palette/MenuPanel.swift
 @@ -36,6 +36,8 @@ final class MenuPanel: NSPanel, AnimatedPanel {
@@ -185,31 +184,31 @@ index 858a32a33e4660e3ae817793ccc3b289f537b6f5..4a8f8f8ce79cd7bdfe2abdb769e97e04
              return
          }
 diff --git a/Tinycast/Palette/PaletteScreen.swift b/Tinycast/Palette/PaletteScreen.swift
-index 0d0cd4cc74c9b3b084063163929ecce26ecf7a73..6df4f75e7ae1e3b3ae4ddbc65d1dfc5d12fcede6 100644
+index 2e9e2750c14ab374ea9b885622c3db0b6fc625ab..0dd31b62cc55665795c1fa8c9df82ad1e4e170e5 100644
 --- a/Tinycast/Palette/PaletteScreen.swift
 +++ b/Tinycast/Palette/PaletteScreen.swift
-@@ -13,6 +13,8 @@ enum PaletteAxis {
-     let view: (MenuPanelCorner) -> AnyView
-     /// Bounds-checked by the caller against `rowCount`, so a row index is always one this menu has.
-     let activate: (Int) -> Void
+@@ -16,6 +16,8 @@ enum PaletteAxis {
+     let submenuID: (Int) -> String?
+ 
+     var firstSelectable: Int { (0..<rowCount).first(where: isSelectable) ?? 0 }
 +    /// tinycast-space: true when activating the row edits it in place, so the menu stays up.
 +    var keepsOpen: (Int) -> Bool = { _ in false }
  
      init(
          rowCount: Int, preferredSelection: Int? = nil,
-@@ -45,6 +47,7 @@ enum PaletteAxis {
-             },
+@@ -51,6 +53,7 @@ enum PaletteAxis {
              activate: { popover.items[$0].action() },
-             isSelectable: { popover.items[$0].isSelectable })
+             isSelectable: { popover.items[$0].isSelectable },
+             submenuID: { popover.items[$0].submenu?.id })
 +        keepsOpen = { popover.items[$0].keepsMenuOpen }  // tinycast-space
      }
  }
  
 diff --git a/Tinycast/Palette/RootPaletteView.swift b/Tinycast/Palette/RootPaletteView.swift
-index b4e47d381af928ba8d473237b4832051c4d59df2..ad74113467d676eaf5c7c9c5f06920165b80a1d3 100644
+index 5419be6df321c662c8ebea412c1f32c9ed2902e1..4cd514958a57d3f82a11beb76ee3e596d8f06478 100644
 --- a/Tinycast/Palette/RootPaletteView.swift
 +++ b/Tinycast/Palette/RootPaletteView.swift
-@@ -1302,6 +1302,7 @@ struct RootPaletteView: View {
+@@ -1250,6 +1250,7 @@ struct RootPaletteView: View {
          vm.menuQuery = ""
          // Stated here rather than mirrored later: the window delegate reads it during this turn.
          vm.menuOpen = false
@@ -217,12 +216,12 @@ index b4e47d381af928ba8d473237b4832051c4d59df2..ad74113467d676eaf5c7c9c5f0692016
      }
  
      private func openInputOptions(
-@@ -1539,6 +1540,8 @@ struct RootPaletteView: View {
+@@ -1516,6 +1517,8 @@ struct RootPaletteView: View {
      private func activateMenuItem(_ index: Int) {
          guard let content = menuContent, (0..<content.rowCount).contains(index) else { return }
          guard content.isSelectable(index) else { return }
 +        // tinycast-space: a row that edits in place keeps its menu up. See InlineEntryEditor.
 +        if content.keepsOpen(index) { return content.activate(index) }
-         // Close first: an action opening a window must find the palette key, or nothing hides it.
-         closeMenus()
-         // A mouse click on a row takes the caret with it; menus close back into the field.
+         if let id = content.submenuID(index), openMenu == .actions {
+             enterSubmenu(id)
+             return

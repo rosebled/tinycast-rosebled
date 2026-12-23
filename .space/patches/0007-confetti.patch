@@ -1,8 +1,8 @@
 diff --git a/Tinycast/App/AppCore.swift b/Tinycast/App/AppCore.swift
-index 5904bcc4fececcbbf1ed4af4f22e337f5c467453..66b62234d6269a57252927bf443691c42ccc18a6 100644
+index ecedeee9b621c2320c0418818989ba80fa0e0395..01122487ef1ec407986302adca4401599e26ba59 100644
 --- a/Tinycast/App/AppCore.swift
 +++ b/Tinycast/App/AppCore.swift
-@@ -594,6 +594,11 @@ final class AppCore {
+@@ -675,6 +675,11 @@ final class AppCore {
              pendingURLs?.append(url)
              return
          }
@@ -11,9 +11,9 @@ index 5904bcc4fececcbbf1ed4af4f22e337f5c467453..66b62234d6269a57252927bf443691c4
 +            if !ConfettiOverlay.fire() { showMessage("🎉") }
 +            return
 +        }
-         if deepLinkCoordinator.handles(url) {
-             deepLinkCoordinator.open(url)
-             return
+         guard deepLinkCoordinator.handles(url) else { return }
+         deepLinkCoordinator.open(url)
+     }
 diff --git a/Tinycast/Features/SystemActions/Model/SystemAction.swift b/Tinycast/Features/SystemActions/Model/SystemAction.swift
 index 1883c4987a5a936f06dbae1d8064b7d955df65d4..02baff7571dbd4e053b50db03f42d9ce41c17827 100644
 --- a/Tinycast/Features/SystemActions/Model/SystemAction.swift
@@ -226,16 +226,16 @@ index 0000000000000000000000000000000000000000..179a08d07e7c79f07fdf592494960e27
 +    }
 +}
 diff --git a/Tinycast/Features/SystemActions/Service/SystemActionRunner.swift b/Tinycast/Features/SystemActions/Service/SystemActionRunner.swift
-index 8fdadd87b898c0b92c43deeff09911935d052db6..52369a93473c19c939e5a33b4c7bc629a2b591ac 100644
+index 65f9fbc25d45f673813019e2fecd5d9c3f0dbb31..3559e1f0669f0b75f249211cfefc088b53df5b94 100644
 --- a/Tinycast/Features/SystemActions/Service/SystemActionRunner.swift
 +++ b/Tinycast/Features/SystemActions/Service/SystemActionRunner.swift
-@@ -45,6 +45,9 @@ enum SystemActionRunner {
+@@ -44,6 +44,9 @@ enum SystemActionRunner {
                  "tell application \"System Events\" to shut down with state saving preference")
          case .logOut:
              try await runAppleScript("tell application \"System Events\" to log out")
 +        // tinycast-space: Raycast's Confetti; the overlay closes itself.
 +        case .confetti:
-+            if !ConfettiOverlay.fire() { return SystemActionFeedback("🎉") }
++            if !ConfettiOverlay.fire() { return .message("🎉") }
          case .showScreenSaver:
              let url = URL(fileURLWithPath: "/System/Library/CoreServices/ScreenSaverEngine.app")
              guard FileManager.default.fileExists(atPath: url.path) else {

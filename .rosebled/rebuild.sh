@@ -119,8 +119,8 @@ if [ -f README.md ]; then
   mv README.md.new README.md
 fi
 # The launcher's prompt in Raycast's brighter grey; fails loudly once upstream reshapes those lines.
-perl -0pi -e 's/(Text\(searchPrompt\)\s*\n\s*\.font\([^\n]*\n\s*\.foregroundStyle\(Theme\.Colors\.)textTertiary\)/${1}textSecondary)/ or die "search prompt colour not found\n"' \
-  Tinycast/Palette/RootPaletteView.swift
+perl -0pi -e 's/(Text\(prompt\)\s*\n\s*\.font\([^\n]*\n\s*\.foregroundStyle\(Theme\.Colors\.)textTertiary\)/${1}textSecondary)/ or die "search prompt color not found\n"' \
+  Tinycast/Palette/PaletteSearchField.swift
 
 git add -A
 git commit -q -m "$SUBJECT" -m "This fork's .rosebled and rewrites; each patch is its own commit below."

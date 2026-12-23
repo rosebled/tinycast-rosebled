@@ -1,17 +1,17 @@
 diff --git a/Tinycast/Palette/RootPaletteView.swift b/Tinycast/Palette/RootPaletteView.swift
-index 06866ceb10321a9a27ce174e5f285f18d8815fac..932e3bc193335130e1210fdcaacbed2f105f81d2 100644
+index e768f5e5c003988a29c5f70b52859c0fd9d4a484..a4e2dc228dd2eef3c6748a09252a3298cd4e66c3 100644
 --- a/Tinycast/Palette/RootPaletteView.swift
 +++ b/Tinycast/Palette/RootPaletteView.swift
-@@ -724,7 +724,7 @@ struct RootPaletteView: View {
+@@ -706,7 +706,7 @@ struct RootPaletteView: View {
                  return .handled
              }
              // tinycast-space: the alias jump. Later in the chain is asked first; see `aliasKeyPress`.
 -            .onKeyPress(keys: [.space], phases: .down) { aliasKeyPress($0) }
 +            .onKeyPress(keys: [.space, .tab], phases: .down) { aliasKeyPress($0) }
-             .modifier(
-                 ExtensionShortcutKeys(
-                     screen: { menuOpen ? nil : screen as? ExtensionCommandScreen }, selection: sel)
-@@ -1693,14 +1693,15 @@ struct RootPaletteView: View {
+             .onKeyPress(phases: .down) { press in
+                 guard press.modifiers.contains(.command),
+                     ASCIIKeyboardLayout.matches(press.key, character: "k")
+@@ -1702,14 +1702,15 @@ struct RootPaletteView: View {
  
  }
  
@@ -30,8 +30,8 @@ index 06866ceb10321a9a27ce174e5f285f18d8815fac..932e3bc193335130e1210fdcaacbed2f
 +    /// alias reaches this before the field order does.
      private func aliasKeyPress(_ press: KeyPress) -> KeyPress.Result {
          guard vm.mode == .launcher, searchFocused, argumentFocused == nil, !menuOpen,
-             !vm.isComposing, !vm.isControlListOpen, !isCollapsed,
-@@ -1708,7 +1709,7 @@ extension RootPaletteView {
+             !vm.isComposing, !isCollapsed,
+@@ -1717,7 +1718,7 @@ extension RootPaletteView {
              !vm.query.isEmpty, searchCaretAtEnd
          else { return .ignored }
          // "\ " escapes the Space: the backslash becomes a plain space and the query searches on.

@@ -1,8 +1,8 @@
-diff --git a/Tests/TinycastTests/Launcher/TypoToleranceTests.swift b/Tests/TinycastTests/Launcher/TypoToleranceTests.swift
+diff --git a/Tests/TinycastTests/Features/Launcher/TypoToleranceTests.swift b/Tests/TinycastTests/Features/Launcher/TypoToleranceTests.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..5e32d5d0143bd9bd1bd1325b54e97a65a7d17f31
+index 0000000000000000000000000000000000000000..e5be3032e7c905cc62b311ee7c03d7dd2dacb8d7
 --- /dev/null
-+++ b/Tests/TinycastTests/Launcher/TypoToleranceTests.swift
++++ b/Tests/TinycastTests/Features/Launcher/TypoToleranceTests.swift
 @@ -0,0 +1,44 @@
 +import Testing
 +
@@ -10,7 +10,7 @@ index 0000000000000000000000000000000000000000..5e32d5d0143bd9bd1bd1325b54e97a65
 +
 +/// A typo is a fallback: it reaches titles only when nothing matches for real.
 +struct TypoToleranceTests {
-+    typealias Entry = FuzzTests.Entry
++    typealias Entry = LauncherSuite.FuzzTests.Entry
 +
 +    @Test(arguments: [
 +        ("chorme", ["Google Chrome"], ["Google Chrome"]),

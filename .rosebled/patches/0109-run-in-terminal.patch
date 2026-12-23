@@ -1,18 +1,20 @@
-diff --git a/Tests/TinycastTests/HotKeys/HotKeyTests.swift b/Tests/TinycastTests/HotKeys/HotKeyTests.swift
-index 1b29f3a0949d801ba6f2d215c468b3a5c391c919..7e684d65acbcb8747fff7638fda6e316fde86ee2 100644
---- a/Tests/TinycastTests/HotKeys/HotKeyTests.swift
-+++ b/Tests/TinycastTests/HotKeys/HotKeyTests.swift
-@@ -315,7 +315,7 @@ struct HotKeyTests {
+diff --git a/Tests/TinycastTests/Features/HotKeys/HotKeyTests.swift b/Tests/TinycastTests/Features/HotKeys/HotKeyTests.swift
+index 57a0e1eef9d5d43cab8708d52ca891bdb0bcb8a5..9120e59f904dbfafa9f842ab962e1a379f437cb6 100644
+--- a/Tests/TinycastTests/Features/HotKeys/HotKeyTests.swift
++++ b/Tests/TinycastTests/Features/HotKeys/HotKeyTests.swift
+@@ -320,7 +320,9 @@ extension HotKeysSuite {
  
-     // MARK: Built-in commands
+         // MARK: Built-in commands
  
--    nonisolated private static let unbindable: Set<CommandID> = [.openInBrowser, .runShellCommand, .quit]
-+    nonisolated private static let unbindable: Set<CommandID> = [.openInBrowser, .runShellCommand, .runInTerminal, .quit]
+-        nonisolated private static let unbindable: Set<CommandID> = [.openInBrowser, .runShellCommand, .quit]
++        nonisolated private static let unbindable: Set<CommandID> = [
++            .openInBrowser, .runShellCommand, .runInTerminal, .quit
++        ]
  
-     @Test func launcherSearchKeepsTheExplicitEnglishName() {
-         #expect(CommandID.createCustomCommand.englishName == "Create Custom Command")
+         @Test func launcherSearchKeepsTheExplicitEnglishName() {
+             #expect(CommandID.createCustomCommand.englishName == "Create Custom Command")
 diff --git a/Tinycast/Features/DeepLinks/Model/DeepLinkConsentPolicy.swift b/Tinycast/Features/DeepLinks/Model/DeepLinkConsentPolicy.swift
-index aaf0769e9a2b102ca0afa92be1852e9f04f7ae95..7f210b8d5e70b1739a3855e67f4e78c96ad33be3 100644
+index 3070673e29c2421c05dfab8fe3668858264366c5..6f3d465139d380cf036f0b63a30c19108c75308b 100644
 --- a/Tinycast/Features/DeepLinks/Model/DeepLinkConsentPolicy.swift
 +++ b/Tinycast/Features/DeepLinks/Model/DeepLinkConsentPolicy.swift
 @@ -46,7 +46,7 @@ enum DeepLinkConsentPolicy {
@@ -73,7 +75,7 @@ index ed65f16683e162ce875e4047c7f534c80060a6f5..5925a82bcd4e3127b031e790ce35a190
  
      /// A chord carries no query, and none should be able to terminate the app outright.
 diff --git a/Tinycast/Features/Launcher/Model/Fallback.swift b/Tinycast/Features/Launcher/Model/Fallback.swift
-index c96fbc75057e88cb335a044153deeb0187324b06..655a2e7b060acf34fd213b770df531ad4288d1f7 100644
+index fc7922252ba74e534c0d9000dbd490b76902fb96..36c9977614439329b4fb33bd630cd3d3cb386214 100644
 --- a/Tinycast/Features/Launcher/Model/Fallback.swift
 +++ b/Tinycast/Features/Launcher/Model/Fallback.swift
 @@ -7,6 +7,7 @@ enum Fallback: Hashable, Sendable {
@@ -92,7 +94,7 @@ index c96fbc75057e88cb335a044153deeb0187324b06..655a2e7b060acf34fd213b770df531ad
              case .define: return .define
              }
          }
-@@ -48,6 +50,7 @@ enum Fallback: Hashable, Sendable {
+@@ -36,6 +38,7 @@ enum Fallback: Hashable, Sendable {
          case .builtin(.quickAI): return String(localized: "Ask Quick AI")
          case .builtin(.searchFiles): return String(localized: "Search Files")
          case .builtin(.runShellCommand): return String(localized: "Run Shell Command")
@@ -261,10 +263,10 @@ index 0000000000000000000000000000000000000000..27dde1df9d2d189dbecab3f3b6bdfe6a
 +    }
 +}
 diff --git a/Tinycast/Features/Launcher/Settings/FallbacksSettingsView.swift b/Tinycast/Features/Launcher/Settings/FallbacksSettingsView.swift
-index 7fd6c655a3ea307a607e7eda27b0b8e7c656b1b9..f29f17af248a6543ce4a688425ae4a6dd6ef4ff5 100644
+index bddd359028ac914f2f0997e52c694386e5d5d7ca..64dec13a473598abfdbc1896b881ae5c65315a6d 100644
 --- a/Tinycast/Features/Launcher/Settings/FallbacksSettingsView.swift
 +++ b/Tinycast/Features/Launcher/Settings/FallbacksSettingsView.swift
-@@ -27,6 +27,7 @@ struct FallbacksSettingsView: View {
+@@ -25,6 +25,7 @@ struct FallbacksSettingsView: View {
                      .font(.caption)
                      .foregroundStyle(.secondary)
              }
@@ -272,7 +274,7 @@ index 7fd6c655a3ea307a607e7eda27b0b8e7c656b1b9..f29f17af248a6543ce4a688425ae4a6d
          }
          .formStyle(.grouped)
          .settingsScrollTarget(.fallbacks)
-@@ -42,6 +43,7 @@ private struct FallbackRow: View {
+@@ -40,6 +41,7 @@ private struct FallbackRow: View {
  
      @Environment(AppCore.self) private var core
      @Environment(FallbackStore.self) private var store
@@ -345,10 +347,10 @@ index df952bfe7ca55ac65b4b5d3b340518420cae2fdc..4b853eba95d9d27c5e3b7e7bf55b98a8
          case .define: return visibility.isVisible(CommandCatalog.makeEntry(.define))
          }
 diff --git a/Tinycast/Features/Launcher/UI/LauncherCoordinator.swift b/Tinycast/Features/Launcher/UI/LauncherCoordinator.swift
-index c6a4922c3efd9bad43745cf4a69f73ac775ec84a..33105bcb4cec27df2d65b45898546ba201f47588 100644
+index 99168e2f77ebc2a80361c70d01ce69715368472a..525a4032e738f66ca6c5908b7cab367eb5dc5701 100644
 --- a/Tinycast/Features/Launcher/UI/LauncherCoordinator.swift
 +++ b/Tinycast/Features/Launcher/UI/LauncherCoordinator.swift
-@@ -199,7 +199,7 @@ final class LauncherCoordinator {
+@@ -209,7 +209,7 @@ final class LauncherCoordinator {
              Task { await core.cameraCoordinator.show() }
          case .define:
              core.dictionaryCoordinator.show()
@@ -358,7 +360,7 @@ index c6a4922c3efd9bad43745cf4a69f73ac775ec84a..33105bcb4cec27df2d65b45898546ba2
          case .joinNextMeeting:
              calendarCoordinator.joinNextMeeting()
 diff --git a/Tinycast/Features/Settings/SettingsAnchor.swift b/Tinycast/Features/Settings/SettingsAnchor.swift
-index 3d9916b237dd96a96d1cee535e0e3f9e2bc2e026..76bbd0c145b686ef6093b7162ac476e97adc392b 100644
+index 916fb734150ece6eb25919f6905bbd6fc38b4676..c3c16342a6e3a3f6c3ea517ffa3e24d54fa20359 100644
 --- a/Tinycast/Features/Settings/SettingsAnchor.swift
 +++ b/Tinycast/Features/Settings/SettingsAnchor.swift
 @@ -47,6 +47,7 @@ extension SettingsAnchor {
@@ -370,10 +372,10 @@ index 3d9916b237dd96a96d1cee535e0e3f9e2bc2e026..76bbd0c145b686ef6093b7162ac476e9
      static let aiAI = Self(tab: .ai, title: "AI")
      static let aiProviders = Self(tab: .ai, title: "Providers")
 diff --git a/Tinycast/Features/Settings/SettingsSearchCatalog.swift b/Tinycast/Features/Settings/SettingsSearchCatalog.swift
-index c96aba83911d732357d633bc1c263fd35156b977..fb30f447ef0d49f05f0453ec8f2dde66b0699f98 100644
+index 288b3fbb96330ce9822b80a6858c98422476cf8c..a4133daddb130c790275cc35f2b31f3fdb08e2c9 100644
 --- a/Tinycast/Features/Settings/SettingsSearchCatalog.swift
 +++ b/Tinycast/Features/Settings/SettingsSearchCatalog.swift
-@@ -321,7 +321,8 @@ enum SettingsSearchCatalog {
+@@ -322,7 +322,8 @@ enum SettingsSearchCatalog {
      private static let fallbacks: [SettingsSearchEntry] = [
          .init(
              pane: .fallbacks,
@@ -384,10 +386,10 @@ index c96aba83911d732357d633bc1c263fd35156b977..fb30f447ef0d49f05f0453ec8f2dde66
  
      private static let ai: [SettingsSearchEntry] = [
 diff --git a/Tinycast/Resources/Localizable.xcstrings b/Tinycast/Resources/Localizable.xcstrings
-index b59203a6670522d430a83da807657f6342db0c06..2f66d0ff76c3de02ae0bdcbd50e76568aa6cd9d9 100644
+index bc91c1e324e44fb95cf56e9c729cf3278d93ce29..6548018728f98911da0d497dc9170d466a20375b 100644
 --- a/Tinycast/Resources/Localizable.xcstrings
 +++ b/Tinycast/Resources/Localizable.xcstrings
-@@ -19094,6 +19094,58 @@
+@@ -17269,6 +17269,58 @@
          }
        }
      },
@@ -446,7 +448,7 @@ index b59203a6670522d430a83da807657f6342db0c06..2f66d0ff76c3de02ae0bdcbd50e76568
      "API Connection" : {
        "localizations" : {
          "de" : {
-@@ -31603,6 +31655,58 @@
+@@ -28678,6 +28730,58 @@
          }
        }
      },
@@ -502,10 +504,10 @@ index b59203a6670522d430a83da807657f6342db0c06..2f66d0ff76c3de02ae0bdcbd50e76568
 +        }
 +      }
 +    },
-     "CPU" : {
+     "Couldn't start Apple's speech recognition." : {
        "localizations" : {
          "de" : {
-@@ -99171,6 +99275,58 @@
+@@ -89383,6 +89487,58 @@
          }
        }
      },
@@ -564,7 +566,7 @@ index b59203a6670522d430a83da807657f6342db0c06..2f66d0ff76c3de02ae0bdcbd50e76568
      "Opens Privacy & Security › %@." : {
        "localizations" : {
          "de" : {
-@@ -114665,6 +114821,110 @@
+@@ -103173,6 +103329,110 @@
          }
        }
      },
@@ -675,7 +677,7 @@ index b59203a6670522d430a83da807657f6342db0c06..2f66d0ff76c3de02ae0bdcbd50e76568
      "Run Loop Source" : {
        "localizations" : {
          "de" : {
-@@ -130737,6 +130997,58 @@
+@@ -118253,6 +118513,58 @@
          }
        }
      },
@@ -731,14 +733,14 @@ index b59203a6670522d430a83da807657f6342db0c06..2f66d0ff76c3de02ae0bdcbd50e76568
 +        }
 +      }
 +    },
-     "Test Connection" : {
+     "Terminate" : {
        "localizations" : {
          "de" : {
 diff --git a/docs/features/launcher.md b/docs/features/launcher.md
-index af44cba897642cebb062b8c2b88cbd22bdde1231..57bb52ef0528437b6b085c69d7a1297cf916b7a8 100644
+index 440cead145f7d13fe2fbdae430f079143a3120f2..be030c2104b6f793e07097be7bb5bdaf662900b9 100644
 --- a/docs/features/launcher.md
 +++ b/docs/features/launcher.md
-@@ -333,7 +333,7 @@ A **fallback** is the other half of the query-driven idea: a command the query i
+@@ -331,7 +331,7 @@ A **fallback** is the other half of the query-driven idea: a command the query i
  offered under a `Use “…” with…` header **below every result**, whatever the query says. A contextual
  row leads because it recognised the query; a fallback trails because nothing did.
  
@@ -747,7 +749,7 @@ index af44cba897642cebb062b8c2b88cbd22bdde1231..57bb52ef0528437b6b085c69d7a1297c
  destinations and `.quicklink(UUID)` for a user's own. `Builtin` exists rather than a bare `CommandID`
  so `FallbackCoordinator.run` is **exhaustive**: a fifth built-in cannot compile without saying where
  its query goes. `Fallback.id` is deliberately the row's own `AppEntry.id`, which is what lets a stored
-@@ -344,6 +344,7 @@ order name a live row across a rename or a reinstall.
+@@ -342,6 +342,7 @@ order name a live row across a rename or a reinstall.
  | Quick AI          | a fresh Quick AI chat, question already sent (`QuickAICoordinator.ask`)               | `aiEnabled`                                               |
  | Search Files      | the file-search screen, already narrowed                                              | `fileSearchEnabled`                                       |
  | Run Shell Command | `/bin/zsh`, streamed into the Command Output window                                   | always                                                    |
@@ -755,7 +757,7 @@ index af44cba897642cebb062b8c2b88cbd22bdde1231..57bb52ef0528437b6b085c69d7a1297c
  | Define Word       | the dictionary screen, already showing the entry (see [dictionary.md](dictionary.md)) | the Define Word command is visible in Settings › Commands |
  | a quicklink       | its first `{argument}`                                                                | `quicklinksEnabled`, and the link has a placeholder       |
  
-@@ -355,6 +356,18 @@ sends the row to Search Quicklinks with its header fields pre-filled (see
+@@ -353,6 +354,18 @@ sends the row to Search Quicklinks with its header fields pre-filled (see
  not an `{argument}` and is resolved by replacing the context, so seeding it through `userArguments`
  would silently do nothing.
  

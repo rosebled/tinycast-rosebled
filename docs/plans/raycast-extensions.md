@@ -218,6 +218,13 @@ inventory whether extension AI tools and MCP exposure are worth their hooks.
 2. Move the base to current upstream `main` (past #2160, so no 0119): re-cut every `.space` and
    `.rosebled` patch for #2141/#2145's moves, split 0011, drop the runtime-fix patches, hold the
    widget patches out.
+   *Done on branch `raycast-runtime` (2026-12-23), on upstream `847f0606`:* 19 `.space` and 12
+   `.rosebled` patches active; held in `.space/held` and `.rosebled/held` (listed with what each
+   lost in `.space/held/NOTES.md`): 0004, 0008, 0009, 0013, 0022, 0023, all of 0014 (its `IconCache`
+   half has no upstream target left), 0011's runtime half, 0113–0118. 0024 retired (upstream #2170).
+   The refresh rebuild is stable (a second run changes no patch); Debug builds without warnings, and
+   the unit suite passes except one `FileSearchTests` case (`.jsx` preview kind) that also fails on
+   pristine upstream.
 3. Hook inventory and clash list, written into this file.
 4. 0120, then 0121 in steps that each build: model and service, launcher and Settings, backup, deep
    links and menu bar, themes; then the widget patches 0130–0134.

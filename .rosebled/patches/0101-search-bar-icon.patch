@@ -1,8 +1,8 @@
-diff --git a/Tests/TinycastTests/Launcher/SearchBarIconTests.swift b/Tests/TinycastTests/Launcher/SearchBarIconTests.swift
+diff --git a/Tests/TinycastTests/Features/Launcher/SearchBarIconTests.swift b/Tests/TinycastTests/Features/Launcher/SearchBarIconTests.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..d3d3b495d3bf6375a7db401ff4d0494ba7778110
 --- /dev/null
-+++ b/Tests/TinycastTests/Launcher/SearchBarIconTests.swift
++++ b/Tests/TinycastTests/Features/Launcher/SearchBarIconTests.swift
 @@ -0,0 +1,23 @@
 +import Foundation
 +import Testing
@@ -241,7 +241,7 @@ index 0000000000000000000000000000000000000000..3f7a613f35b53f8bfebb4f5c476c0d01
 +    }
 +}
 diff --git a/Tinycast/Features/Settings/SettingsSearchCatalog.swift b/Tinycast/Features/Settings/SettingsSearchCatalog.swift
-index d6d645f02ab723ec1062d84ffc38486cb75b5bd0..a3d7f593e371c11f48d696326c5231911dc6ed93 100644
+index f85be230235c383dc41fec8c71c7bf5198b00945..e7f7ec5ffd39ebfcc201c508a244abe3e33836ea 100644
 --- a/Tinycast/Features/Settings/SettingsSearchCatalog.swift
 +++ b/Tinycast/Features/Settings/SettingsSearchCatalog.swift
 @@ -173,6 +173,8 @@ enum SettingsSearchCatalog {
@@ -254,10 +254,10 @@ index d6d645f02ab723ec1062d84ffc38486cb75b5bd0..a3d7f593e371c11f48d696326c523191
              .generalAppearance, "Window mode",
              keywords: ["compact", "expanded", "slim", "search bar", "small"]),
 diff --git a/Tinycast/Palette/RootPaletteView.swift b/Tinycast/Palette/RootPaletteView.swift
-index c9e587b617374991686f11efb2ff2fc785e248b7..2a95287ddf013d26bbb68137940f6e865dec49e6 100644
+index bd82a000672e5e134b1d8c0bf2d014c56ed8ca23..519e4397cf02619c154e4cbebd15388226fb7bd7 100644
 --- a/Tinycast/Palette/RootPaletteView.swift
 +++ b/Tinycast/Palette/RootPaletteView.swift
-@@ -867,10 +867,7 @@ struct RootPaletteView: View {
+@@ -840,10 +840,7 @@ struct RootPaletteView: View {
              if vm.mode != .launcher {
                  HeaderBackButton(help: backHelp, action: goBack)
              } else {
@@ -270,10 +270,10 @@ index c9e587b617374991686f11efb2ff2fc785e248b7..2a95287ddf013d26bbb68137940f6e86
                      .windowDraggable(settings.paletteDraggable, onBegan: beginDrag, onEnded: endDrag)
              }
 diff --git a/Tinycast/Resources/Localizable.xcstrings b/Tinycast/Resources/Localizable.xcstrings
-index 89ed481738f43bd9d14300d598bf104adbfd9da5..da19e2f9ce0dbf0aa84a1f270d29e6fcdf40676c 100644
+index 09fc69c8748cca5a3a60ae98b771d98bd8d997a2..89f6fd01942b457343f35d8093edf545017f9ab9 100644
 --- a/Tinycast/Resources/Localizable.xcstrings
 +++ b/Tinycast/Resources/Localizable.xcstrings
-@@ -36739,6 +36739,58 @@
+@@ -33482,6 +33482,58 @@
          }
        }
      },
@@ -332,7 +332,7 @@ index 89ed481738f43bd9d14300d598bf104adbfd9da5..da19e2f9ce0dbf0aa84a1f270d29e6fc
      "Choose an icon" : {
        "localizations" : {
          "de" : {
-@@ -117059,6 +117111,58 @@
+@@ -105462,6 +105514,58 @@
          }
        }
      },
@@ -391,7 +391,7 @@ index 89ed481738f43bd9d14300d598bf104adbfd9da5..da19e2f9ce0dbf0aa84a1f270d29e6fc
      "Search by model or company" : {
        "localizations" : {
          "de" : {
-@@ -117735,6 +117839,58 @@
+@@ -106034,6 +106138,58 @@
          }
        }
      },
@@ -451,10 +451,10 @@ index 89ed481738f43bd9d14300d598bf104adbfd9da5..da19e2f9ce0dbf0aa84a1f270d29e6fc
        "localizations" : {
          "de" : {
 diff --git a/docs/features/palette.md b/docs/features/palette.md
-index 230873298a2e85cabc3418ced99e1c52e9cba7e4..7ad3a619593ecf0d694045d1c69d394e84e5eaaf 100644
+index 13acdf8ae6719f99fdd3692e79c7be24c7041c7f..4de15254ed765f5622b867b3553c99f23d8219fe 100644
 --- a/docs/features/palette.md
 +++ b/docs/features/palette.md
-@@ -172,6 +172,10 @@ pops, a root one closes), so `backHelp` says which, rather than promising a step
+@@ -186,6 +186,10 @@ pops, a root one closes), so `backHelp` says which, rather than promising a step
  a close. It lights to `textPrimary` under the pointer over `Theme.Duration.hover`, and
  `HeaderBackButton` keeps that hover state to itself so the header around it never re-renders.
  

@@ -1,8 +1,8 @@
 diff --git a/Tinycast/Features/Launcher/UI/LauncherList.swift b/Tinycast/Features/Launcher/UI/LauncherList.swift
-index 803f4c9db85949a6447894015045da7de57d4fea..a59d4800f5fcec48f6d61d0b2b0b9dff4b73f1c4 100644
+index acf4874854e7f8fffba29246da78b515987c1064..89c89100cfc506af67fb414edad44ee118f6461e 100644
 --- a/Tinycast/Features/Launcher/UI/LauncherList.swift
 +++ b/Tinycast/Features/Launcher/UI/LauncherList.swift
-@@ -10,6 +10,9 @@ struct LauncherList: View {
+@@ -12,6 +12,9 @@ struct LauncherList: View {
      let meetingCount: Int
      let suggestionCount: Int
      let matchCount: Int
@@ -11,8 +11,8 @@ index 803f4c9db85949a6447894015045da7de57d4fea..a59d4800f5fcec48f6d61d0b2b0b9dff
 +    static let numberedResultLimit = 9
      /// Changes only when the list should scroll, so mouse selection never yanks it.
      let scroll: ScrollIntent
-     let widgetSlots: [WidgetLayout.Slot]
-@@ -195,7 +198,7 @@ struct LauncherList: View {
+     let widgetsOnly: Bool
+@@ -201,7 +204,7 @@ struct LauncherList: View {
                                          app: app,
                                          selected: app.id == selectedRowID,
                                          running: runningApps.isRunning(app),
@@ -21,7 +21,7 @@ index 803f4c9db85949a6447894015045da7de57d4fea..a59d4800f5fcec48f6d61d0b2b0b9dff
                                      )
                                      .contentShape(Rectangle())
                                      .onRowTap(drag: drag(for: app)) { onActivate(app) }
-@@ -388,3 +391,18 @@ private struct AppRow: View {
+@@ -394,3 +397,18 @@ private struct AppRow: View {
          .armedHover($hovered)
      }
  }
@@ -41,10 +41,10 @@ index 803f4c9db85949a6447894015045da7de57d4fea..a59d4800f5fcec48f6d61d0b2b0b9dff
 +    }
 +}
 diff --git a/Tinycast/Features/Launcher/UI/LauncherScreen.swift b/Tinycast/Features/Launcher/UI/LauncherScreen.swift
-index 3ec0ddd8d00ef01edbb73aee3ab9a3957e9088fc..24aec44d309c76c4960d527d4193146cb1c69eb2 100644
+index 428ac48ad43da9309b79ae35075a6928a8ac8808..2fc636fddf09f574e21e6864f949ab63df6b17da 100644
 --- a/Tinycast/Features/Launcher/UI/LauncherScreen.swift
 +++ b/Tinycast/Features/Launcher/UI/LauncherScreen.swift
-@@ -443,8 +443,16 @@ struct LauncherScreen: PaletteScreen {
+@@ -442,8 +442,16 @@ struct LauncherScreen: PaletteScreen {
          return true
      }
  
@@ -62,19 +62,19 @@ index 3ec0ddd8d00ef01edbb73aee3ab9a3957e9088fc..24aec44d309c76c4960d527d4193146c
          guard pinnedFavorites.indices.contains(index) else { return false }
          activate(at: index + entryStart)
          return true
-@@ -551,6 +559,7 @@ struct LauncherScreen: PaletteScreen {
+@@ -550,6 +558,7 @@ struct LauncherScreen: PaletteScreen {
              meetingCount: meetingCount,
              suggestionCount: suggestionCount,
              matchCount: matchCount,
 +            numbersResults: !pinsFavorites,
              scroll: scroll,
+             widgetsOnly: core.paletteCoordinator.presentation == .compactWidgets,
              widgetSlots: widgetSlots,
-             selectedWidget: selection == 0 ? selectedWidget : nil,
 diff --git a/Tinycast/Palette/PaletteCoordinator.swift b/Tinycast/Palette/PaletteCoordinator.swift
-index b724b326bef675551bcdf3cfb74d3ebbcc3505b5..2fa8b7c6e7a53b3a1d19c7e2c425c36b614191df 100644
+index fcbde1ef23c6e3f9459f85f62cb5be9b1ac34720..7aa1345b768f5ea32039bb12e856d2af4f940b22 100644
 --- a/Tinycast/Palette/PaletteCoordinator.swift
 +++ b/Tinycast/Palette/PaletteCoordinator.swift
-@@ -66,8 +66,10 @@ final class PaletteCoordinator {
+@@ -69,8 +69,10 @@ final class PaletteCoordinator {
          windowController.isVisible && palette.mode == mode
      }
  

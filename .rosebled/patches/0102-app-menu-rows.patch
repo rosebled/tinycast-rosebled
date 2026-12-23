@@ -1,21 +1,35 @@
 diff --git a/Tinycast/Palette/RootPaletteView.swift b/Tinycast/Palette/RootPaletteView.swift
-index 2a95287ddf013d26bbb68137940f6e865dec49e6..0272831f1b359448ee049834a485908785d6d5ad 100644
+index 519e4397cf02619c154e4cbebd15388226fb7bd7..87066ccde1331f46d9596981056491e924fb87e2 100644
 --- a/Tinycast/Palette/RootPaletteView.swift
 +++ b/Tinycast/Palette/RootPaletteView.swift
-@@ -286,6 +286,8 @@ struct RootPaletteView: View {
-             let filtered = appMenuContent.matching(ActionMenuSearchQuery(vm.menuQuery))
-             return PaletteMenuContent(
-                 popover: filtered.content, selection: $menuSelection,
-+                // tinycast-rosebled: fit every row; the spare one covers the separators.
-+                visibleRows: CGFloat(filtered.content.items.count + 1),
-                 search: PopoverMenu.Search(
-                     placeholder: String(localized: "Search for actions…"), placement: .bottom),
-                 onActivate: activateMenuItem, preferredSelection: filtered.bestMatch)
+@@ -272,7 +272,7 @@ struct RootPaletteView: View {
+             }
+             return actionsMenu(content)
+         case .app:
+-            return actionsMenu(appMenuContent)
++            return actionsMenu(appMenuContent, fitsEveryRow: true)  // tinycast-rosebled
+         case .clipboardFilter:
+             return headerMenu(
+                 clipboardFilterContent, width: metrics.size.clipboardFilterMenuWidth)
+@@ -318,10 +318,12 @@ struct RootPaletteView: View {
+         }
+     }
+ 
+-    private func actionsMenu(_ content: PopoverMenuContent) -> PaletteMenuContent {
++    private func actionsMenu(_ content: PopoverMenuContent, fitsEveryRow: Bool = false) -> PaletteMenuContent {
+         let filtered = content.matching(ActionMenuSearchQuery(vm.menuQuery))
+         return PaletteMenuContent(
+             popover: filtered.content, selection: $menuSelection,
++            // tinycast-rosebled: the app menu fits every row; the spare one covers the separators.
++            visibleRows: fitsEveryRow ? CGFloat(filtered.content.items.count + 1) : nil,
+             search: PopoverMenu.Search(
+                 placeholder: String(localized: "Search for actions…"), placement: .bottom),
+             onActivate: activateMenuItem, preferredSelection: filtered.bestMatch,
 diff --git a/docs/features/palette.md b/docs/features/palette.md
-index 7ad3a619593ecf0d694045d1c69d394e84e5eaaf..d009ced3598b3d5cfa9431b3669b73e201a27e89 100644
+index 4de15254ed765f5622b867b3553c99f23d8219fe..b511511f833d080e2a799aa4e304e32a3d745e31 100644
 --- a/docs/features/palette.md
 +++ b/docs/features/palette.md
-@@ -526,9 +526,8 @@ sizing, but the separator takes no selection index, so navigation still walks on
+@@ -520,9 +520,8 @@ sizing, but the separator takes no selection index, so navigation still walks on
  taller than its default cap ends its viewport mid-row, so the fold never lands on a separator or section
  title, and both hairlines are one device pixel.
  The app menu groups Check for Updates and Changelog, About, Support and Settings, then Quit, under
@@ -28,13 +42,13 @@ index 7ad3a619593ecf0d694045d1c69d394e84e5eaaf..d009ced3598b3d5cfa9431b3669b73e2
  deletion. Menus offering one kind of action, such as calculator copies, color formats, or emoji
  transfers, keep their rows in one group.
 diff --git a/docs/testing.md b/docs/testing.md
-index de63ac6e3930327882f93cfcc7bd5cd88d9733b1..cb2a4c7515274b401ce2c157caff2860ea5e6bde 100644
+index 139d0886724a5537ee04a8d83f299c28ca312e74..1119941f2d4917192a09ce1fa7c875099dfe9fc2 100644
 --- a/docs/testing.md
 +++ b/docs/testing.md
-@@ -504,9 +504,9 @@ prefs, caches, TCC grants and login item, so this cannot disturb an installed co
+@@ -472,9 +472,9 @@ prefs, caches, TCC grants and login item, so this cannot disturb an installed co
    move the menu highlight. Escape clears a non-empty query, then closes the menu on the next press
  - The bottom-left app menu also searches from its bottom band; every header menu (including Emoji
-   categories, File Search filters and extension dropdowns) searches from its top band
+   categories, File Search filters) searches from its top band
 -- The app menu opens at the ⌘K Actions menu's height with Check for Updates and Changelog, a
 -  separator, About, Support, then Settings partially visible; Settings and, after a separator, Quit
 -  scroll fully into view with the pointer or arrow keys. Filtering to fewer rows shrinks the menu

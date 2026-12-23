@@ -1,143 +1,13 @@
-diff --git a/Tests/TinycastTests/FileSearch/FileIndexTests.swift b/Tests/TinycastTests/FileSearch/FileIndexTests.swift
-index ba113e765c0b8413ffbed24335e2ed77b4b0578b..cf1a374b8338f3f3731d9a4c37b5c71dab6e0efd 100644
---- a/Tests/TinycastTests/FileSearch/FileIndexTests.swift
-+++ b/Tests/TinycastTests/FileSearch/FileIndexTests.swift
-@@ -481,3 +481,40 @@ struct FileIndexTests {
-         }
-     }
- }
-+
-+/// File Search's folder scope (Tab on a folder row): what a scoped search may and may not return.
-+extension FileIndexTests {
-+    @Test func aFolderScopeKeepsOnlyItsDescendants() throws {
-+        let fixture = try IndexedHome()
-+        let index = fixture.index
-+        let documents = fixture.root.path + "/Documents"
-+        let todo = try #require(FileSearchQuery.prepare("todo"))
-+
-+        #expect(index.search(todo, filter: .all, folder: documents).map(\.id) == [documents + "/Archive/todo.md"])
-+        #expect(index.search(todo, filter: .images, folder: documents).isEmpty, "a scope keeps the type filter")
-+        #expect(index.search(todo, filter: .all, folder: documents + "Missing").isEmpty)
-+
-+        let blank = index.recent(filter: .all, folder: documents).map(\.id)
-+        #expect(blank.contains(documents + "/Archive"), "an empty scope lists folders for another Tab")
-+        #expect(!blank.contains(documents), "the scoped folder never lists itself")
-+        #expect(blank.allSatisfy { $0.hasPrefix(documents + "/") }, "an empty scope never leaks siblings")
-+        #expect(index.search(todo, filter: .all, isCancelled: { true }).isEmpty, "a cancelled scan yields nothing")
-+    }
-+
-+    @Test func aFolderScopeKeepsMatchesThroughFoldersInsideIt() throws {
-+        let fixture = try AgentFolders()
-+        let index = try fixture.index(includesHidden: true)
-+        try Self.write(fixture.root.appending(path: ".claude/skills/forge/SKILL.md"))
-+        index.apply(folder: fixture.root.appending(path: ".claude/skills").path)
-+        let claude = fixture.root.appending(path: ".claude").path
-+
-+        let surge = try #require(FileSearchQuery.prepare("surge skill"))
-+        #expect(
-+            Set(index.search(surge, filter: .all, folder: claude).map(\.id))
-+                == [claude + "/skills/surge", claude + "/skills/surge/SKILL.md"])
-+        let forge = try #require(FileSearchQuery.prepare("forge skill"))
-+        #expect(
-+            index.search(forge, filter: .all, folder: fixture.root.appending(path: ".codex").path).isEmpty,
-+            "an added entry outside the scope stays out")
-+    }
-+}
-diff --git a/Tests/TinycastTests/FileSearch/FileSearchSessionTests.swift b/Tests/TinycastTests/FileSearch/FileSearchSessionTests.swift
-index 22c75a4687f0556c03a7bfbc3453c2afb43602c6..ba3e518364e059cc19db6778409eaf8ba6dd43b1 100644
---- a/Tests/TinycastTests/FileSearch/FileSearchSessionTests.swift
-+++ b/Tests/TinycastTests/FileSearch/FileSearchSessionTests.swift
-@@ -83,10 +83,53 @@ struct FileSearchSessionTests {
-         await running.value
- 
-         #expect(await log.calls == ["running"])
-+        #expect(await log.cancelled == ["running"])
-         #expect(session.state == .idle)
-         #expect(session.results.isEmpty)
-     }
- 
-+    @Test func aNewerQueryCancelsTheScanItSupersedes() async throws {
-+        let paused = PausedSearch()
-+        defer { paused.resume() }
-+        let log = SearchLog(pausing: ["a": paused])
-+        let session = FileSearchSession(searchOperation: log.search)
-+        let first = try #require(session.search("a"))
-+        await paused.waitForStart()
-+        let newest = try #require(session.search("annual"))
-+        paused.resume()
-+        await first.value
-+        await newest.value
-+
-+        #expect(await log.calls == ["a", "annual"])
-+        #expect(await log.cancelled == ["a"])
-+        #expect(session.results.first?.name == "annual")
-+    }
-+
-+    @Test func aNewFolderDropsTheOldFoldersRowsAndItsLateResult() async throws {
-+        let paused = PausedSearch()
-+        defer { paused.resume() }
-+        let log = SearchLog(pausing: ["report": paused])
-+        let session = FileSearchSession(searchOperation: log.search)
-+        session.folderScope = { "/old" }
-+        let old = try #require(session.search("report"))
-+        await paused.waitForStart()
-+        session.folderScope = { "/new" }
-+        let new = try #require(session.search("report"))
-+        #expect(session.results(folder: "/old").isEmpty)
-+        paused.resume()
-+        await old.value
-+        await new.value
-+
-+        #expect(session.results.first?.id == "/new/report")
-+        #expect(session.results().isEmpty, "scoped rows never show as root search results")
-+        #expect(!session.results(folder: "/new").isEmpty)
-+
-+        session.folderScope = { nil }
-+        let root = try #require(session.search("report"))
-+        await root.value
-+        #expect(session.results.first?.id == "/Users/test/report")
-+    }
-+
-     @Test func cancelIsIdempotentAndTheSameQueryCanRunAgain() async throws {
-         let log = SearchLog()
-         let session = FileSearchSession(searchOperation: log.search)
-@@ -239,6 +282,7 @@ struct FileSearchSessionTests {
-         private var active = 0
-         private(set) var calls: [String] = []
-         private(set) var maximumActive = 0
-+        private(set) var cancelled: [String] = []
- 
-         init(pausing pauses: [String: PausedSearch] = [:]) {
-             self.pauses = pauses
-@@ -248,7 +292,7 @@ struct FileSearchSessionTests {
-             pauses[query] = pause
-         }
- 
--        func search(_ query: String, _ filter: FileSearchFilter) async -> [FileSearchResult] {
-+        func search(_ query: String, _ filter: FileSearchFilter, _ folder: String?) async -> [FileSearchResult] {
-             active += 1
-             defer { active -= 1 }
-             maximumActive = max(maximumActive, active)
-@@ -257,7 +301,8 @@ struct FileSearchSessionTests {
-             if let pause = pauses.removeValue(forKey: query) {
-                 await pause.suspend()
-             }
--            let home = URL(filePath: "/Users/test")
-+            if Task.isCancelled { cancelled.append(query) }
-+            let home = URL(filePath: folder ?? "/Users/test")
-             return [
-                 FileSearchResult(url: home.appending(path: name), isDirectory: false, homeDirectory: home)
-             ]
-diff --git a/Tinycast/Features/FileSearch/Service/FileIndex.swift b/Tinycast/Features/FileSearch/Service/FileIndex.swift
-index 2a912e5077c72991ec537650ccc78361efdcb3c5..fef338aebb7def21cf3dafbd6bf7e215164b52a6 100644
---- a/Tinycast/Features/FileSearch/Service/FileIndex.swift
-+++ b/Tinycast/Features/FileSearch/Service/FileIndex.swift
-@@ -93,15 +93,21 @@ final class FileIndex: Sendable {
+diff --git a/Sources/FileIndexing/Index/FileIndex.swift b/Sources/FileIndexing/Index/FileIndex.swift
+index 958e71a32083cdf247d52f5941cd3a720beaff8b..386c9ff1414e46a68acd5a582d47152b46cfc920 100644
+--- a/Sources/FileIndexing/Index/FileIndex.swift
++++ b/Sources/FileIndexing/Index/FileIndex.swift
+@@ -95,15 +95,21 @@ public final class FileIndex: Sendable {
          }
      }
  
--    func search(_ query: FileSearchQuery.Prepared, filter: FileSearchFilter) -> [FileSearchResult] {
-+    func search(
+-    public func search(_ query: FileSearchQuery.Prepared, filter: FileSearchFilter) -> [FileSearchResult] {
++    public func search(
 +        _ query: FileSearchQuery.Prepared, filter: FileSearchFilter, folder: String? = nil,
 +        isCancelled: @Sendable () -> Bool = { false }
 +    ) -> [FileSearchResult] {
@@ -158,7 +28,7 @@ index 2a912e5077c72991ec537650ccc78361efdcb3c5..fef338aebb7def21cf3dafbd6bf7e215
          found.removeAll { $0.id == place.id }
          if found.count == FileSearchQuery.resultLimit { found.removeLast() }
          found.insert(place, at: 0)
-@@ -110,15 +116,22 @@ final class FileIndex: Sendable {
+@@ -112,15 +118,22 @@ public final class FileIndex: Sendable {
  
      private static func indexed(
          _ query: FileSearchQuery.Prepared, filter: FileSearchFilter, state: State,
@@ -184,12 +54,12 @@ index 2a912e5077c72991ec537650ccc78361efdcb3c5..fef338aebb7def21cf3dafbd6bf7e215
          return named + Self.results(throughFolders, limit: limit - named.count, policy: policy)
      }
  
-@@ -145,36 +158,57 @@ final class FileIndex: Sendable {
+@@ -147,36 +160,57 @@ public final class FileIndex: Sendable {
          return FileSearchResult(url: url, isDirectory: isDirectory, homeDirectory: home)
      }
  
--    func recent(filter: FileSearchFilter) -> [FileSearchResult] {
-+    func recent(
+-    public func recent(filter: FileSearchFilter) -> [FileSearchResult] {
++    public func recent(
 +        filter: FileSearchFilter, folder: String? = nil,
 +        isCancelled: @Sendable () -> Bool = { false }
 +    ) -> [FileSearchResult] {
@@ -254,7 +124,7 @@ index 2a912e5077c72991ec537650ccc78361efdcb3c5..fef338aebb7def21cf3dafbd6bf7e215
                  let score = FileSearchQuery.score(
                      query, name: snapshot.name(id: id), mask: snapshot.nameMask[id], prior: 0)
                  if let score { names.set(id, score) }
-@@ -183,9 +217,10 @@ final class FileIndex: Sendable {
+@@ -185,9 +219,10 @@ public final class FileIndex: Sendable {
          let base =
              names.isEmpty
              ? []
@@ -266,7 +136,7 @@ index 2a912e5077c72991ec537650ccc78361efdcb3c5..fef338aebb7def21cf3dafbd6bf7e215
                      let id = Int(snapshot.nameID[index])
                      guard let score = names.score(id), !state.isDead(index),
                          types.accepts(name: snapshot.name(id: id), isDirectory: snapshot.isDirectory(index))
-@@ -195,7 +230,11 @@ final class FileIndex: Sendable {
+@@ -197,7 +232,11 @@ public final class FileIndex: Sendable {
              }
          var ranked = Self.ranked(base, in: snapshot)
          var types = TypeFilter(filter: filter)
@@ -279,7 +149,7 @@ index 2a912e5077c72991ec537650ccc78361efdcb3c5..fef338aebb7def21cf3dafbd6bf7e215
              var name = entry.name
              let score = name.withUTF8 { name -> Int? in
                  guard
-@@ -213,12 +252,14 @@ final class FileIndex: Sendable {
+@@ -215,12 +254,14 @@ public final class FileIndex: Sendable {
  
      private static func throughFolders(
          _ query: FileSearchQuery.Prepared, filter: FileSearchFilter, state: State,
@@ -295,7 +165,7 @@ index 2a912e5077c72991ec537650ccc78361efdcb3c5..fef338aebb7def21cf3dafbd6bf7e215
                  names[id] = FileSearchQuery.hits(
                      query, name: snapshot.name(id: id), mask: snapshot.nameMask[id])
              }
-@@ -227,8 +268,9 @@ final class FileIndex: Sendable {
+@@ -229,8 +270,9 @@ public final class FileIndex: Sendable {
          let base = collect(0..<snapshot.folderCount, limit: limit) { range, top in
              var types = TypeFilter(filter: filter)
              for folder in range where folders[folder] != 0 {
@@ -306,7 +176,7 @@ index 2a912e5077c72991ec537650ccc78361efdcb3c5..fef338aebb7def21cf3dafbd6bf7e215
                      let id = Int(snapshot.nameID[index])
                      let held = names[id].held
                      guard held != 0, held != every, held | inherited == every, !state.isDead(index)
-@@ -246,7 +288,10 @@ final class FileIndex: Sendable {
+@@ -248,7 +290,10 @@ public final class FileIndex: Sendable {
          var ranked = Self.ranked(base, in: snapshot)
          let roots = snapshot.roots
          var types = TypeFilter(filter: filter)
@@ -318,11 +188,142 @@ index 2a912e5077c72991ec537650ccc78361efdcb3c5..fef338aebb7def21cf3dafbd6bf7e215
              var name = entry.name
              let score = name.withUTF8 { name -> Int? in
                  let held = FileSearchQuery.hits(query, name: name, mask: entry.mask).held
+diff --git a/Tests/TinycastTests/Features/FileSearch/FileIndexTests.swift b/Tests/TinycastTests/Features/FileSearch/FileIndexTests.swift
+index eddd2cb9c6a730f3c57a4d31b4431b88ab9ce659..de43a8bbff72f61848c3c47929e893b256ed18c4 100644
+--- a/Tests/TinycastTests/Features/FileSearch/FileIndexTests.swift
++++ b/Tests/TinycastTests/Features/FileSearch/FileIndexTests.swift
+@@ -493,3 +493,40 @@ extension FileSearchSuite {
+         }
+     }
+ }
++
++/// File Search's folder scope (Tab on a folder row): what a scoped search may and may not return.
++extension FileSearchSuite.FileIndexTests {
++    @Test func aFolderScopeKeepsOnlyItsDescendants() throws {
++        let fixture = try IndexedHome()
++        let index = fixture.index
++        let documents = fixture.root.path + "/Documents"
++        let todo = try #require(FileSearchQuery.prepare("todo"))
++
++        #expect(index.search(todo, filter: .all, folder: documents).map(\.id) == [documents + "/Archive/todo.md"])
++        #expect(index.search(todo, filter: .images, folder: documents).isEmpty, "a scope keeps the type filter")
++        #expect(index.search(todo, filter: .all, folder: documents + "Missing").isEmpty)
++
++        let blank = index.recent(filter: .all, folder: documents).map(\.id)
++        #expect(blank.contains(documents + "/Archive"), "an empty scope lists folders for another Tab")
++        #expect(!blank.contains(documents), "the scoped folder never lists itself")
++        #expect(blank.allSatisfy { $0.hasPrefix(documents + "/") }, "an empty scope never leaks siblings")
++        #expect(index.search(todo, filter: .all, isCancelled: { true }).isEmpty, "a cancelled scan yields nothing")
++    }
++
++    @Test func aFolderScopeKeepsMatchesThroughFoldersInsideIt() throws {
++        let fixture = try AgentFolders()
++        let index = try fixture.index(includesHidden: true)
++        try Self.write(fixture.root.appending(path: ".claude/skills/forge/SKILL.md"))
++        index.apply(folder: fixture.root.appending(path: ".claude/skills").path)
++        let claude = fixture.root.appending(path: ".claude").path
++
++        let surge = try #require(FileSearchQuery.prepare("surge skill"))
++        #expect(
++            Set(index.search(surge, filter: .all, folder: claude).map(\.id))
++                == [claude + "/skills/surge", claude + "/skills/surge/SKILL.md"])
++        let forge = try #require(FileSearchQuery.prepare("forge skill"))
++        #expect(
++            index.search(forge, filter: .all, folder: fixture.root.appending(path: ".codex").path).isEmpty,
++            "an added entry outside the scope stays out")
++    }
++}
+diff --git a/Tests/TinycastTests/Features/FileSearch/FileSearchSessionTests.swift b/Tests/TinycastTests/Features/FileSearch/FileSearchSessionTests.swift
+index 12bfa216db3121a43978d9f3e3df7a0508b4891b..96681120b2aea8af2a728b75864259a014be4785 100644
+--- a/Tests/TinycastTests/Features/FileSearch/FileSearchSessionTests.swift
++++ b/Tests/TinycastTests/Features/FileSearch/FileSearchSessionTests.swift
+@@ -85,10 +85,53 @@ extension FileSearchSuite {
+             await running.value
+ 
+             #expect(await log.calls == ["running"])
++            #expect(await log.cancelled == ["running"])
+             #expect(session.state == .idle)
+             #expect(session.results.isEmpty)
+         }
+ 
++        @Test func aNewerQueryCancelsTheScanItSupersedes() async throws {
++            let paused = PausedSearch()
++            defer { paused.resume() }
++            let log = SearchLog(pausing: ["a": paused])
++            let session = FileSearchSession(searchOperation: log.search)
++            let first = try #require(session.search("a"))
++            await paused.waitForStart()
++            let newest = try #require(session.search("annual"))
++            paused.resume()
++            await first.value
++            await newest.value
++
++            #expect(await log.calls == ["a", "annual"])
++            #expect(await log.cancelled == ["a"])
++            #expect(session.results.first?.name == "annual")
++        }
++
++        @Test func aNewFolderDropsTheOldFoldersRowsAndItsLateResult() async throws {
++            let paused = PausedSearch()
++            defer { paused.resume() }
++            let log = SearchLog(pausing: ["report": paused])
++            let session = FileSearchSession(searchOperation: log.search)
++            session.folderScope = { "/old" }
++            let old = try #require(session.search("report"))
++            await paused.waitForStart()
++            session.folderScope = { "/new" }
++            let new = try #require(session.search("report"))
++            #expect(session.results(folder: "/old").isEmpty)
++            paused.resume()
++            await old.value
++            await new.value
++
++            #expect(session.results.first?.id == "/new/report")
++            #expect(session.results().isEmpty, "scoped rows never show as root search results")
++            #expect(!session.results(folder: "/new").isEmpty)
++
++            session.folderScope = { nil }
++            let root = try #require(session.search("report"))
++            await root.value
++            #expect(session.results.first?.id == "/Users/test/report")
++        }
++
+         @Test func cancelIsIdempotentAndTheSameQueryCanRunAgain() async throws {
+             let log = SearchLog()
+             let session = FileSearchSession(searchOperation: log.search)
+@@ -241,6 +284,7 @@ extension FileSearchSuite {
+             private var active = 0
+             private(set) var calls: [String] = []
+             private(set) var maximumActive = 0
++            private(set) var cancelled: [String] = []
+ 
+             init(pausing pauses: [String: PausedSearch] = [:]) {
+                 self.pauses = pauses
+@@ -250,7 +294,7 @@ extension FileSearchSuite {
+                 pauses[query] = pause
+             }
+ 
+-            func search(_ query: String, _ filter: FileSearchFilter) async -> [FileSearchResult] {
++            func search(_ query: String, _ filter: FileSearchFilter, _ folder: String?) async -> [FileSearchResult] {
+                 active += 1
+                 defer { active -= 1 }
+                 maximumActive = max(maximumActive, active)
+@@ -259,7 +303,8 @@ extension FileSearchSuite {
+                 if let pause = pauses.removeValue(forKey: query) {
+                     await pause.suspend()
+                 }
+-                let home = URL(filePath: "/Users/test")
++                if Task.isCancelled { cancelled.append(query) }
++                let home = URL(filePath: folder ?? "/Users/test")
+                 return [
+                     FileSearchResult(url: home.appending(path: name), isDirectory: false, homeDirectory: home)
+                 ]
 diff --git a/Tinycast/Features/FileSearch/Service/FileSearchSession.swift b/Tinycast/Features/FileSearch/Service/FileSearchSession.swift
-index 7be265b1b1984a0b6069830a962abd58f78a02c0..de738bc3d199fbad4e207b74773f12821c877855 100644
+index d9791a5e08f81b6e5709dd3c298a7353e255c74b..473316602adc5e528e46d861385e3ea670aa76e8 100644
 --- a/Tinycast/Features/FileSearch/Service/FileSearchSession.swift
 +++ b/Tinycast/Features/FileSearch/Service/FileSearchSession.swift
-@@ -1,9 +1,10 @@
+@@ -1,10 +1,11 @@
+ import FileIndexing
  import Foundation
 +import Synchronization
  
@@ -334,7 +335,7 @@ index 7be265b1b1984a0b6069830a962abd58f78a02c0..de738bc3d199fbad4e207b74773f1282
  
      enum State: Equatable {
          case idle
-@@ -14,31 +15,49 @@ final class FileSearchSession {
+@@ -15,31 +16,49 @@ final class FileSearchSession {
      private(set) var results: [FileSearchResult] = []
      private(set) var state: State = .idle
      /// The published search: the filter belongs to it, so narrowing re-runs the same words.
@@ -393,7 +394,7 @@ index 7be265b1b1984a0b6069830a962abd58f78a02c0..de738bc3d199fbad4e207b74773f1282
          }
      }
  
-@@ -50,7 +69,7 @@ final class FileSearchSession {
+@@ -51,7 +70,7 @@ final class FileSearchSession {
      @discardableResult
      func search(_ rawQuery: String, filter: FileSearchFilter = .all) -> Task<Void, Never>? {
          let query = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -402,7 +403,7 @@ index 7be265b1b1984a0b6069830a962abd58f78a02c0..de738bc3d199fbad4e207b74773f1282
          guard request != self.request else { return nil }
          let task = enqueue(request)
          if request == .recent, let recent {
-@@ -60,6 +79,11 @@ final class FileSearchSession {
+@@ -61,6 +80,11 @@ final class FileSearchSession {
          return task
      }
  
@@ -414,7 +415,7 @@ index 7be265b1b1984a0b6069830a962abd58f78a02c0..de738bc3d199fbad4e207b74773f1282
      /// Re-runs the published request; Recent's kept rows follow even behind a typed query.
      @discardableResult
      func refresh(clearResults: Bool = false) -> Task<Void, Never> {
-@@ -81,15 +105,18 @@ final class FileSearchSession {
+@@ -82,15 +106,18 @@ final class FileSearchSession {
      /// Only the kept rows move, so a list on screen never shifts under the pointer.
      @discardableResult
      func refreshRecent() -> Task<Void, Never> {
@@ -435,7 +436,7 @@ index 7be265b1b1984a0b6069830a962abd58f78a02c0..de738bc3d199fbad4e207b74773f1282
          pending = nil
          request = nil
          results = []
-@@ -102,8 +129,16 @@ final class FileSearchSession {
+@@ -103,8 +130,16 @@ final class FileSearchSession {
          recent?.removeAll { $0.id == result.id }
      }
  
@@ -452,7 +453,7 @@ index 7be265b1b1984a0b6069830a962abd58f78a02c0..de738bc3d199fbad4e207b74773f1282
          self.request = request
          state = .searching
          pending = (request, revision)
-@@ -119,8 +154,14 @@ final class FileSearchSession {
+@@ -120,8 +155,14 @@ final class FileSearchSession {
      private func runWorker() async {
          while let next = pending {
              pending = nil
@@ -469,7 +470,7 @@ index 7be265b1b1984a0b6069830a962abd58f78a02c0..de738bc3d199fbad4e207b74773f1282
              if results != found { results = found }
              state = .ready
          }
-@@ -129,11 +170,13 @@ final class FileSearchSession {
+@@ -130,11 +171,13 @@ final class FileSearchSession {
  
      /// Recent's rows are kept whoever asked; stamped, so a late finisher never replaces newer rows.
      private func run(_ request: Request) async -> [FileSearchResult] {
@@ -487,10 +488,10 @@ index 7be265b1b1984a0b6069830a962abd58f78a02c0..de738bc3d199fbad4e207b74773f1282
      }
  }
 diff --git a/Tinycast/Features/FileSearch/UI/FileSearchCoordinator.swift b/Tinycast/Features/FileSearch/UI/FileSearchCoordinator.swift
-index b73b5f9d42ff7812f9077fc7f632d6b7f3396cbe..c03360601ece86924dd1f83563c321e551ecba9b 100644
+index df2b5dd3b7db036de8b00fd47e1e04e08e261f57..46583926aec01fe3e336c6cf822434604a3853d1 100644
 --- a/Tinycast/Features/FileSearch/UI/FileSearchCoordinator.swift
 +++ b/Tinycast/Features/FileSearch/UI/FileSearchCoordinator.swift
-@@ -29,6 +29,10 @@ final class FileSearchCoordinator {
+@@ -30,6 +30,10 @@ final class FileSearchCoordinator {
              session?.refresh(clearResults: indexer?.hasIndex != true)
          }
          indexer.onRecentChanged = { [weak session] in session?.refreshRecent() }
@@ -501,7 +502,7 @@ index b73b5f9d42ff7812f9077fc7f632d6b7f3396cbe..c03360601ece86924dd1f83563c321e5
      }
  
      func applyEnabled() {
-@@ -74,7 +78,7 @@ final class FileSearchCoordinator {
+@@ -75,7 +79,7 @@ final class FileSearchCoordinator {
          else {
              return []
          }
@@ -510,7 +511,7 @@ index b73b5f9d42ff7812f9077fc7f632d6b7f3396cbe..c03360601ece86924dd1f83563c321e5
          return FileSearchQuery.launcherResults(query, favorites: favoriteFiles, indexed: results)
      }
  
-@@ -83,6 +87,19 @@ final class FileSearchCoordinator {
+@@ -84,6 +88,19 @@ final class FileSearchCoordinator {
          searchFromLauncher(palette.query)
      }
  
@@ -531,10 +532,10 @@ index b73b5f9d42ff7812f9077fc7f632d6b7f3396cbe..c03360601ece86924dd1f83563c321e5
          indexer.rebuild()
      }
 diff --git a/Tinycast/Features/FileSearch/UI/FileSearchScreen.swift b/Tinycast/Features/FileSearch/UI/FileSearchScreen.swift
-index 72c4516f1119dd1f41376d91a8614e2ce0c71969..25b0b94883d986d5e592d6e1d67c73f19de39cf5 100644
+index 9a8011bd439efde5254a7bc0af2153ba1efd937a..fa02273aa819e734481f9f8b31a8a6af4e30e61a 100644
 --- a/Tinycast/Features/FileSearch/UI/FileSearchScreen.swift
 +++ b/Tinycast/Features/FileSearch/UI/FileSearchScreen.swift
-@@ -8,10 +8,12 @@ struct FileSearchScreen: PaletteScreen {
+@@ -9,10 +9,12 @@ struct FileSearchScreen: PaletteScreen {
  
      private var metrics: InterfaceMetrics { core.settings.interfaceSize.metrics }
  
@@ -549,7 +550,7 @@ index 72c4516f1119dd1f41376d91a8614e2ce0c71969..25b0b94883d986d5e592d6e1d67c73f1
      }
  
      private var indexer: FileIndexer { core.fileIndexer }
-@@ -53,6 +55,39 @@ struct FileSearchScreen: PaletteScreen {
+@@ -54,6 +56,39 @@ struct FileSearchScreen: PaletteScreen {
          return true
      }
  
@@ -589,7 +590,7 @@ index 72c4516f1119dd1f41376d91a8614e2ce0c71969..25b0b94883d986d5e592d6e1d67c73f1
      func perform(_ shortcut: PaletteShortcut, at selection: Int) -> Bool {
          guard let result = result(at: selection) else { return false }
          return FileSearchActionsMenu.perform(shortcut, result: result, core: core)
-@@ -141,7 +176,7 @@ enum FileSearchActionsMenu {
+@@ -142,7 +177,7 @@ enum FileSearchActionsMenu {
                      title: String(localized: "Quick Look"), systemImage: "eye", shortcut: "⌘Y"
                  ) { coordinator.toggleQuickLook(result) }
              ] : []
@@ -598,7 +599,7 @@ index 72c4516f1119dd1f41376d91a8614e2ce0c71969..25b0b94883d986d5e592d6e1d67c73f1
              [
                  PopoverMenuItem(
                      title: result.isDirectory
-@@ -177,6 +212,13 @@ enum FileSearchActionsMenu {
+@@ -178,6 +213,13 @@ enum FileSearchActionsMenu {
                      shortcut: "⌃X", isDestructive: true
                  ) { coordinator.trash(result) }
              ]
@@ -613,10 +614,10 @@ index 72c4516f1119dd1f41376d91a8614e2ce0c71969..25b0b94883d986d5e592d6e1d67c73f1
      }
  
 diff --git a/Tinycast/Palette/PaletteCoordinator.swift b/Tinycast/Palette/PaletteCoordinator.swift
-index 2fa8b7c6e7a53b3a1d19c7e2c425c36b614191df..d2badd1a6121077c89843d99e80dfa63e2c3fdb8 100644
+index 7aa1345b768f5ea32039bb12e856d2af4f940b22..fc7b6d992de0a8a86d7cbcdd616c96b62d0c145a 100644
 --- a/Tinycast/Palette/PaletteCoordinator.swift
 +++ b/Tinycast/Palette/PaletteCoordinator.swift
-@@ -112,7 +112,7 @@ final class PaletteCoordinator {
+@@ -117,7 +117,7 @@ final class PaletteCoordinator {
          // Before the show: `targetApp` must still name the app in front, and no row may pop in.
          onScreenOpening?(palette.mode)
          windowController.show()
@@ -626,11 +627,11 @@ index 2fa8b7c6e7a53b3a1d19c7e2c425c36b614191df..d2badd1a6121077c89843d99e80dfa63
          if palette.mode == .switchWindows { windowSwitch.filter(palette.query) }
          // Re-scan on open so an app uninstalled since the last scan drops out of the launcher.
 diff --git a/Tinycast/Palette/PaletteState.swift b/Tinycast/Palette/PaletteState.swift
-index 802ff3ded690e000f99549c5ac69cca79750bfb6..1008fc34f8044c69da935d261a1f711a853264ed 100644
+index 74545d50987a8ca1124bf3bc37a2abd6542dd245..67c8ff699e7a81d831b851a77a2e753b8ff80e56 100644
 --- a/Tinycast/Palette/PaletteState.swift
 +++ b/Tinycast/Palette/PaletteState.swift
-@@ -25,6 +25,12 @@ final class PaletteState {
-         didSet { if oldValue != clipboardFilter { restoredSelection = nil } }
+@@ -49,6 +49,12 @@ final class PaletteState {
+         didSet { if oldValue != clipboardFilter { restoredRow = nil } }
      }
      var fileSearchFilter: FileSearchFilter = .all
 +    /// tinycast-space: File Search narrowed to one folder. Leaving it is a step back of its own,
@@ -642,16 +643,16 @@ index 802ff3ded690e000f99549c5ac69cca79750bfb6..1008fc34f8044c69da935d261a1f711a
      var emojiCategoryFilter: EmojiCategoryFilter = .all
      /// Nil means the configured default; zoom only overrides it for this picker session.
      var emojiGridColumnsOverride: EmojiGridColumns?
-@@ -90,7 +96,7 @@ final class PaletteState {
-         if visible { isPoppedToRoot = false }
+@@ -133,7 +139,7 @@ final class PaletteState {
+         }
      }
  
 -    var canGoBack: Bool { !backStack.isEmpty }
 +    var canGoBack: Bool { !backStack.isEmpty || isInFileSearchFolder }
  
-     func prepare(mode: PaletteMode) {
-         isPoppedToRoot = !isVisible && mode == .launcher
-@@ -130,6 +136,7 @@ final class PaletteState {
+     func clampedSelection(rowCount: Int) -> Int {
+         rowCount == 0 ? 0 : min(max(selection, 0), rowCount - 1)
+@@ -185,6 +191,7 @@ final class PaletteState {
      }
  
      func pop(preservingSelection: Bool = false) -> Bool {
@@ -659,7 +660,7 @@ index 802ff3ded690e000f99549c5ac69cca79750bfb6..1008fc34f8044c69da935d261a1f711a
          guard let frame = backStack.popLast() else { return false }
          openScreen(frame.mode)
          clipboardFilter = frame.clipboardFilter
-@@ -173,6 +180,7 @@ final class PaletteState {
+@@ -230,6 +237,7 @@ final class PaletteState {
          argumentEntryID = nil
          clipboardFilter = .all
          fileSearchFilter = .all
@@ -667,7 +668,7 @@ index 802ff3ded690e000f99549c5ac69cca79750bfb6..1008fc34f8044c69da935d261a1f711a
          emojiCategoryFilter = .all
          emojiGridColumnsOverride = nil
          forceExpanded = false
-@@ -276,3 +284,18 @@ final class PaletteState {
+@@ -327,3 +335,18 @@ final class PaletteState {
          hoverDisarmToken = UUID()
      }
  }

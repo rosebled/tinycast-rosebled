@@ -1,8 +1,8 @@
-diff --git a/Tests/TinycastTests/Settings/SettingsSearchScopeTests.swift b/Tests/TinycastTests/Settings/SettingsSearchScopeTests.swift
+diff --git a/Tests/TinycastTests/Features/Settings/SettingsSearchScopeTests.swift b/Tests/TinycastTests/Features/Settings/SettingsSearchScopeTests.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..9e799db454f5ee34bcf47b9c05fe19621d5f8f43
 --- /dev/null
-+++ b/Tests/TinycastTests/Settings/SettingsSearchScopeTests.swift
++++ b/Tests/TinycastTests/Features/Settings/SettingsSearchScopeTests.swift
 @@ -0,0 +1,23 @@
 +import Testing
 +
@@ -28,10 +28,10 @@ index 0000000000000000000000000000000000000000..9e799db454f5ee34bcf47b9c05fe1962
 +    }
 +}
 diff --git a/Tinycast/Features/FileSearch/UI/FileSearchCoordinator.swift b/Tinycast/Features/FileSearch/UI/FileSearchCoordinator.swift
-index 180bafcf1e8d16b1d7a2c7b109a504c57e85fb0e..b73b5f9d42ff7812f9077fc7f632d6b7f3396cbe 100644
+index 476ab48481ec008dc7e6023b0004c753a27801bd..df2b5dd3b7db036de8b00fd47e1e04e08e261f57 100644
 --- a/Tinycast/Features/FileSearch/UI/FileSearchCoordinator.swift
 +++ b/Tinycast/Features/FileSearch/UI/FileSearchCoordinator.swift
-@@ -59,7 +59,9 @@ final class FileSearchCoordinator {
+@@ -60,7 +60,9 @@ final class FileSearchCoordinator {
  
      /// Borrows the screen's session, so Search Files then opens on the request already answered.
      func searchFromLauncher(_ query: String) {
@@ -43,7 +43,7 @@ index 180bafcf1e8d16b1d7a2c7b109a504c57e85fb0e..b73b5f9d42ff7812f9077fc7f632d6b7
              return
          }
 diff --git a/Tinycast/Features/Settings/SettingsSearchCatalog.swift b/Tinycast/Features/Settings/SettingsSearchCatalog.swift
-index 54c656b83c0d41ecb5aaa93afad8fb1140e325e4..d6d645f02ab723ec1062d84ffc38486cb75b5bd0 100644
+index 2d4ebee0f5dcb42f98f3e68a1b92bfe16653b1c2..f85be230235c383dc41fec8c71c7bf5198b00945 100644
 --- a/Tinycast/Features/Settings/SettingsSearchCatalog.swift
 +++ b/Tinycast/Features/Settings/SettingsSearchCatalog.swift
 @@ -58,6 +58,14 @@ enum SettingsSearchCatalog {
@@ -206,10 +206,10 @@ index 0000000000000000000000000000000000000000..5ada9336e92ac7264236d36cc36862f4
 +    }
 +}
 diff --git a/Tinycast/Palette/RootPaletteView.swift b/Tinycast/Palette/RootPaletteView.swift
-index 8c5c02417a6aad724cea2e975fd5f643a610519e..c9e587b617374991686f11efb2ff2fc785e248b7 100644
+index 3bee25756e7aa204b610fa8995d837f1e251115d..bd82a000672e5e134b1d8c0bf2d014c56ed8ca23 100644
 --- a/Tinycast/Palette/RootPaletteView.swift
 +++ b/Tinycast/Palette/RootPaletteView.swift
-@@ -53,6 +53,10 @@ struct RootPaletteView: View {
+@@ -60,6 +60,10 @@ struct RootPaletteView: View {
      private var screen: any PaletteScreen {
          switch vm.mode {
          case .launcher:

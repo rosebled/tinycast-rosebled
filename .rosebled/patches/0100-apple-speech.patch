@@ -1,8 +1,8 @@
-diff --git a/Tests/TinycastTests/Dictation/DictationTranscriptTests.swift b/Tests/TinycastTests/Dictation/DictationTranscriptTests.swift
+diff --git a/Tests/TinycastTests/Features/Dictation/DictationTranscriptTests.swift b/Tests/TinycastTests/Features/Dictation/DictationTranscriptTests.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..b06e157dcf490095b57290785e7601fefb85de0d
 --- /dev/null
-+++ b/Tests/TinycastTests/Dictation/DictationTranscriptTests.swift
++++ b/Tests/TinycastTests/Features/Dictation/DictationTranscriptTests.swift
 @@ -0,0 +1,47 @@
 +import Foundation
 +import Testing
@@ -112,11 +112,12 @@ index 0000000000000000000000000000000000000000..a68e78c911348b76fc2b76027dc67651
 +}
 diff --git a/Tinycast/Features/Dictation/Service/DictationAppleSpeech.swift b/Tinycast/Features/Dictation/Service/DictationAppleSpeech.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..697eaad014d16ac316306c08fd61064fcf26d78f
+index 0000000000000000000000000000000000000000..ebad4ed42361514b24c503ac97185f482241a222
 --- /dev/null
 +++ b/Tinycast/Features/Dictation/Service/DictationAppleSpeech.swift
-@@ -0,0 +1,187 @@
+@@ -0,0 +1,188 @@
 +import AVFoundation
++import DictationCore
 +import Speech
 +
 +/// Apple's on-device recognizer for one dictation: captured samples in, volatile and final text out.
@@ -304,10 +305,10 @@ index 0000000000000000000000000000000000000000..697eaad014d16ac316306c08fd61064f
 +    }
 +}
 diff --git a/Tinycast/Features/Dictation/Service/DictationCapture.swift b/Tinycast/Features/Dictation/Service/DictationCapture.swift
-index bb4fce8729903ce92f9d9e4809c3ec04e1a3b6ad..02c2c26a9259f2100afe2329a08e8c7bc20c9603 100644
+index fded32e94e16d609fe09126158b8d0e79292d9ed..fd9af99a7ebf3f79d8733825c292ac91f90c0f35 100644
 --- a/Tinycast/Features/Dictation/Service/DictationCapture.swift
 +++ b/Tinycast/Features/Dictation/Service/DictationCapture.swift
-@@ -38,6 +38,8 @@ final class DictationCapture: DictationCapturing {
+@@ -39,6 +39,8 @@ final class DictationCapture: DictationCapturing {
  
      var onLevels: (([Float]) -> Void)?
      var onLimit: (() -> Void)?
@@ -316,7 +317,7 @@ index bb4fce8729903ce92f9d9e4809c3ec04e1a3b6ad..02c2c26a9259f2100afe2329a08e8c7b
  
      private(set) var isBluetooth = false
      private var session: AVCaptureSession?
-@@ -84,7 +86,7 @@ final class DictationCapture: DictationCapturing {
+@@ -85,7 +87,7 @@ final class DictationCapture: DictationCapturing {
              },
              onLimit: { [weak self] in
                  Task { @MainActor [weak self] in self?.onLimit?() }
@@ -325,7 +326,7 @@ index bb4fce8729903ce92f9d9e4809c3ec04e1a3b6ad..02c2c26a9259f2100afe2329a08e8c7b
          output.setSampleBufferDelegate(collector, queue: collector.queue)
          self.session = capture
          self.output = output
-@@ -134,12 +136,17 @@ private final class AudioCollector: NSObject, AVCaptureAudioDataOutputSampleBuff
+@@ -135,12 +137,17 @@ private final class AudioCollector: NSObject, AVCaptureAudioDataOutputSampleBuff
      private var reachedLimit = false
      private let onLevels: @Sendable ([Float]) -> Void
      private let onLimit: @Sendable () -> Void
@@ -344,7 +345,7 @@ index bb4fce8729903ce92f9d9e4809c3ec04e1a3b6ad..02c2c26a9259f2100afe2329a08e8c7b
      }
  
      func captureOutput(
-@@ -162,6 +169,7 @@ private final class AudioCollector: NSObject, AVCaptureAudioDataOutputSampleBuff
+@@ -163,6 +170,7 @@ private final class AudioCollector: NSObject, AVCaptureAudioDataOutputSampleBuff
          let floats = data.assumingMemoryBound(to: Float.self)
          let accepted = min(count, DictationWire.maximumSamples - samples.count)
          samples.append(contentsOf: UnsafeBufferPointer(start: floats, count: accepted))
@@ -353,10 +354,10 @@ index bb4fce8729903ce92f9d9e4809c3ec04e1a3b6ad..02c2c26a9259f2100afe2329a08e8c7b
              reachedLimit = true
              onLimit()
 diff --git a/Tinycast/Features/Dictation/Service/DictationCoordinator.swift b/Tinycast/Features/Dictation/Service/DictationCoordinator.swift
-index 4f0c75c841610bf4b381f7e4d15f964ea48a9977..6adc644035ccd40e23466a595dae09735b846878 100644
+index e3ca02021a5887c2d7196cf65e5ae6a9f213f6c3..cee9f00588b1ce6b437af1e0ff9ba633a994fc82 100644
 --- a/Tinycast/Features/Dictation/Service/DictationCoordinator.swift
 +++ b/Tinycast/Features/Dictation/Service/DictationCoordinator.swift
-@@ -36,6 +36,7 @@ final class DictationCoordinator {
+@@ -37,6 +37,7 @@ final class DictationCoordinator {
      @ObservationIgnored private var pendingStartCue: UUID?
      @ObservationIgnored private var finishWhenStarted = false
      @ObservationIgnored private var target: InjectionTarget?
@@ -364,7 +365,7 @@ index 4f0c75c841610bf4b381f7e4d15f964ea48a9977..6adc644035ccd40e23466a595dae0973
      /// The field a mic button is dictating into; nil for a shortcut's session.
      private(set) var field: DictationField?
  
-@@ -142,7 +143,7 @@ final class DictationCoordinator {
+@@ -143,7 +144,7 @@ final class DictationCoordinator {
      }
  
      var isEnabled: Bool { settings.dictationEnabled }
@@ -373,7 +374,7 @@ index 4f0c75c841610bf4b381f7e4d15f964ea48a9977..6adc644035ccd40e23466a595dae0973
  
      /// A field's own mic: click to start and click to finish, whatever the shortcut's mode or focus.
      func toggle(into editor: any InjectableTextView) {
-@@ -164,7 +165,7 @@ final class DictationCoordinator {
+@@ -165,7 +166,7 @@ final class DictationCoordinator {
      }
  
      private func begin(target: InjectionTarget?) {
@@ -382,7 +383,7 @@ index 4f0c75c841610bf4b381f7e4d15f964ea48a9977..6adc644035ccd40e23466a595dae0973
              field = nil
              showMessage(String(localized: "Download the dictation model in Settings first"), .danger)
              return
-@@ -176,6 +177,7 @@ final class DictationCoordinator {
+@@ -177,6 +178,7 @@ final class DictationCoordinator {
          liveOffset = 0
          liveText = ""
          self.target = target
@@ -390,7 +391,7 @@ index 4f0c75c841610bf4b381f7e4d15f964ea48a9977..6adc644035ccd40e23466a595dae0973
          pendingStartCue = settings.dictationPlaysSounds ? current : nil
          if pendingStartCue == nil { audioDucker.begin() }
          startTask = Task { [weak self] in
-@@ -230,6 +232,7 @@ final class DictationCoordinator {
+@@ -231,6 +233,7 @@ final class DictationCoordinator {
          } else {
              audioDucker.end()
          }
@@ -398,7 +399,7 @@ index 4f0c75c841610bf4b381f7e4d15f964ea48a9977..6adc644035ccd40e23466a595dae0973
          // A cancelled chunk keeps its audio: the final pass starts at liveOffset, losing nothing.
          let pendingLive = liveTask
          liveTask = nil
-@@ -324,7 +327,7 @@ final class DictationCoordinator {
+@@ -325,7 +328,7 @@ final class DictationCoordinator {
      }
  
      private func startLiveInsertion(token current: UUID) {
@@ -407,7 +408,7 @@ index 4f0c75c841610bf4b381f7e4d15f964ea48a9977..6adc644035ccd40e23466a595dae0973
          liveTask = Task { [weak self] in
              guard let self else { return }
              while !Task.isCancelled {
-@@ -422,6 +425,7 @@ final class DictationCoordinator {
+@@ -423,6 +426,7 @@ final class DictationCoordinator {
          target = nil
          field = nil
          panel.close()
@@ -415,7 +416,7 @@ index 4f0c75c841610bf4b381f7e4d15f964ea48a9977..6adc644035ccd40e23466a595dae0973
          audioDucker.end()
      }
  }
-@@ -431,3 +435,100 @@ struct DictationField: Equatable {
+@@ -432,3 +436,100 @@ struct DictationField: Equatable {
      let editor: ObjectIdentifier
      var isTranscribing = false
  }
@@ -667,10 +668,10 @@ index 0000000000000000000000000000000000000000..14fd6e01ef04a6266955ee6f23417c33
 +    }
 +}
 diff --git a/Tinycast/Features/Dictation/Settings/DictationSettingsView.swift b/Tinycast/Features/Dictation/Settings/DictationSettingsView.swift
-index f850c329bce648a4bbc8b50766528cb258a289f3..3129b62b14f0562fcd67143a6a66e014f903fddc 100644
+index ed2b92721255f611823b37593a8871de0f07938f..4f2b39dc2a07cb346a263d7f744421f883d0ab5c 100644
 --- a/Tinycast/Features/Dictation/Settings/DictationSettingsView.swift
 +++ b/Tinycast/Features/Dictation/Settings/DictationSettingsView.swift
-@@ -9,6 +9,7 @@ struct DictationSettingsView: View {
+@@ -10,6 +10,7 @@ struct DictationSettingsView: View {
      @State private var microphones: [AVCaptureDevice] = []
      @State private var modelSize: Int64?
      @State private var microphoneAccess = Permissions.microphoneAccess()
@@ -678,7 +679,7 @@ index f850c329bce648a4bbc8b50766528cb258a289f3..3129b62b14f0562fcd67143a6a66e014
      var body: some View {
          @Bindable var settings = settings
          return Form {
-@@ -84,6 +85,8 @@ struct DictationSettingsView: View {
+@@ -85,6 +86,8 @@ struct DictationSettingsView: View {
                      SettingsSectionHeader(.dictationCommands)
                  }
  
@@ -687,7 +688,7 @@ index f850c329bce648a4bbc8b50766528cb258a289f3..3129b62b14f0562fcd67143a6a66e014
                  Section {
                      Picker(selection: familyBinding) {
                          ForEach(DictationModel.Family.allCases) { family in
-@@ -145,6 +148,7 @@ struct DictationSettingsView: View {
+@@ -146,6 +149,7 @@ struct DictationSettingsView: View {
                  } header: {
                      SettingsSectionHeader(.dictationModel)
                  }
@@ -816,10 +817,10 @@ index 0000000000000000000000000000000000000000..d08f66e35355f7484f2370b1d25f7079
 +    }
 +}
 diff --git a/Tinycast/Resources/Localizable.xcstrings b/Tinycast/Resources/Localizable.xcstrings
-index e023c3c9c8ff48efb592af7e3ff08d3596fe4827..89ed481738f43bd9d14300d598bf104adbfd9da5 100644
+index 65c704f688ff67b6937d3e53ed566a16bf3c51f9..09fc69c8748cca5a3a60ae98b771d98bd8d997a2 100644
 --- a/Tinycast/Resources/Localizable.xcstrings
 +++ b/Tinycast/Resources/Localizable.xcstrings
-@@ -26004,6 +26004,58 @@
+@@ -23706,6 +23706,58 @@
          }
        }
      },
@@ -878,7 +879,7 @@ index e023c3c9c8ff48efb592af7e3ff08d3596fe4827..89ed481738f43bd9d14300d598bf104a
      "Apple's translator does not support this language pair." : {
        "localizations" : {
          "de" : {
-@@ -31291,6 +31343,58 @@
+@@ -28366,6 +28418,58 @@
          }
        }
      },
@@ -937,7 +938,7 @@ index e023c3c9c8ff48efb592af7e3ff08d3596fe4827..89ed481738f43bd9d14300d598bf104a
      "Built once, then kept current as files change. Indexing uses extra memory only while it runs." : {
        "localizations" : {
          "de" : {
-@@ -35594,6 +35698,58 @@
+@@ -28470,6 +28574,58 @@
          }
        }
      },
@@ -993,10 +994,10 @@ index e023c3c9c8ff48efb592af7e3ff08d3596fe4827..89ed481738f43bd9d14300d598bf104a
 +        }
 +      }
 +    },
-     "Checking for updates…" : {
+     "CJK Symbols" : {
        "localizations" : {
          "de" : {
-@@ -46860,6 +47016,58 @@
+@@ -28522,6 +28678,58 @@
          }
        }
      },
@@ -1052,10 +1053,10 @@ index e023c3c9c8ff48efb592af7e3ff08d3596fe4827..89ed481738f43bd9d14300d598bf104a
 +        }
 +      }
 +    },
-     "Couldn't start recording from this microphone." : {
+     "CPU" : {
        "localizations" : {
          "de" : {
-@@ -52598,6 +52806,58 @@
+@@ -48080,6 +48288,58 @@
          }
        }
      },
@@ -1114,7 +1115,7 @@ index e023c3c9c8ff48efb592af7e3ff08d3596fe4827..89ed481738f43bd9d14300d598bf104a
      "Dictionary" : {
        "localizations" : {
          "de" : {
-@@ -54014,6 +54274,58 @@
+@@ -49235,6 +49495,58 @@
          }
        }
      },
@@ -1173,7 +1174,7 @@ index e023c3c9c8ff48efb592af7e3ff08d3596fe4827..89ed481738f43bd9d14300d598bf104a
      "Downloading model…" : {
        "localizations" : {
          "de" : {
-@@ -73408,6 +73720,58 @@
+@@ -66080,6 +66392,58 @@
          }
        }
      },
@@ -1232,7 +1233,7 @@ index e023c3c9c8ff48efb592af7e3ff08d3596fe4827..89ed481738f43bd9d14300d598bf104a
      "Install Codex CLI…" : {
        "localizations" : {
          "de" : {
-@@ -100161,6 +100525,58 @@
+@@ -90321,6 +90685,58 @@
          }
        }
      },
@@ -1291,7 +1292,7 @@ index e023c3c9c8ff48efb592af7e3ff08d3596fe4827..89ed481738f43bd9d14300d598bf104a
      "Part of macOS and protected by the system." : {
        "localizations" : {
          "de" : {
-@@ -108021,6 +108437,58 @@
+@@ -97161,6 +97577,58 @@
          }
        }
      },
@@ -1350,7 +1351,7 @@ index e023c3c9c8ff48efb592af7e3ff08d3596fe4827..89ed481738f43bd9d14300d598bf104a
      "Record Hotkey" : {
        "localizations" : {
          "de" : {
-@@ -122470,6 +122938,58 @@
+@@ -109885,6 +110353,58 @@
          }
        }
      },
@@ -1406,10 +1407,10 @@ index e023c3c9c8ff48efb592af7e3ff08d3596fe4827..89ed481738f43bd9d14300d598bf104a
 +        }
 +      }
 +    },
-     "Show or Hide Sidebar  ⌘B" : {
+     "Show Notes" : {
        "localizations" : {
          "de" : {
-@@ -152445,6 +152965,58 @@
+@@ -137929,6 +138449,58 @@
          }
        }
      },
@@ -1468,7 +1469,7 @@ index e023c3c9c8ff48efb592af7e3ff08d3596fe4827..89ed481738f43bd9d14300d598bf104a
      "Working…" : {
        "localizations" : {
          "de" : {
-@@ -153174,6 +153746,58 @@
+@@ -138658,6 +139230,58 @@
          }
        }
      },
@@ -1528,10 +1529,10 @@ index e023c3c9c8ff48efb592af7e3ff08d3596fe4827..89ed481738f43bd9d14300d598bf104a
        "localizations" : {
          "de" : {
 diff --git a/docs/features/dictation.md b/docs/features/dictation.md
-index b19842528ff4cdd071af07af4ceec367347606cc..2e0c612c78966d106fe871f2bc15e7316ac93098 100644
+index 6b841fc87b4e2a7ad3d4550e8c97231b339377d4..a43c40c85f3a91f62ab0328ae4b693558ee78c34 100644
 --- a/docs/features/dictation.md
 +++ b/docs/features/dictation.md
-@@ -138,3 +138,30 @@ capitalization adaptation on and off,
+@@ -139,3 +139,30 @@ capitalization adaptation on and off,
  model switching and idle release/reload. Check both processes in Activity Monitor, and validate
  Debug and Release helper names, signatures and architecture slices. Model conversions and their
  source licences must be reviewed before distribution; swapping one requires real-audio validation.
