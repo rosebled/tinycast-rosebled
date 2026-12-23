@@ -344,12 +344,10 @@ that parser. #2144 and #2160 are already covered above.
 
 Found during the inventory (2026-12-23):
 
-- **Backup consent conflict (stage c decision).** Upstream now carries `extensionsEnabled` in backups and
-  settings.json (safe for signature-checked native bundles; its deliberately-excluded list dropped the old
-  entries). The same key is the old runtime's JavaScript consent, which must never ride an import. Keeping
-  upstream behavior lets an import enable the JS runtime; restoring exclusion breaks the native intent for
-  the shared key. The estimate above restores `extensionsShowInLauncher` and the package-manager
-  exclusions but does not flip `extensionsEnabled` policy. Decide at stage c.
+- **Backup consent (stage c decision).** The inventory first read upstream as carrying `extensionsEnabled` in
+  backups and settings.json; it doesn't (checked in review, 2026-12-23): at `847f0606` the key is in
+  `SettingsBackupCoverage.deliberatelyExcluded` and has no `SettingsFileKey`. The old runtime's JavaScript
+  consent must never ride an import either, so the fork keeps its own switch out of both.
   **Decided 2026-12-23 (Cole): a separate Raycast switch.** The runtime gets its own setting
   (`raycastExtensionsEnabled`), seeded once from the old `extensionsEnabled` value so existing installs stay
   enabled, and never imported from a backup or settings.json; upstream's `extensionsEnabled` keeps its
