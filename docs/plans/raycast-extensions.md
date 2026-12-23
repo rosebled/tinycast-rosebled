@@ -350,6 +350,10 @@ Found during the inventory (2026-12-23):
   upstream behavior lets an import enable the JS runtime; restoring exclusion breaks the native intent for
   the shared key. The estimate above restores `extensionsShowInLauncher` and the package-manager
   exclusions but does not flip `extensionsEnabled` policy. Decide at stage c.
+  **Decided 2026-12-23 (Cole): a separate Raycast switch.** The runtime gets its own setting
+  (`raycastExtensionsEnabled`), seeded once from the old `extensionsEnabled` value so existing installs stay
+  enabled, and never imported from a backup or settings.json; upstream's `extensionsEnabled` keeps its
+  native-host meaning and import behavior.
 - **Bound-hotkey list key renamed upstream** (`boundExtensionCommandEntryIDs` to `boundExtensionCommandIDs`).
   Old Raycast bindings sit under the old key; stage a must read both (counted in HotKeyManager).
 - **Native hotkey defaults key differs from legacy.** Native: `hotkey.extensionCommand.` + command path.
@@ -482,7 +486,9 @@ Duplicate resources and localization keys:
    the unit suite passes except one `FileSearchTests` case (`.jsx` preview kind) that also fails on
    pristine upstream.
 3. Hook inventory and clash list, written into this file. *Done 2026-12-23:* 121 paths classified (47 hook, 63 shared, 3 gone, 8 skipped); 0121 estimated at about 640 upstream-file lines plus 173 localization keys; clash list built by compiling, rounds recorded under Clash list.
-4. 0120, then 0121 in steps that each build: model and service, launcher and Settings, backup, deep
+4. 0120, then 0121 in steps that each build (decided 2026-12-23: **shrink while writing**: move every
+   hunk that can live in our folder there, behind the `AppCore` facade, leaving one- or two-line calls in
+   upstream files; the ~640-line inventory is the ceiling, not the target): model and service, launcher and Settings, backup, deep
    links and menu bar, themes; then the widget patches 0130–0134.
 5. Upgrade tests, then two reviewers.
 6. **Staged rollout:** push and enable sync only. Give `rosebled-beta.yml` a manual *candidate* mode
