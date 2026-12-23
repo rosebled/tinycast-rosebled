@@ -470,6 +470,24 @@ Duplicate resources and localization keys:
   callbacks, themes.
 - `check.sh`, `gate.sh`, `Scripts/lint.sh`, Release build.
 
+### Manual checks left for Cole
+
+Already confirmed on local builds 173–174 (2026-12-23): launcher rows under one Extensions header,
+running extensions, ⌘K and Escape, form dropdown Escape and ⌘↵, the Settings pane, Store search,
+`raycast://extensions/…`, the legacy `tinycast://extension/…` consent prompt, `raycast://confetti`, and a
+`raycast://theme` link's dialog. Still to try by hand:
+
+- **Menu-bar command:** turn one on (e.g. Mole → Health Menu Bar), check it appears and refreshes, then
+  turn it off again.
+- **OAuth sign-in:** the next time an extension asks to sign in (Spotify Player, GitHub, Google Maps…),
+  check the browser hands back to the extension.
+- **ray.so:** *Add to Raycast* on a theme at ray.so/themes opens the theme dialog.
+- **Theme command:** the Raycast *Theme* command lists themes and switching one redraws the palette.
+- **Alias + Space** on a Raycast command, and editing a Raycast command's hotkey inline in Settings.
+- **Backup:** make a backup, restore it, and check extensions, their data and the Extensions toggles are
+  unchanged (also part of the step 5 upgrade test).
+- **Widgets**, once 0130–0134 land: the widget row comes back with Now Playing, Weather and Schedule.
+
 ### Order
 
 1. Base switch, proven on `78ad5a9` (above), and the `.space` patch triage.
