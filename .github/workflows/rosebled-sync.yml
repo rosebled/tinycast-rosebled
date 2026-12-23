@@ -1,6 +1,6 @@
-name: "Rosebled · sync sermelipharo"
+name: "Rosebled · sync upstream"
 
-# main = sermelipharo/tinycast-space main + .rosebled/patches, rebuilt whenever that main moves or a
+# main = upstream Tinycast's main + .space/patches + .rosebled/patches, rebuilt whenever that main moves or a
 # hand-made commit lands on top. A cheap Linux check runs on every push and on the schedule, which
 # GitHub runs hours late; macOS only when needed.
 on:
@@ -24,8 +24,8 @@ permissions:
   issues: write
 
 env:
-  BASE_REPO: https://github.com/sermelipharo/tinycast-space.git
-  SUBJECT_PREFIX: "tinycast-rosebled: on space "
+  BASE_REPO: https://github.com/abue-ammar/tinycast.git
+  SUBJECT_PREFIX: "tinycast-rosebled: on upstream "
 
 jobs:
   check:
@@ -45,8 +45,8 @@ jobs:
           MSG=$(gh api "repos/$REPO/commits/main" -q .commit.message | head -1)
           GO=false
           if [ "$BASE" != "$BUILT" ] || [[ "$MSG" != "$SUBJECT_PREFIX"* ]]; then GO=true; fi
-          BLOCKED="Sync blocked: space ${BASE:0:7} + main ${HEAD:0:7}"
-          if gh issue list --label rosebled-sync --state open --json title -q '.[].title' | grep -qxF "$BLOCKED"; then GO=false; fi
+          BLOCKED="Sync blocked: upstream ${BASE:0:7} + main ${HEAD:0:7}"
+          if gh issue list -R "$REPO" --label rosebled-sync --state open --json title -q '.[].title' | grep -qxF "$BLOCKED"; then GO=false; fi
           [ "$FORCE" = "true" ] && GO=true
           echo "base=$BASE built=$BUILT main=$HEAD go=$GO"
           echo "go=$GO" >> "$GITHUB_OUTPUT"
@@ -71,7 +71,7 @@ jobs:
           fi
           cat "$RUNNER_TEMP/apply.log"
           echo "go=false" >> "$GITHUB_OUTPUT"
-          .rosebled/report.sh open sync "Sync blocked: space ${BASE:0:7} + main $HEAD" "$RUNNER_TEMP/apply.log"
+          .rosebled/report.sh open sync "Sync blocked: upstream ${BASE:0:7} + main $HEAD" "$RUNNER_TEMP/apply.log"
           echo "::warning::a patch no longer applies — see the rosebled-sync issue"
 
   sync:
@@ -83,7 +83,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          # Workflows write: sermelipharo's commits touch .github/workflows, which GITHUB_TOKEN can't push.
+          # Workflows write: upstream's commits touch .github/workflows, which GITHUB_TOKEN can't push.
           token: ${{ secrets.ROSEBLED_PUSH_TOKEN }}
 
       - name: Select Xcode 27
@@ -93,7 +93,7 @@ jobs:
           [ -n "$XCODE_PATH" ] || { ls /Applications | grep -i xcode; exit 1; }
           echo "DEVELOPER_DIR=$XCODE_PATH/Contents/Developer" >> "$GITHUB_ENV"
 
-      - name: Rebuild main on sermelipharo's main
+      - name: Rebuild main on upstream's main
         run: |
           git config user.name "coledeb"
           git config user.email "27379200+coledeb@users.noreply.github.com"
@@ -126,4 +126,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           [ -n "${BASE:-}" ] || BASE=$(git ls-remote "$BASE_REPO" refs/heads/main | cut -f1)
-          .rosebled/report.sh open sync "Sync blocked: space ${BASE:0:7} + main $(git rev-parse --short=7 origin/main)"
+          .rosebled/report.sh open sync "Sync blocked: upstream ${BASE:0:7} + main $(git rev-parse --short=7 origin/main)"

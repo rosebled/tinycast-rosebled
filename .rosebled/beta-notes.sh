@@ -17,7 +17,7 @@ BODY="$(sed '/<!-- tinycast:install -->/,$d' <<< "$BODY" | { grep -viE '^\s*[-*]
 {
   echo "Beta of [Tinycast Rosebled Edition](https://github.com/$REPO#what-rosebled-adds): this fork's \`main\`,"
   echo "which already carries upstream [Tinycast Beta $VERSION](https://github.com/$UPSTREAM_REPO/releases/tag/$TAG),"
-  echo "with sermelipharo's [\`.space/patches\`](https://github.com/sermelipharo/tinycast-space/tree/main/.space/patches)"
+  echo "with [\`.space/patches\`](https://github.com/$REPO/tree/main/.space/patches) (from [sermelipharo/tinycast-space](https://github.com/sermelipharo/tinycast-space))"
   echo "and this fork's [\`.rosebled/patches\`](https://github.com/$REPO/tree/main/.rosebled/patches) on top."
   echo
   echo "$BODY"

@@ -1,26 +1,19 @@
 #!/bin/bash
 # Prints a release's notes: this fork's changes since its previous release (CHANGES.md entries added or
-# reworded since that release's CHANGES.md, with the whole list folded below), then sermelipharo's notes for <tag>, or upstream's
-# while their release of it is blocked. The closing marker says which, so rosebled-release.yml can
-# refresh the notes once theirs exist.
+# reworded since that release's CHANGES.md, with the whole list folded below), then upstream's notes for <tag>.
 # usage: notes.sh <tag>   (CHANGES= overrides .rosebled/CHANGES.md; needs GH_TOKEN)
 set -euo pipefail
 TAG="${1:?tag}" VERSION="${1#v}"
-BASE_REPO_NAME=sermelipharo/tinycast-space UPSTREAM_REPO=abue-ammar/tinycast
+UPSTREAM_REPO=abue-ammar/tinycast
 REPO="${GITHUB_REPOSITORY:-rosebled/tinycast-rosebled}"
 cd "$(git rev-parse --show-toplevel)"
 CHANGES="${CHANGES:-.rosebled/CHANGES.md}"
 
-if BODY="$(gh release view "$TAG" -R "$BASE_REPO_NAME" --json body -q .body 2> /dev/null)"; then
-  FROM="$BASE_REPO_NAME"
-  SOURCE="[Tinycast $VERSION · Space Edition](https://github.com/$BASE_REPO_NAME/releases/tag/$TAG) rebuilt with"
-else
-  FROM="$UPSTREAM_REPO"
-  SOURCE="Upstream [Tinycast $VERSION](https://github.com/$UPSTREAM_REPO/releases/tag/$TAG) with sermelipharo's [\`.space/patches\`](https://github.com/$BASE_REPO_NAME/tree/main/.space/patches) (their release of it is blocked) and"
-  # Bare #123 would resolve against this repository, so it points at upstream, as sermelipharo does.
-  BODY="$(gh release view "$TAG" -R "$UPSTREAM_REPO" --json body -q .body |
-    perl -pe 's{(^|[\s(])#(\d+)\b}{$1\[#$2\](https://github.com/abue-ammar/tinycast/pull/$2)}g')"
-fi
+FROM="$UPSTREAM_REPO"
+SOURCE="Upstream [Tinycast $VERSION](https://github.com/$UPSTREAM_REPO/releases/tag/$TAG) with [\`.space/patches\`](https://github.com/$REPO/tree/main/.space/patches) (from [sermelipharo/tinycast-space](https://github.com/sermelipharo/tinycast-space)) and"
+# Bare #123 would resolve against this repository, so it points at upstream.
+BODY="$(gh release view "$TAG" -R "$UPSTREAM_REPO" --json body -q .body |
+  perl -pe 's{(^|[\s(])#(\d+)\b}{$1\[#$2\](https://github.com/abue-ammar/tinycast/pull/$2)}g')"
 
 # This fork's builds are self-signed, so upstream's Developer ID / notarization entries would mislead.
 BODY="$(grep -viE '^\s*[-*].*(developer id|notari[sz])' <<< "$BODY" || true)"
@@ -53,7 +46,7 @@ NEW="$(awk '
   END { flush() }
 ' "$PREV_CHANGES" "$CHANGES")"
 
-# This fork's own changes lead, above sermelipharo's notes.
+# This fork's own changes lead, above upstream's notes.
 echo "## What's new in Rosebled Edition"
 echo
 if [ ! -s "$PREV_CHANGES" ]; then

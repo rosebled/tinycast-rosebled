@@ -13,6 +13,8 @@ cd "$(git rev-parse --show-toplevel)"
 
 # What a patch's sources need regenerated. Per patch when committing, else once after the last.
 derive() {
+  # tinycast-rosebled: its Linux dry run (ROSEBLED_CHECK) only proves the patches apply.
+  [ "${SPACE_NO_DERIVE:-}" = 1 ] && return
   # A patch to the extension runtime's sources only counts once the committed bundle is rebuilt from
   # them. Upstream's build is deterministic, so an unpatched runtime would regenerate byte-identical.
   if ! git diff --quiet HEAD -- Scripts/raycast-runtime/src; then
@@ -23,7 +25,8 @@ derive() {
   # project.yml (upstream's own XcodeGen output is reproduced byte for byte), so regenerate instead
   # of patching project.pbxproj, the file most likely to conflict.
   # Since upstream 36d0ff7 the TinycastTests target lists its files in the project too.
-  if [ -n "$(git status --porcelain --untracked-files=all -- Tinycast Tests | grep -E '^(\?\?|A ) ')" ]; then
+  # tinycast-rosebled: upstream dropped XcodeGen in #2141 (synchronized folders); only before that.
+  if [ -f project.yml ] && [ -n "$(git status --porcelain --untracked-files=all -- Tinycast Tests | grep -E '^(\?\?|A ) ')" ]; then
     command -v xcodegen > /dev/null || brew install --quiet xcodegen
     echo "regenerating the Xcode project for added sources"
     xcodegen generate --quiet
@@ -45,8 +48,11 @@ commit_patch() {
 # back to a plain apply that needs every context line verbatim — CI's "lacks the necessary blob".
 # The derived files stay out, as when the patch was written.
 refresh_patch() {
+  # tinycast-rosebled: after upstream #2141 (no project.yml) the Xcode project is no longer derived.
+  local project=""
+  [ -f project.yml ] && project=1
   git diff --no-color --binary --full-index HEAD~1 HEAD -- . \
-    ':(exclude)Tinycast.xcodeproj' ':(exclude)Tinycast/Resources/RaycastRuntime.generated.js' > "$1"
+    ${project:+':(exclude)Tinycast.xcodeproj'} ':(exclude)Tinycast/Resources/RaycastRuntime.generated.js' > "$1"
 }
 
 for patch in .space/patches/*.patch; do
@@ -85,11 +91,12 @@ for t in Tests/SystemActionTests.swift Tests/system-action-test.swift; do
   sed -i.bak -E 's/actions\.count == [0-9]+, "catalog contains all [0-9]+ agreed actions"/actions.count == SystemAction.ID.allCases.count, "catalog covers the agreed actions"/' "$t"
   rm -f "$t.bak"
 done
-t=Tests/TinycastTests/SystemActions/SystemActionTests.swift
-if [ -f "$t" ]; then
+# tinycast-rosebled: upstream #2145 moved it under Features/.
+for t in Tests/TinycastTests/SystemActions/SystemActionTests.swift Tests/TinycastTests/Features/SystemActions/SystemActionTests.swift; do
+  [ -f "$t" ] || continue
   sed -i.bak -E 's/SystemActionCatalog\.all\.count == [0-9]+\)/SystemActionCatalog.all.count == SystemAction.ID.allCases.count)/' "$t"
   rm -f "$t.bak"
-fi
+done
 
 # Patch 0011's theme core is read by Theme.swift, which several harnesses compile on their own, so
 # list it beside Theme.swift wherever it appears. A rewrite: a harness upstream adds later is covered.

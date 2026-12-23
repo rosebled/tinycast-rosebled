@@ -1,31 +1,36 @@
 # .rosebled
 
-Everything that makes this fork differ from [sermelipharo/tinycast-space](https://github.com/sermelipharo/tinycast-space),
-which is itself upstream Tinycast + [`.space/patches`](../.space/README.md). `main` is never edited by
-hand beyond this folder and `docs/plans/`: it is regenerated as *sermelipharo's main + these
-patches*, one commit per patch (titled after it, its row below as the message), then one commit with
-this folder and the rewrites.
+Everything that makes this fork differ from upstream [abue-ammar/tinycast](https://github.com/abue-ammar/tinycast).
+`main` is never edited by hand beyond this folder, `.space/` and `docs/plans/`: it is regenerated as
+*upstream's main + [`.space/patches`](../.space/README.md) + these patches*, applied in that one order,
+one commit per patch (titled after it, its row as the message), with one commit for `.space/apply.sh`'s
+rewrites after the `.space` patches and one final commit with this folder, `.space` and our rewrites.
+`.space` was [sermelipharo/tinycast-space](https://github.com/sermelipharo/tinycast-space)'s layer
+until 2026-12, when this fork moved to upstream directly (their base stopped following upstream);
+their later `.space` changes are copied by hand. `.space/{gate,check-apply,report}.sh` are kept as
+they were but unused here.
 
 | File | What it does |
 | --- | --- |
-| `rebuild.sh` | `rebuild.sh <base-sha> <subject>`: checks out the base, carries this fork's own files over, applies the patches in name order with `git apply --3way`, one commit each, then commits the rest. `ROSEBLED_CHECK=1` skips the derived files (Linux dry run); `ROSEBLED_REFRESH=1` re-cuts each patch from its commit so its context and blob ids match today's base. |
-| `check.sh` | Dry-runs this checkout's patches on a throwaway worktree of sermelipharo's current `main` (or a given base), before a push. |
+| `rebuild.sh` | `rebuild.sh <upstream-sha> <subject>`: checks out the base (refusing one with upstream's Raycast-data cleanup, #2144 without #2160), carries this fork's own files over, runs `.space/apply.sh` (one commit per `.space` patch, then one for its rewrites), applies these patches in name order with `git apply --3way`, one commit each, then commits the rest. `ROSEBLED_CHECK=1` skips the derived files (Linux dry run); `ROSEBLED_REFRESH=1` re-cuts each patch of both sets from its commit so its context and blob ids match today's base (keeping `Tinycast.xcodeproj` hunks once `project.yml` is gone, after upstream #2141). |
+| `check.sh` | Dry-runs this checkout's `.space` and `.rosebled` patches on a throwaway worktree of upstream's current `main` (or a given base), before a push. |
 | `CHANGES.md` | What this fork adds, written for people installing it: the whole list, one `- **Title.**` entry per feature, not a per-release log. `notes.sh` works out what is new in each release from it. |
-| `README.intro.md` | The top of the repository's `README.md`: `rebuild.sh` fills its `<!-- rosebled:changes -->` line with `CHANGES.md` and puts sermelipharo's README below it. |
-| `notes.sh` | `notes.sh <tag>`: prints a release's notes: the `CHANGES.md` entries added or reworded since this fork's previous release (the highest released tag below `<tag>`, compared with that tag's `CHANGES.md` and the entries in that release's published notes, so rewording an entry in both announces nothing), the whole list folded in a `<details>` below them, then sermelipharo's notes (upstream's while theirs is blocked). With no earlier `CHANGES.md` to compare, the whole list is shown open. |
+| `README.intro.md` | The top of the repository's `README.md`: `rebuild.sh` fills its `<!-- rosebled:changes -->` line with `CHANGES.md` and puts `.space/README.fork.md` (the README `apply.sh` installs) below it. |
+| `notes.sh` | `notes.sh <tag>`: prints a release's notes: the `CHANGES.md` entries added or reworded since this fork's previous release (the highest released tag below `<tag>`, compared with that tag's `CHANGES.md` and the entries in that release's published notes, so rewording an entry in both announces nothing), the whole list folded in a `<details>` below them, then upstream's notes. With no earlier `CHANGES.md` to compare, the whole list is shown open. |
 | `beta-notes.sh` | `beta-notes.sh <tag> <commit>`: prints a beta's notes in upstream's beta layout: a line on what it is built from, upstream's *What's Changed* for the same tag, then an install block (channel, version, bundle id, commit, how to switch to Beta). Bare `#123` points at upstream's PR, as in `notes.sh`. |
 | `gate.sh` | `gate.sh <base-sha>`: Release build + the `TinycastTests` suite (`xcodebuild test`, read from its result bundle), run by both workflows instead of sermelipharo's `.space/gate.sh`. It blocks when a run leaves no verdict (no results, or `xcodebuild` failing without a failed test), and waives a test that keeps failing only when the same test also fails on `<base>`; one `<base>` lacks (this fork's own) always blocks. |
 | `report.sh` | Opens / closes the `rosebled-sync` or `rosebled-release` issue. |
-| `scrub.sh` | Run by `rebuild.sh` (not under `ROSEBLED_CHECK`): rewrites `#123`, `owner/repo#123`, `GH-123` and issue / PR URLs to plain "issue 123" in every commit message not on upstream's `main`, then fails if any are left. GitHub posts "referenced this issue" on the cited issue for every new commit SHA pushed, and each rebuild re-pushes sermelipharo's commits under new SHAs, so without it every sync and release posts on abue-ammar/tinycast's issues. `scrub.sh --check` only checks. |
-| `BASE` | The sermelipharo commit `main` was last built from. |
+| `scrub.sh` | Run by `rebuild.sh` (not under `ROSEBLED_CHECK`): rewrites `#123`, `owner/repo#123`, `GH-123` and issue / PR URLs to plain "issue 123" in every commit message not on upstream's `main`, then fails if any are left. GitHub posts "referenced this issue" on the cited issue for every new commit SHA pushed, and each rebuild re-pushes the `.space` patch commits (whose messages cite upstream issues) under new SHAs, so without it every sync and release posts on abue-ammar/tinycast's issues. `scrub.sh --check` only checks. |
+| `BASE` | The upstream commit `main` was last built from. |
+| `move-repo.sh` | One-off (2026-12): re-creates this repository as a fork of abue-ammar/tinycast, since GitHub can't reparent a fork; see `docs/plans/raycast-extensions.md` → *Repo parent*. Dry run unless `RUN=1`. |
 
-Rewrites in `rebuild.sh` (not patches, because they edit sermelipharo's own lines): every
+Rewrites in `rebuild.sh` (not patches, because they edit `.space`'s own lines): every
 `sermelipharo/tinycast-space` in the Swift sources becomes `rosebled/tinycast-rosebled`, so the updater,
 About and Changelog read this fork's releases; `README.md` gets `README.intro.md` on top and its Releases and Issues links pointed here; About's "✨ Space Edition" chip says "🌹 Rosebled Edition" and its GitHub label "Rosebled Edition"; the launcher's search prompt uses `textSecondary` instead of `textTertiary` (brighter and crisper, as in Raycast; same size), and the rebuild fails if that line moves.
 
 ## Patches
 
-Numbered from `0100` so they never read as sermelipharo's.
+Numbered from `0100` so they never read as `.space`'s.
 
 | File | What it does |
 | --- | --- |
@@ -50,26 +55,24 @@ Numbered from `0100` so they never read as sermelipharo's.
 ## Automation
 
 - **`rosebled-sync.yml`**: on every push to `main`, and on a 15-minute schedule that GitHub in practice runs
-  hours apart, compares sermelipharo's `main` with `BASE`. On a change, or on a hand-made commit on top of the
+  hours apart, compares upstream's `main` with `BASE`. On a change, or on a hand-made commit on top of the
   generated one, a Linux job dry-runs the patches; a conflict opens
   the `rosebled-sync` issue and stops. Otherwise an `xcode-27` runner rebuilds `main`, runs `.rosebled/gate.sh`
   (see `gate.sh` above) and
   force-pushes. On failure nothing is pushed.
-- **`rosebled-release.yml`**: twice an hour, for each sermelipharo release tag not yet released here,
-  applies the patches to that tag, builds, tests, signs with `Tinycast Cole Self-Signed` and publishes
+- **`rosebled-release.yml`**: twice an hour, for upstream's latest release tag not yet released here,
+  applies both patch sets to that tag, builds, tests, signs with `Tinycast Cole Self-Signed` and publishes
   the same tag, moving it only from the commit it saw (`--force-with-lease`). A re-release replaces the
   existing release's assets, title and notes in place and never deletes it, so a failed upload leaves
-  the previous assets up. The version is sermelipharo's, so a patch change reaches installed copies only with
-  their next release (or a manual reinstall from a re-run release). When their release is blocked, run it
-  by hand with `tag` and `base=main` to build on their `main` instead. `verify-signature.sh` runs as is: sermelipharo's
-  `.space` patch 0031 drops upstream's Developer ID demand for self-signed builds. Such a release's
-  notes fall back to upstream's and end in `<!-- rosebled:notes-from abue-ammar/tinycast -->`; once
-  sermelipharo publishes the tag, the next run swaps in their notes if their tree matches `BASE` (outside
-  `.space` and `.github`), or rebuilds on their tag if it does not.
+  the previous assets up. The version is upstream's, so a patch change reaches installed copies only with
+  the next release (or a manual reinstall from a re-run release). When a tag is refused (it still has
+  upstream's Raycast-data cleanup) or blocked, run it by hand with `tag` and `base=main` to build on
+  upstream's `main` instead. `verify-signature.sh` runs as is: `.space` patch 0031 drops upstream's
+  Developer ID demand for self-signed builds.
 - **`rosebled-beta.yml`**: twice an hour, takes upstream's newest beta (`vX.Y.Z-beta.N`, a prerelease on
   abue-ammar/tinycast; sermelipharo publishes none) and releases it here as the same tag. It skips a beta
   already released here, one superseded by upstream's newest release, and waits while `main` is not a
-  generated build or its `.space/UPSTREAM` does not yet contain the beta (GitHub's compare API). It then
+  generated build or its `.rosebled/BASE` does not yet contain the beta (GitHub's compare API). It then
   builds that exact `main` commit, already tested by the sync's `gate.sh`, as upstream versions betas
   (`MARKETING_VERSION` the tag, build number its beta counter), signs it, and publishes
   `Tinycast-<version>.dmg` and `.zip` as **Tinycast Beta `<version>` · Rosebled Edition**, a prerelease and never
@@ -83,9 +86,8 @@ through read-only API calls and fetches. Commit messages lose their issue refere
 pushed commit lands on an upstream issue's timeline. A beta's tag points at a commit `main` already
 carries; a release's at commits `rebuild.sh` scrubbed. Release notes keep upstream's credits and links.
 
-sermelipharo's `space-*.yml` and upstream's workflows come back with every sync, so they stay
-**disabled in this repository's Actions settings**: `space-sync` would rebuild `main` from upstream and
-drop this layer.
+Upstream's workflows come back with every sync, so they stay **disabled in this repository's Actions
+settings**.
 
 Secrets: `ROSEBLED_PUSH_TOKEN` (fine-grained token for this repository: Contents + Workflows read/write),
 `SIGNING_P12_BASE64` and `SIGNING_P12_PASSWORD` (the `Tinycast Cole Self-Signed` identity; never
@@ -97,7 +99,7 @@ rotate it casually, since installed copies only accept updates signed with the s
 2. Change the code on top (for a new patch, on top of `main`), commit, and cut the file:
    `git diff --full-index <from> <to> -- . ':!Tinycast.xcodeproj' ':!Tinycast/Resources/RaycastRuntime.generated.js' ':!.rosebled' > .rosebled/patches/01NN-name.patch`
 3. Add or update its row above and its user-facing line in `CHANGES.md`, run `.rosebled/check.sh` (a dry run on a throwaway worktree of
-   sermelipharo's current `main`), then commit and push. The push starts the sync, which rebuilds `main` with it.
+   upstream's current `main`), then commit and push. The push starts the sync, which rebuilds `main` with it.
 
 Shape patches the way [`.space/README.md`](../.space/README.md#changing-the-patch) explains: new code in
 new files, hunks in upstream files kept to a hook of a line or two, `extension`s after a type for
