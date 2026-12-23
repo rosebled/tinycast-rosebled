@@ -36,70 +36,6 @@ index 47caf3220ddf03103935f9fc2a7fda650aa5f82f..1e9c28771b460437b3a2bee4e34e901e
              ]),
          .executableTarget(name: "ClipboardTextHelper", path: "Helpers/ClipboardTextHelper"),
          .executableTarget(
-diff --git a/Tests/TinycastTests/Features/RaycastExtensions/RaycastConsentTests.swift b/Tests/TinycastTests/Features/RaycastExtensions/RaycastConsentTests.swift
-new file mode 100644
-index 0000000000000000000000000000000000000000..c3bec797dc42be3213bd126d0a904a704658bab7
---- /dev/null
-+++ b/Tests/TinycastTests/Features/RaycastExtensions/RaycastConsentTests.swift
-@@ -0,0 +1,58 @@
-+import Foundation
-+import Testing
-+
-+@testable import Tinycast
-+
-+@MainActor
-+struct RaycastConsentTests {
-+    @Test func seedingCopiesTheLegacySwitchOnce() throws {
-+        let channel = try ScratchDefaults("raycast-consent")
-+        channel.defaults.set(true, forKey: AppSettingsKey.extensionsEnabled.rawValue)
-+        let settings = AppSettings(defaults: channel.defaults, domain: channel.name)
-+        #expect(settings.raycastExtensionsEnabled)
-+
-+        // The legacy switch moving afterwards never re-copies over the seeded value.
-+        channel.defaults.set(false, forKey: AppSettingsKey.extensionsEnabled.rawValue)
-+        let reseeded = AppSettings(defaults: channel.defaults, domain: channel.name)
-+        #expect(reseeded.raycastExtensionsEnabled)
-+
-+        // Nor does the seeded switch being turned off invite a second copy.
-+        reseeded.raycastExtensionsEnabled = false
-+        channel.defaults.set(true, forKey: AppSettingsKey.extensionsEnabled.rawValue)
-+        let rescreened = AppSettings(defaults: channel.defaults, domain: channel.name)
-+        #expect(!rescreened.raycastExtensionsEnabled)
-+    }
-+
-+    @Test func aFreshInstallStaysOff() throws {
-+        let channel = try ScratchDefaults("raycast-fresh")
-+        let settings = AppSettings(defaults: channel.defaults, domain: channel.name)
-+        #expect(!settings.raycastExtensionsEnabled)
-+
-+        channel.defaults.set(true, forKey: AppSettingsKey.extensionsEnabled.rawValue)
-+        let later = AppSettings(defaults: channel.defaults, domain: channel.name)
-+        #expect(!later.raycastExtensionsEnabled)
-+    }
-+
-+    @Test func raycastHotKeyKeepsTheLegacyDefaultsKey() {
-+        let entryID = "extension:hello/greet"
-+        let action = HotKeyAction.raycastExtensionCommand(entryID: entryID)
-+        #expect(action.defaultsKey == "hotkey.extensionCommand." + entryID)
-+        #expect(action.entryID == entryID)
-+        #expect(HotKeyAction(entryID: entryID) == action)
-+    }
-+
-+    @Test func boundRaycastHotKeysReadBothIndexKeys() throws {
-+        let channel = try ScratchDefaults("raycast-bound")
-+        let entryID = "extension:hello/greet"
-+        channel.defaults.set([entryID], forKey: "boundExtensionCommandEntryIDs")
-+        channel.defaults.set(
-+            [entryID, "extension-command:Native/greet"], forKey: "boundExtensionCommandIDs")
-+        let manager = HotKeyManager(defaults: channel.defaults, center: FakeHotKeyCenter())
-+        #expect(manager.boundRaycastExtensionCommandEntryIDs == [entryID])
-+    }
-+
-+    @Test func raycastKindKeepsThePersistedRawValue() {
-+        #expect(AppEntry.Kind.raycastExtensionCommand.rawValue == "extensionCommand")
-+        #expect(AppEntry.Kind(rawValue: "extensionCommand") == .raycastExtensionCommand)
-+    }
-+}
 diff --git a/Tests/TinycastTests/Palette/PaletteNavigationTests.swift b/Tests/TinycastTests/Palette/PaletteNavigationTests.swift
 index 82fcaa2f38336555fe388889bb927d1dabe1b225..e3fa611ff7116accb8a395d477eacf1859009631 100644
 --- a/Tests/TinycastTests/Palette/PaletteNavigationTests.swift
@@ -246,19 +182,31 @@ index 6f3d465139d380cf036f0b63a30c19108c75308b..25d25f22477c021c392fd16dcebb6555
          }
      }
 diff --git a/Tinycast/Features/Extensions/Settings/ExtensionsSettingsView.swift b/Tinycast/Features/Extensions/Settings/ExtensionsSettingsView.swift
-index f78a7354af017ab2f2065cc4dc5029621f1b95d8..e7e0794b5cf57796f9ee90f022caaa34fa18087e 100644
+index f78a7354af017ab2f2065cc4dc5029621f1b95d8..fcbe0fe13746049944d827c7afc17ecc97486503 100644
 --- a/Tinycast/Features/Extensions/Settings/ExtensionsSettingsView.swift
 +++ b/Tinycast/Features/Extensions/Settings/ExtensionsSettingsView.swift
-@@ -29,6 +29,8 @@ import SwiftUI
+@@ -2,7 +2,10 @@ import SwiftUI
+ 
+ #if DEBUG
+     struct ExtensionsSettingsView: View {
+-        nonisolated static let searchRows = SettingsSearchCatalog.extensionRows
++        // The Raycast pane below covers the enable and installed rows, so they are not listed twice.
++        nonisolated static let searchRows = SettingsSearchCatalog.extensionRows.filter {
++            $0.anchor != .extensionsExtensions && $0.anchor != .extensionsInstalled
++        }
+ 
+         @Environment(ExtensionCoordinator.self) private var coordinator
+         @Environment(AppSettings.self) private var settings
+@@ -29,6 +32,8 @@ import SwiftUI
                  }
  
                  ExtensionDeveloperModeSection()
 +
-+                RaycastExtensionsSettingsView()
++                RaycastExtensionsSettingsSections()
              }
              .formStyle(.grouped)
              .settingsScrollTarget(.extensions)
-@@ -163,21 +165,7 @@ import SwiftUI
+@@ -163,21 +168,7 @@ import SwiftUI
          nonisolated static let searchRows: [SettingsSearchEntry] = []
  
          var body: some View {
@@ -394,7 +342,7 @@ index 040a79478af835703fd33b92e861375642303663..e1c8601ea6e0c1de6824acbb2a5aaac6
          }
      }
 diff --git a/Tinycast/Features/Launcher/Service/AppIndex.swift b/Tinycast/Features/Launcher/Service/AppIndex.swift
-index 6871bdaeca313c8e2b2547ddd14f5d3a8b839a2f..2130e87ca66f66d09c42688f9d4c3431b8197b27 100644
+index 6871bdaeca313c8e2b2547ddd14f5d3a8b839a2f..993ba6f7464fa26387beda75e960547c00c65d0c 100644
 --- a/Tinycast/Features/Launcher/Service/AppIndex.swift
 +++ b/Tinycast/Features/Launcher/Service/AppIndex.swift
 @@ -14,7 +14,9 @@ struct AppEntry: Identifiable, Hashable, Sendable {
@@ -474,7 +422,37 @@ index 6871bdaeca313c8e2b2547ddd14f5d3a8b839a2f..2130e87ca66f66d09c42688f9d4c3431
              return .tile(symbol: "puzzlepiece.extension.fill", tint: SettingsTab.extensions.tint)
          case .application, .systemSettings, .appleShortcut:
              return .symbol(symbolName ?? "questionmark")
-@@ -393,6 +402,7 @@ final class AppIndex {
+@@ -295,10 +304,12 @@ extension AppEntry {
+ }
+ 
+ extension AppEntry.Kind {
+-    private static let byCategoryName: [String: AppEntry.Kind] = {
+-        func table(_ names: (AppEntry.Kind) -> [String]) -> [String: AppEntry.Kind] {
++    private static let byCategoryName: [String: [AppEntry.Kind]] = {
++        func table(_ names: (AppEntry.Kind) -> [String]) -> [String: [AppEntry.Kind]] {
+             allCases.reduce(into: [:]) { table, kind in
+-                for name in names(kind) { table[FuzzyMatch.normalized(name)] = kind }
++                for name in names(kind) {
++                    table[FuzzyMatch.normalized(name), default: []].append(kind)
++                }
+             }
+         }
+         // English wins a clash, so a translation never takes a word English already answers.
+@@ -318,11 +329,11 @@ extension AppEntry.Kind {
+     }
+ 
+     static func named(by query: LauncherOrder.CategoryQuery) -> AppEntry.Kind? {
+-        byCategoryName[query.name]
++        byCategoryName[query.name]?.first
+     }
+ 
+     static func matching(by query: LauncherOrder.CategoryQuery) -> Set<AppEntry.Kind> {
+-        if let kind = named(by: query) { return [kind] }
++        if let kinds = byCategoryName[query.name] { return Set(kinds) }
+         return Set(
+             categoryNames.compactMap { kind, names in
+                 names.contains(where: query.matches) ? kind : nil
+@@ -393,6 +404,7 @@ final class AppIndex {
      private var quicklinkEntries: [AppEntry] = []
      private var appleShortcutEntries: [AppEntry] = []
      private var extensionCommandEntries: [AppEntry] = []
@@ -482,7 +460,7 @@ index 6871bdaeca313c8e2b2547ddd14f5d3a8b839a2f..2130e87ca66f66d09c42688f9d4c3431
      private var customQuickActionEntries: [AppEntry] = []
      private var meetingEntries: [AppEntry] = []
      /// The catalog's commands a disabled feature hides; the Commands slice is recomputed from it.
-@@ -505,6 +515,13 @@ final class AppIndex {
+@@ -505,6 +517,13 @@ final class AppIndex {
          publishEntries()
      }
  
@@ -496,7 +474,7 @@ index 6871bdaeca313c8e2b2547ddd14f5d3a8b839a2f..2130e87ca66f66d09c42688f9d4c3431
      /// Events move on their own, so this comes from the store's change hook, not an edit.
      func setMeetings(_ entries: [AppEntry]) {
          guard entries != meetingEntries else { return }
-@@ -698,7 +715,8 @@ final class AppIndex {
+@@ -698,7 +717,8 @@ final class AppIndex {
          let updated =
              Self.named(meetingEntries) + discoveredEntries
              + Self.named(
@@ -506,6 +484,31 @@ index 6871bdaeca313c8e2b2547ddd14f5d3a8b839a2f..2130e87ca66f66d09c42688f9d4c3431
                      + Self.systemActionEntries + windowLayoutEntries + windowRoomEntries
                      + windowCommandEntries
                      + customWindowSizeEntries + customCommandEntries + quickActionEntries
+@@ -726,8 +746,10 @@ final class AppIndex {
+         guard !q.isEmpty else { return Results(entries: searchEntries) }
+         return matchMemo.value(for: matchKey(q, limit: limit)) {
+             let category = LauncherOrder.CategoryQuery(q)
+-            if let kind = AppEntry.Kind.named(by: category) {
+-                return Results(entries: categoryListing(kind, query: category.name))
++            if AppEntry.Kind.named(by: category) != nil {
++                return Results(
++                    entries: categoryListing(
++                        AppEntry.Kind.matching(by: category), query: category.name))
+             }
+             let ranked = rank(q, limit: limit)
+             let listed = categoryRemainder(AppEntry.Kind.matching(by: category), excluding: ranked)
+@@ -736,9 +758,9 @@ final class AppIndex {
+     }
+ 
+     /// Slice order is section order, so filtering keeps sections and selection aligned.
+-    private func categoryListing(_ kind: AppEntry.Kind, query: String) -> [AppEntry] {
++    private func categoryListing(_ kinds: Set<AppEntry.Kind>, query: String) -> [AppEntry] {
+         let listed = searchEntries.filter {
+-            $0.kind == kind || FuzzyMatch.normalized($0.name) == query
++            kinds.contains($0.kind) || FuzzyMatch.normalized($0.name) == query
+         }
+         return byUsage(listed, usage: ranking.snapshot())
+     }
 diff --git a/Tinycast/Features/Launcher/Service/VisibilityStore.swift b/Tinycast/Features/Launcher/Service/VisibilityStore.swift
 index 9c199478bd996e79d8e47f154323f74bbdfe41f2..e5a62c259d877929c1accbbf03266dc4e015f0dc 100644
 --- a/Tinycast/Features/Launcher/Service/VisibilityStore.swift
@@ -580,10 +583,51 @@ index 525a4032e738f66ca6c5908b7cab367eb5dc5701..b1a9088565914147a8fd5df8279cd160
      }
  
 diff --git a/Tinycast/Features/Launcher/UI/LauncherList.swift b/Tinycast/Features/Launcher/UI/LauncherList.swift
-index 89c89100cfc506af67fb414edad44ee118f6461e..956521208bafa7d5b75cb3f3d2d334a0f6d0fe49 100644
+index 89c89100cfc506af67fb414edad44ee118f6461e..9fc2fe738683e87e4525c17f1b030edf4add06bf 100644
 --- a/Tinycast/Features/Launcher/UI/LauncherList.swift
 +++ b/Tinycast/Features/Launcher/UI/LauncherList.swift
-@@ -377,6 +377,10 @@ private struct AppRow: View {
+@@ -73,7 +73,7 @@ struct LauncherList: View {
+         }
+     }
+ 
+-    private enum Row: Identifiable {
++    enum Row: Identifiable {
+         case header(String)
+         /// Its own case, because only this header carries a gear.
+         case fallbackHeader(String)
+@@ -114,7 +114,7 @@ struct LauncherList: View {
+             + fallbacks.entries.enumerated().map { Row.fallback($1, index: $0) }
+     }
+ 
+-    private var rows: [Row] {
++    var rows: [Row] {
+         guard !widgetsOnly else { return [] }
+         var rows: [Row] = []
+         if let card { rows = [.header(card.sectionTitle), .card(card)] }
+@@ -146,12 +146,17 @@ struct LauncherList: View {
+         }
+         // Publication order, so rows match the flat index.
+         let kinds: [AppEntry.Kind] = [
+-            .meeting, .application, .systemSettings, .extensionCommand, .quicklink, .appleShortcut,
+-            .snippet, .systemAction, .windowLayout, .windowRoom, .windowCommand, .customCommand,
+-            .quickAction, .command
++            .meeting, .application, .systemSettings, .raycastExtensionCommand, .extensionCommand,
++            .quicklink, .appleShortcut, .snippet, .systemAction, .windowLayout, .windowRoom,
++            .windowCommand, .customCommand, .quickAction, .command
+         ]
+-        for kind in kinds {
+-            guard let group = grouped[kind], !group.isEmpty else { continue }
++        for kind in kinds where kind != .extensionCommand {
++            // Both extension hosts share one Extensions section, Raycast first as published.
++            let group =
++                kind == .raycastExtensionCommand
++                ? (grouped[.raycastExtensionCommand] ?? []) + (grouped[.extensionCommand] ?? [])
++                : grouped[kind] ?? []
++            guard !group.isEmpty else { continue }
+             rows.append(.header(kind.descriptor.sectionTitle.resolved()))
+             rows.append(contentsOf: group.map { .app($0) })
+         }
+@@ -377,6 +382,10 @@ private struct AppRow: View {
                      }
                  }
              }
@@ -634,64 +678,6 @@ index 40ef4bf64a261605e4e6a3a696796b5c4f619002..4979bfe792811c5557c77f50b299911e
      private func quicklink(for entry: AppEntry) -> Quicklink? {
          Quicklink.id(fromEntryID: entry.id).flatMap(core.quicklinks.quicklink)
      }
-diff --git a/Tinycast/Features/RaycastExtensions/Service/RaycastExtensions.swift b/Tinycast/Features/RaycastExtensions/Service/RaycastExtensions.swift
-index f1fbb2285e6bf162de13b37ef80808961d92c72a..aeffc73f27c2aa2fee47eec6d5285721dbad30df 100644
---- a/Tinycast/Features/RaycastExtensions/Service/RaycastExtensions.swift
-+++ b/Tinycast/Features/RaycastExtensions/Service/RaycastExtensions.swift
-@@ -38,6 +38,37 @@ final class RaycastExtensions {
-         manager.publishLauncherEntries()
-     }
- 
-+    /// The screen the palette draws for the running Raycast command, empty for every other mode.
-+    func screen(mode: PaletteMode, query: String) -> RaycastExtensionScreen {
-+        guard mode == .raycastExtensionCommand,
-+            case .rendered(let tree) = manager.state
-+        else { return .empty }
-+        return RaycastExtensionScreen(tree: tree, query: query)
-+    }
-+
-+    /// Ends the running command's session, which Escape leaving any other way still must.
-+    func stopIfRunning() {
-+        guard manager.running != nil else { return }
-+        Task { await manager.stop() }
-+    }
-+
-+    /// A command that took over the search text filters its own list as the query moves.
-+    func noteSearchQueryChanged(mode: PaletteMode, query: String) {
-+        guard mode == .raycastExtensionCommand,
-+            let handler = screen(mode: mode, query: query).searchTextHandler
-+        else { return }
-+        manager.dispatch(handler: handler, arguments: [query])
-+    }
-+
-+    /// Anything typed while the command was still starting predates its handler.
-+    func noteSearchTextHandler(
-+        previous: String?, handler: String?, mode: PaletteMode, query: String
-+    ) {
-+        guard previous == nil, let handler, !query.isEmpty, mode == .raycastExtensionCommand
-+        else { return }
-+        manager.dispatch(handler: handler, arguments: [query])
-+    }
-+
-     var isRunning: Bool { manager.running != nil }
- 
-     func showBackupNotice() {
-diff --git a/Tinycast/Features/RaycastExtensions/UI/RaycastExtensionCoordinator.swift b/Tinycast/Features/RaycastExtensions/UI/RaycastExtensionCoordinator.swift
-index ade8af5d9cc7191ba7cb1445641d568d4dfba35a..d02c8863f4e5b129bad80b3cb27496954667f6db 100644
---- a/Tinycast/Features/RaycastExtensions/UI/RaycastExtensionCoordinator.swift
-+++ b/Tinycast/Features/RaycastExtensions/UI/RaycastExtensionCoordinator.swift
-@@ -243,6 +243,11 @@ final class RaycastExtensionCoordinator {
-     }
- 
-     /// The panel's ⌘↵ on a form: the primary action, as the screen's own activation fires it.
-+    /// ⌘↵ on a form submits its primary action; a field being edited owns the key instead.
-+    func formReturnActivates(commandOnly: Bool, isEditingField: Bool, isComposing: Bool) -> Bool {
-+        !isEditingField && !isComposing && commandOnly
-+    }
-+
-     func submitForm() {
-         if case .needsPreferences = extensions.state {
-             extensions.openPreferences(scope: "extension")
 diff --git a/Tinycast/Features/Settings/AppSettings.swift b/Tinycast/Features/Settings/AppSettings.swift
 index 52b0b789d438ff17c3bc1acfd584fe39b3f875d0..19f65b04982e5378e1e72a75b44aa3501ca6cb1c 100644
 --- a/Tinycast/Features/Settings/AppSettings.swift
@@ -1226,10 +1212,18 @@ index 67c8ff699e7a81d831b851a77a2e753b8ff80e56..8ce08e2ff51e6d07f66766a3cd08c1f7
          guard !hoverHighlightArmed, HoverArming.isDeliberate(location, from: hoverAnchor) else {
              return
 diff --git a/Tinycast/Palette/PaletteWindowController.swift b/Tinycast/Palette/PaletteWindowController.swift
-index b19750f79ebab15b85e3998d057c166c063a66c9..75ebd6bcad2ee7d273cfced2f280bebf0fd74f88 100644
+index b19750f79ebab15b85e3998d057c166c063a66c9..302f338cca37fc25ddfd820337874c465795a6f4 100644
 --- a/Tinycast/Palette/PaletteWindowController.swift
 +++ b/Tinycast/Palette/PaletteWindowController.swift
-@@ -197,6 +197,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
+@@ -182,6 +182,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
+         ImageThumbnail.purgePreviews()
+         FilePreviewThumbnail.purgePreviews()
+         IconCache.purgeFitted()
++        ExtensionIconCache.purge()
+         if let screen = core.extensionCoordinator.shown?.screen, screen.usesNavigation || screen.form != nil {
+             popToRootNow()
+         } else {
+@@ -197,6 +198,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
      }
  
      private func schedulePopToRoot() {
@@ -1237,7 +1231,7 @@ index b19750f79ebab15b85e3998d057c166c063a66c9..75ebd6bcad2ee7d273cfced2f280bebf
          popToRootTimer?.invalidate()
          let timeout = core.settings.popToRootTimeout
          guard timeout != .immediately else {
-@@ -219,6 +220,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
+@@ -219,6 +221,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
          core.fileSearch.cancel()
          // The panel is ordered out, so this can't wait for the view's own mode change.
          core.extensionCoordinator.closeScreen()
@@ -1245,7 +1239,7 @@ index b19750f79ebab15b85e3998d057c166c063a66c9..75ebd6bcad2ee7d273cfced2f280bebf
          core.palette.prepare(mode: .launcher)
      }
  
-@@ -229,9 +231,9 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
+@@ -229,9 +232,9 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
          popToRoot()
      }
  
@@ -1257,7 +1251,7 @@ index b19750f79ebab15b85e3998d057c166c063a66c9..75ebd6bcad2ee7d273cfced2f280bebf
          timer.invalidate()
          popToRootTimer = nil
          queryWasPreserved = true
-@@ -421,6 +423,10 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
+@@ -421,6 +424,10 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
              guard let core = self?.core, core.palette.query.isEmpty else { return false }
              // A form field owns the key: the text it deletes is the field's, not a query's.
              if core.palette.isEditingField { return false }
@@ -1268,7 +1262,7 @@ index b19750f79ebab15b85e3998d057c166c063a66c9..75ebd6bcad2ee7d273cfced2f280bebf
              if core.palette.mode == .ai, core.quickAICoordinator.removeLastAttachment() {
                  return true
              }
-@@ -480,6 +486,8 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
+@@ -480,6 +487,8 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
                      core.customCommandCoordinator.saveCustomCommand()
                  case .extensionCommand:
                      core.extensionCoordinator.shown?.screen.submitForm()

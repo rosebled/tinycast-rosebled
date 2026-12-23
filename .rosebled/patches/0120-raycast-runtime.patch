@@ -12308,10 +12308,11 @@ index 0000000000000000000000000000000000000000..3efa045042a7d2c0da92592c1e1bfed6
 +}
 diff --git a/Tests/TinycastTests/Features/RaycastExtensions/ExtensionIconCacheTests.swift b/Tests/TinycastTests/Features/RaycastExtensions/ExtensionIconCacheTests.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..97824d6431d9108ef294f658586bb45ab0a21a6c
+index 0000000000000000000000000000000000000000..76c89b0815857973b50d39a57f135412c5c5ebe8
 --- /dev/null
 +++ b/Tests/TinycastTests/Features/RaycastExtensions/ExtensionIconCacheTests.swift
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,59 @@
++import AppKit
 +import Foundation
 +import Testing
 +
@@ -12345,6 +12346,29 @@ index 0000000000000000000000000000000000000000..97824d6431d9108ef294f658586bb45a
 +        try Data().write(to: dark)
 +
 +        #expect(ExtensionIconCache.appearanceVariant(of: icon.path, isDark: true) == dark.path)
++    }
++
++    @MainActor @Test func purgeDropsCachedArtwork() async throws {
++        let scratch = try ScratchDirectory("raycast-icon-purge")
++        let icon = scratch.url.appending(path: "icon.png")
++        try square().write(to: icon)
++        ExtensionIconCache.purge()
++
++        let loaded = await ExtensionIconCache.loadArtworkAsync(atPath: icon.path, extent: 0.76)
++        #expect(loaded != nil)
++        #expect(ExtensionIconCache.cachedArtwork(atPath: icon.path, extent: 0.76) != nil)
++
++        ExtensionIconCache.purge()
++        #expect(ExtensionIconCache.cachedArtwork(atPath: icon.path, extent: 0.76) == nil)
++    }
++
++    private func square() throws -> Data {
++        let rep = try #require(
++            NSBitmapImageRep(
++                bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 8, bitsPerSample: 8,
++                samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
++                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
++        return try #require(rep.representation(using: .png, properties: [:]))
 +    }
 +}
 diff --git a/Tests/TinycastTests/Features/RaycastExtensions/RaycastBackupNoticeTests.swift b/Tests/TinycastTests/Features/RaycastExtensions/RaycastBackupNoticeTests.swift
@@ -12425,6 +12449,221 @@ index 0000000000000000000000000000000000000000..332321351ec3ea374eac94b6d96fb75c
 +            .environment(settings)
 +            .defaultAppStorage(channel.defaults)
 +        return NSHostingView(rootView: pill).fittingSize.width > 0
++    }
++}
+diff --git a/Tests/TinycastTests/Features/RaycastExtensions/RaycastConsentTests.swift b/Tests/TinycastTests/Features/RaycastExtensions/RaycastConsentTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..c3bec797dc42be3213bd126d0a904a704658bab7
+--- /dev/null
++++ b/Tests/TinycastTests/Features/RaycastExtensions/RaycastConsentTests.swift
+@@ -0,0 +1,58 @@
++import Foundation
++import Testing
++
++@testable import Tinycast
++
++@MainActor
++struct RaycastConsentTests {
++    @Test func seedingCopiesTheLegacySwitchOnce() throws {
++        let channel = try ScratchDefaults("raycast-consent")
++        channel.defaults.set(true, forKey: AppSettingsKey.extensionsEnabled.rawValue)
++        let settings = AppSettings(defaults: channel.defaults, domain: channel.name)
++        #expect(settings.raycastExtensionsEnabled)
++
++        // The legacy switch moving afterwards never re-copies over the seeded value.
++        channel.defaults.set(false, forKey: AppSettingsKey.extensionsEnabled.rawValue)
++        let reseeded = AppSettings(defaults: channel.defaults, domain: channel.name)
++        #expect(reseeded.raycastExtensionsEnabled)
++
++        // Nor does the seeded switch being turned off invite a second copy.
++        reseeded.raycastExtensionsEnabled = false
++        channel.defaults.set(true, forKey: AppSettingsKey.extensionsEnabled.rawValue)
++        let rescreened = AppSettings(defaults: channel.defaults, domain: channel.name)
++        #expect(!rescreened.raycastExtensionsEnabled)
++    }
++
++    @Test func aFreshInstallStaysOff() throws {
++        let channel = try ScratchDefaults("raycast-fresh")
++        let settings = AppSettings(defaults: channel.defaults, domain: channel.name)
++        #expect(!settings.raycastExtensionsEnabled)
++
++        channel.defaults.set(true, forKey: AppSettingsKey.extensionsEnabled.rawValue)
++        let later = AppSettings(defaults: channel.defaults, domain: channel.name)
++        #expect(!later.raycastExtensionsEnabled)
++    }
++
++    @Test func raycastHotKeyKeepsTheLegacyDefaultsKey() {
++        let entryID = "extension:hello/greet"
++        let action = HotKeyAction.raycastExtensionCommand(entryID: entryID)
++        #expect(action.defaultsKey == "hotkey.extensionCommand." + entryID)
++        #expect(action.entryID == entryID)
++        #expect(HotKeyAction(entryID: entryID) == action)
++    }
++
++    @Test func boundRaycastHotKeysReadBothIndexKeys() throws {
++        let channel = try ScratchDefaults("raycast-bound")
++        let entryID = "extension:hello/greet"
++        channel.defaults.set([entryID], forKey: "boundExtensionCommandEntryIDs")
++        channel.defaults.set(
++            [entryID, "extension-command:Native/greet"], forKey: "boundExtensionCommandIDs")
++        let manager = HotKeyManager(defaults: channel.defaults, center: FakeHotKeyCenter())
++        #expect(manager.boundRaycastExtensionCommandEntryIDs == [entryID])
++    }
++
++    @Test func raycastKindKeepsThePersistedRawValue() {
++        #expect(AppEntry.Kind.raycastExtensionCommand.rawValue == "extensionCommand")
++        #expect(AppEntry.Kind(rawValue: "extensionCommand") == .raycastExtensionCommand)
++    }
++}
+diff --git a/Tests/TinycastTests/Features/RaycastExtensions/RaycastFormStateTests.swift b/Tests/TinycastTests/Features/RaycastExtensions/RaycastFormStateTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..af427bed3ed2782febd978fad953b3651521b97c
+--- /dev/null
++++ b/Tests/TinycastTests/Features/RaycastExtensions/RaycastFormStateTests.swift
+@@ -0,0 +1,41 @@
++import Foundation
++import Testing
++
++@testable import Tinycast
++
++/// The palette hides its search field for a Form, in Raycast mode as in native editors;
++/// the manager's state is what decides it, on every render and on leaving.
++struct RaycastFormStateTests {
++    private func tree(rootedAt type: String) -> RenderTree {
++        RenderTree(
++            screens: [
++                RenderNode(
++                    id: 1, type: "__screen", props: ["active": .bool(true)],
++                    children: [RenderNode(id: 2, type: type)])
++            ])
++    }
++
++    @Test func aRenderedFormIsAFormAndNothingElseIs() {
++        #expect(ExtensionSessionState.rendered(tree(rootedAt: "Form")).isForm)
++        #expect(!ExtensionSessionState.rendered(tree(rootedAt: "List")).isForm)
++        #expect(!ExtensionSessionState.rendered(tree(rootedAt: "Detail")).isForm)
++        #expect(!ExtensionSessionState.idle.isForm)
++        #expect(!ExtensionSessionState.launching.isForm)
++        #expect(!ExtensionSessionState.needsPreferences("").isForm)
++        #expect(!ExtensionSessionState.finished.isForm)
++    }
++
++    @MainActor @Test func thePaletteShowsAFormOnlyInRaycastMode() {
++        let palette = PaletteState()
++        palette.mode = .raycastExtensionCommand
++        palette.showsExtensionForm = ExtensionSessionState.rendered(tree(rootedAt: "Form")).isForm
++        #expect(palette.showsForm)
++
++        palette.showsExtensionForm = ExtensionSessionState.idle.isForm
++        #expect(!palette.showsForm)
++
++        palette.mode = .launcher
++        palette.showsExtensionForm = true
++        #expect(!palette.showsForm)
++    }
++}
+diff --git a/Tests/TinycastTests/Features/RaycastExtensions/RaycastLauncherKindTests.swift b/Tests/TinycastTests/Features/RaycastExtensions/RaycastLauncherKindTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..371164be130e159fc56d280b082b3b9584b7c12a
+--- /dev/null
++++ b/Tests/TinycastTests/Features/RaycastExtensions/RaycastLauncherKindTests.swift
+@@ -0,0 +1,52 @@
++import Foundation
++import Testing
++
++@testable import Tinycast
++
++/// Both extension hosts publish into the launcher; the list must draw every kind it is handed.
++@MainActor
++struct RaycastLauncherKindTests {
++    private let home = URL(filePath: "/Users/tester", directoryHint: .isDirectory)
++
++    private func entry(_ id: String, kind: AppEntry.Kind) -> AppEntry {
++        AppEntry(id: id, name: id, url: home.appending(path: id), bundleID: nil, kind: kind)
++    }
++
++    private func list(_ results: [AppEntry]) -> LauncherList {
++        LauncherList(
++            results: results, selectedRowID: nil, favorites: [], meetingCount: 0,
++            suggestionCount: 0, matchCount: 0, numbersResults: false,
++            scroll: ScrollIntent(kind: .top), widgetsOnly: false, widgetSlots: [],
++            selectedWidget: nil, onWidgetActions: { _ in }, card: nil,
++            onActivate: { _ in }, onActions: { _ in }, onActivateFavorite: { _ in },
++            onFavoriteActions: { _ in }, onDropped: {})
++    }
++
++    @Test func rowsMatchTheFlatIndexWithBothExtensionKinds() {
++        // Publication order: applications, then Raycast commands, then native commands.
++        let results = [
++            entry("app", kind: .application),
++            entry("extension:hello/greet", kind: .raycastExtensionCommand),
++            entry("extension-command:Hello/greet", kind: .extensionCommand),
++            entry("link", kind: .quicklink)
++        ]
++        let rows = list(results).rows
++        let drawn = rows.compactMap { row -> String? in
++            if case .app(let entry) = row { return entry.id }
++            return nil
++        }
++        #expect(drawn == results.map(\.id))
++
++        let headers = rows.compactMap { row -> String? in
++            if case .header(let title) = row { return title }
++            return nil
++        }
++        #expect(headers.filter { $0 == "Extensions" }.count == 1)
++    }
++
++    @Test func anExtensionCategoryWordMatchesBothKinds() {
++        let matching = AppEntry.Kind.matching(by: LauncherOrder.CategoryQuery("extensions"))
++        #expect(matching.contains(.raycastExtensionCommand))
++        #expect(matching.contains(.extensionCommand))
++    }
++}
+diff --git a/Tests/TinycastTests/Features/RaycastExtensions/RaycastSettingsSearchTests.swift b/Tests/TinycastTests/Features/RaycastExtensions/RaycastSettingsSearchTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..0187516f14d32603b9877005246ef50bef2bda8a
+--- /dev/null
++++ b/Tests/TinycastTests/Features/RaycastExtensions/RaycastSettingsSearchTests.swift
+@@ -0,0 +1,40 @@
++import Foundation
++import Testing
++
++@testable import Tinycast
++
++/// In Release the Extensions pane is the Raycast one, so its search rows must cover
++/// every row ba1faade's catalog offered for that pane.
++struct RaycastSettingsSearchTests {
++    /// The rows ba1faade's `SettingsSearchCatalog.extensions` listed, by anchor and title.
++    private let ba1faadeRows: [(SettingsAnchor, String)] = [
++        (.extensionsExtensions, "Enable extensions"),
++        (.extensionsInstall, "Search extensions"),
++        (.extensionsInstall, "Install from GitHub"),
++        (.extensionsInstall, "Import from Raycast"),
++        (.extensionsInstall, "Add from folder"),
++        (.extensionsInstalled, "Installed extensions"),
++        (.extensionsCompatibility, "Compatibility"),
++        (.extensionsStorage, "Leftover files")
++    ]
++
++    @Test func theReleaseExtensionsRowsCoverBa1faade() {
++        // Release composition: the native pane contributes no rows (#else branch is empty).
++        let releaseRows = RaycastExtensionsSettingsView.searchRows
++        for (anchor, title) in ba1faadeRows {
++            #expect(
++                releaseRows.contains { $0.anchor == anchor && $0.title == title },
++                "missing \(title)")
++        }
++    }
++
++    @Test func theDebugCatalogHasNoDuplicateExtensionsRows() {
++        let extensions = SettingsSearchCatalog.entries.filter { $0.tab == .extensions }
++        #expect(Set(extensions.map(\.id)).count == extensions.count)
++        for (anchor, title) in ba1faadeRows {
++            #expect(
++                extensions.contains { $0.anchor == anchor && $0.title == title },
++                "missing \(title)")
++        }
 +    }
 +}
 diff --git a/Tinycast/Features/RaycastExtensions/Model/Bundle+InstalledAppName.swift b/Tinycast/Features/RaycastExtensions/Model/Bundle+InstalledAppName.swift
@@ -16070,10 +16309,10 @@ index 0000000000000000000000000000000000000000..a6a3762841fd337de0a4ce6e0610b9a2
 +}
 diff --git a/Tinycast/Features/RaycastExtensions/Service/ExtensionIconCache.swift b/Tinycast/Features/RaycastExtensions/Service/ExtensionIconCache.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..b1a120b0a85faec8cba443de12739eb28a03a6cf
+index 0000000000000000000000000000000000000000..fbdef2d38a9d8fb7f00b5f83929c8f1ec2fb8abc
 --- /dev/null
 +++ b/Tinycast/Features/RaycastExtensions/Service/ExtensionIconCache.swift
-@@ -0,0 +1,206 @@
+@@ -0,0 +1,211 @@
 +import AppKit
 +
 +/// An extension's artwork; docs/features/extensions.md says why it draws smaller.
@@ -16094,6 +16333,11 @@ index 0000000000000000000000000000000000000000..b1a120b0a85faec8cba443de12739eb2
 +
 +    /// Its own budget: Detail markdown caches images far larger than a row icon.
 +    private static let cache = Cache()
++
++    /// Palette hide drops upstream's fitted bitmaps; extension artwork is multi-MB too.
++    static func purge() {
++        cache.storage.removeAllObjects()
++    }
 +
 +    /// A freshly-decoded, thereafter-immutable `NSImage` is safe to move across the actor boundary.
 +    private struct Decoded: @unchecked Sendable {
@@ -19161,10 +19405,10 @@ index 0000000000000000000000000000000000000000..2366a271ac2675378e1cac61f9653503
 +}
 diff --git a/Tinycast/Features/RaycastExtensions/Service/RaycastExtensionManager.swift b/Tinycast/Features/RaycastExtensions/Service/RaycastExtensionManager.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..e47c93d0e29a040434c1504ab68d060ffc31097b
+index 0000000000000000000000000000000000000000..69421e3828531b9c26c1e060c306aee83de31486
 --- /dev/null
 +++ b/Tinycast/Features/RaycastExtensions/Service/RaycastExtensionManager.swift
-@@ -0,0 +1,1026 @@
+@@ -0,0 +1,1034 @@
 +import AppKit
 +import Foundation
 +
@@ -19176,6 +19420,12 @@ index 0000000000000000000000000000000000000000..e47c93d0e29a040434c1504ab68d060f
 +    case needsPreferences(String)
 +    /// A no-view command that ran to completion.
 +    case finished
++
++    /// A rendered Form; the palette hides its search field for these, as for native editors.
++    var isForm: Bool {
++        guard case .rendered(let tree) = self else { return false }
++        return RaycastExtensionScreen(tree: tree, query: "").kind == .form
++    }
 +}
 +
 +/// Owns the installed set, the runtime and the running command.
@@ -19187,7 +19437,9 @@ index 0000000000000000000000000000000000000000..e47c93d0e29a040434c1504ab68d060f
 +    private(set) var updates: [String: ExtensionListing] = [:]
 +    private(set) var updating: Set<String> = []
 +    private(set) var menuBars: ExtensionMenuBarManager?
-+    private(set) var state: ExtensionSessionState = .idle
++    private(set) var state: ExtensionSessionState = .idle {
++        didSet { coordinator?.syncPaletteFormState() }
++    }
 +    private(set) var running: ExtensionCommandRef?
 +    /// The command waits on a browser sign-in; resetting the palette now would end it.
 +    var isSigningIn: Bool { bridge.isSigningIn }
@@ -20193,10 +20445,10 @@ index 0000000000000000000000000000000000000000..e47c93d0e29a040434c1504ab68d060f
 +}
 diff --git a/Tinycast/Features/RaycastExtensions/Service/RaycastExtensions.swift b/Tinycast/Features/RaycastExtensions/Service/RaycastExtensions.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..f1fbb2285e6bf162de13b37ef80808961d92c72a
+index 0000000000000000000000000000000000000000..aeffc73f27c2aa2fee47eec6d5285721dbad30df
 --- /dev/null
 +++ b/Tinycast/Features/RaycastExtensions/Service/RaycastExtensions.swift
-@@ -0,0 +1,130 @@
+@@ -0,0 +1,161 @@
 +import AppKit
 +
 +/// AppCore's seam to the Raycast runtime: its manager and coordinator, and the Settings calls.
@@ -20235,6 +20487,37 @@ index 0000000000000000000000000000000000000000..f1fbb2285e6bf162de13b37ef8080896
 +    /// The dark icons a command shipped resolve again when the surface moves.
 +    func publishEntries() {
 +        manager.publishLauncherEntries()
++    }
++
++    /// The screen the palette draws for the running Raycast command, empty for every other mode.
++    func screen(mode: PaletteMode, query: String) -> RaycastExtensionScreen {
++        guard mode == .raycastExtensionCommand,
++            case .rendered(let tree) = manager.state
++        else { return .empty }
++        return RaycastExtensionScreen(tree: tree, query: query)
++    }
++
++    /// Ends the running command's session, which Escape leaving any other way still must.
++    func stopIfRunning() {
++        guard manager.running != nil else { return }
++        Task { await manager.stop() }
++    }
++
++    /// A command that took over the search text filters its own list as the query moves.
++    func noteSearchQueryChanged(mode: PaletteMode, query: String) {
++        guard mode == .raycastExtensionCommand,
++            let handler = screen(mode: mode, query: query).searchTextHandler
++        else { return }
++        manager.dispatch(handler: handler, arguments: [query])
++    }
++
++    /// Anything typed while the command was still starting predates its handler.
++    func noteSearchTextHandler(
++        previous: String?, handler: String?, mode: PaletteMode, query: String
++    ) {
++        guard previous == nil, let handler, !query.isEmpty, mode == .raycastExtensionCommand
++        else { return }
++        manager.dispatch(handler: handler, arguments: [query])
 +    }
 +
 +    var isRunning: Bool { manager.running != nil }
@@ -21592,14 +21875,17 @@ index 0000000000000000000000000000000000000000..b8012a16939b8e65f9eaa406dfe16b73
 +}
 diff --git a/Tinycast/Features/RaycastExtensions/Settings/RaycastExtensionsSettingsView.swift b/Tinycast/Features/RaycastExtensions/Settings/RaycastExtensionsSettingsView.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..80cffd724cd1e03cef3cabfe2f21049454dd3f82
+index 0000000000000000000000000000000000000000..8028bdcf66b30afd57093b7cb0ef056212712440
 --- /dev/null
 +++ b/Tinycast/Features/RaycastExtensions/Settings/RaycastExtensionsSettingsView.swift
-@@ -0,0 +1,1021 @@
+@@ -0,0 +1,1036 @@
 +import SwiftUI
 +
 +struct RaycastExtensionsSettingsView: View {
 +    nonisolated static let searchRows: [SettingsSearchEntry] = [
++        .init(
++            .extensionsExtensions, "Enable extensions",
++            keywords: ["raycast", "third party", "javascript"]),
 +        .init(
 +            .extensionsInstall, "Search extensions",
 +            keywords: ["store", "browse", "install"]),
@@ -21613,6 +21899,11 @@ index 0000000000000000000000000000000000000000..80cffd724cd1e03cef3cabfe2f210494
 +            .extensionsInstall, "Add from folder",
 +            keywords: ["local", "develop", "sideload"]),
 +        .init(
++            group: .extensionsInstalled, "Installed extensions",
++            keywords: [
++                "library", "uninstall", "update", "preferences", "appearance", "alias", "shortcut"
++            ]),
++        .init(
 +            group: .extensionsCompatibility, "Compatibility",
 +            keywords: ["supported", "unsupported", "raycast api"]),
 +        .init(
@@ -21620,6 +21911,15 @@ index 0000000000000000000000000000000000000000..80cffd724cd1e03cef3cabfe2f210494
 +            keywords: ["clean up", "disk", "reclaim", "cache"])
 +    ]
 +
++    var body: some View {
++        Form { RaycastExtensionsSettingsSections() }
++            .formStyle(.grouped)
++            .settingsScrollTarget(.extensions)
++    }
++}
++
++/// The pane's sections without their Form, for embedding beside the native pane in Debug.
++struct RaycastExtensionsSettingsSections: View {
 +    @Environment(AppCore.self) private var core
 +    @Environment(RaycastExtensionLibrary.self) private var library
 +    @Environment(SettingsNavigationState.self) private var navigation
@@ -21641,7 +21941,7 @@ index 0000000000000000000000000000000000000000..80cffd724cd1e03cef3cabfe2f210494
 +
 +    var body: some View {
 +        @Bindable var settings = core.settings
-+        return Form {
++        return Group {
 +            FeatureSwitchSection(
 +                anchor: .extensionsExtensions,
 +                enableTitle: "Enable extensions",
@@ -21667,8 +21967,6 @@ index 0000000000000000000000000000000000000000..80cffd724cd1e03cef3cabfe2f210494
 +            // Outside the enabled group: leftovers are on disk whether or not extensions are on.
 +            storage
 +        }
-+        .formStyle(.grouped)
-+        .settingsScrollTarget(.extensions)
 +        .releasesFocusOnOutsideClick()
 +        .onExitCommand { NSApp.keyWindow?.makeFirstResponder(nil) }
 +        .onSubmit { NSApp.keyWindow?.makeFirstResponder(nil) }
@@ -26129,10 +26427,10 @@ index 0000000000000000000000000000000000000000..4231daa53c165b728f7a9e0644db486d
 +}
 diff --git a/Tinycast/Features/RaycastExtensions/UI/RaycastExtensionCoordinator.swift b/Tinycast/Features/RaycastExtensions/UI/RaycastExtensionCoordinator.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..ade8af5d9cc7191ba7cb1445641d568d4dfba35a
+index 0000000000000000000000000000000000000000..6b43b11594c3390e92014d01bba2d663381e0225
 --- /dev/null
 +++ b/Tinycast/Features/RaycastExtensions/UI/RaycastExtensionCoordinator.swift
-@@ -0,0 +1,345 @@
+@@ -0,0 +1,355 @@
 +import AppKit
 +
 +/// How a command meets the palette: launching, leaving, and the host callbacks it can make.
@@ -26375,6 +26673,16 @@ index 0000000000000000000000000000000000000000..ade8af5d9cc7191ba7cb1445641d568d
 +
 +    func setMenuBarEnabled(_ enabled: Bool, reference: ExtensionCommandRef) {
 +        extensions.setMenuBarEnabled(enabled, reference: reference)
++    }
++
++    /// Mirrors the native session: a rendered Form is a form to the palette, anything else is not.
++    func syncPaletteFormState() {
++        palette.showsExtensionForm = extensions.state.isForm
++    }
++
++    /// ⌘↵ on a form submits its primary action; a field being edited owns the key instead.
++    func formReturnActivates(commandOnly: Bool, isEditingField: Bool, isComposing: Bool) -> Bool {
++        !isEditingField && !isComposing && commandOnly
 +    }
 +
 +    /// The panel's ⌘↵ on a form: the primary action, as the screen's own activation fires it.
