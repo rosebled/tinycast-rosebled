@@ -1769,7 +1769,7 @@ index d78beccff90f0d385be62c384b7913f529811ec0..ec506effa64b621d54d2a90b4669e91c
  
 diff --git a/Tinycast/Features/Widgets/UI/WidgetRowKeyboard.swift b/Tinycast/Features/Widgets/UI/WidgetRowKeyboard.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..02583e90de48a9c2e63a4ebc6bde804ab1ff94c2
+index 0000000000000000000000000000000000000000..88633a49c7fb36b2dfd57274e0a2ec23233f2554
 --- /dev/null
 +++ b/Tinycast/Features/Widgets/UI/WidgetRowKeyboard.swift
 @@ -0,0 +1,261 @@
@@ -1789,7 +1789,7 @@ index 0000000000000000000000000000000000000000..02583e90de48a9c2e63a4ebc6bde804a
 +    /// The cards flat index 0 holds: the strip's, in order, or none when the strip is not showing.
 +    static func cards(_ core: AppCore) -> [WidgetPlacement] {
 +        guard WidgetStrip.shows(core) else { return [] }
-+        return WidgetStrip.shown(core.widgetRow.placements, extensionsEnabled: core.extensions.isEnabled)
++        return WidgetStrip.shown(core.widgetRow.placements, extensionsEnabled: core.raycastExtensions.manager.isEnabled)
 +    }
 +
 +    var cards: [WidgetPlacement] { Self.cards(core) }
@@ -2119,7 +2119,7 @@ index 0d00e03d561709b2c9741d66120c17e62b790b82..897db79d92cf620b48985d80cf680752
                  return true
              }
 diff --git a/Tinycast/Palette/RootPaletteView.swift b/Tinycast/Palette/RootPaletteView.swift
-index 4b7c8d30cd6ca023f72cfe624bb971d58fe8b349..3d57abcce1426e9e3ff6625b40b777a66b0ebf0d 100644
+index 4b7c8d30cd6ca023f72cfe624bb971d58fe8b349..f45998c7d62e220a793cb190786e5690bc0c9c5a 100644
 --- a/Tinycast/Palette/RootPaletteView.swift
 +++ b/Tinycast/Palette/RootPaletteView.swift
 @@ -445,13 +445,20 @@ struct RootPaletteView: View {
@@ -2148,7 +2148,7 @@ index 4b7c8d30cd6ca023f72cfe624bb971d58fe8b349..3d57abcce1426e9e3ff6625b40b777a6
      }
  
      private func widgetNavigation(for screen: any PaletteScreen) -> WidgetNavigation? {
-@@ -643,25 +650,22 @@ struct RootPaletteView: View {
+@@ -643,25 +650,21 @@ struct RootPaletteView: View {
                  if pageWidget(-1, modifiers: press.modifiers) { return .handled }
                  let bare = press.modifiers.isDisjoint(with: [.command, .control, .option, .shift])
                  if isCollapsed {
@@ -2175,12 +2175,11 @@ index 4b7c8d30cd6ca023f72cfe624bb971d58fe8b349..3d57abcce1426e9e3ff6625b40b777a6
                      return .handled
                  }
 -                if vm.mode == .launcher, vm.query.isEmpty, !core.widgets.layout.visible.isEmpty,
-+                if pageWidget(-1, modifiers: press.modifiers) { return .handled }
 +                if vm.mode == .launcher, vm.query.isEmpty, WidgetStrip.shows(core),  // tinycast-rosebled
                      vm.selection == 1, !bare || press.phase == .repeat
                  {
                      return .handled
-@@ -1561,6 +1565,7 @@ struct RootPaletteView: View {
+@@ -1561,6 +1564,7 @@ struct RootPaletteView: View {
      }
  
      private func pageWidget(_ delta: Int, modifiers: EventModifiers) -> Bool {
@@ -2188,7 +2187,7 @@ index 4b7c8d30cd6ca023f72cfe624bb971d58fe8b349..3d57abcce1426e9e3ff6625b40b777a6
          guard modifiers.intersection([.command, .control, .shift, .option]) == [.command, .shift],
              vm.selection == 0, let launcher = screen as? LauncherScreen, let widget = launcher.selectedWidget
          else { return false }
-@@ -1717,7 +1722,7 @@ struct RootPaletteView: View {
+@@ -1717,7 +1721,7 @@ struct RootPaletteView: View {
              }
              guard !menuOpen, !vm.isControlListOpen, !vm.isComposing else { return false }
              if vm.mode == .launcher, vm.selection == 0, vm.query.isEmpty,
