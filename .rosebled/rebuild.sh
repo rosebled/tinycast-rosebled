@@ -15,7 +15,8 @@ cd "$(git rev-parse --show-toplevel)"
 shopt -s nullglob
 OWN=(.rosebled .space docs/plans .github/workflows/rosebled-*.yml)
 # Kept out of every patch commit, and committed once at the end.
-EXCLUDE=(':(exclude).rosebled' ':(exclude).space' ':(exclude)docs/plans' ':(exclude,glob).github/workflows/rosebled-*.yml')
+EXCLUDE=(':(exclude).rosebled' ':(exclude).space' ':(exclude)docs/plans' ':(exclude,glob).github/workflows/rosebled-*.yml'
+  ':(exclude,glob)**/node_modules/**') # derive() installs these before 0121 restores their .gitignore line
 keep="$(mktemp -d)"
 present=()
 for path in "${OWN[@]}"; do [ -e "$path" ] && present+=("$path"); done
