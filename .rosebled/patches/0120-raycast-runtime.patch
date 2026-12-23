@@ -12306,6 +12306,47 @@ index 0000000000000000000000000000000000000000..3efa045042a7d2c0da92592c1e1bfed6
 +  const { runFixtures: run } = await import("./fixtures.mjs");
 +  await run();
 +}
+diff --git a/Tests/TinycastTests/Features/RaycastExtensions/ExtensionIconCacheTests.swift b/Tests/TinycastTests/Features/RaycastExtensions/ExtensionIconCacheTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..97824d6431d9108ef294f658586bb45ab0a21a6c
+--- /dev/null
++++ b/Tests/TinycastTests/Features/RaycastExtensions/ExtensionIconCacheTests.swift
+@@ -0,0 +1,35 @@
++import Foundation
++import Testing
++
++@testable import Tinycast
++
++struct ExtensionIconCacheTests {
++    @Test func aDarkSurfaceResolvesTheDarkSibling() throws {
++        let scratch = try ScratchDirectory("raycast-icon-variant")
++        let icon = scratch.url.appending(path: "icon.png")
++        let dark = scratch.url.appending(path: "icon@dark.png")
++        try Data().write(to: icon)
++        try Data().write(to: dark)
++
++        #expect(ExtensionIconCache.appearanceVariant(of: icon.path, isDark: true) == dark.path)
++        #expect(ExtensionIconCache.appearanceVariant(of: icon.path, isDark: false) == icon.path)
++    }
++
++    @Test func aDarkSurfaceWithoutASiblingKeepsTheOriginal() throws {
++        let scratch = try ScratchDirectory("raycast-icon-no-sibling")
++        let icon = scratch.url.appending(path: "icon.png")
++        try Data().write(to: icon)
++
++        #expect(ExtensionIconCache.appearanceVariant(of: icon.path, isDark: true) == icon.path)
++    }
++
++    @Test func anExtensionlessNameGainsTheSuffixWithoutADot() throws {
++        let scratch = try ScratchDirectory("raycast-icon-extensionless")
++        let icon = scratch.url.appending(path: "icon")
++        let dark = scratch.url.appending(path: "icon@dark")
++        try Data().write(to: icon)
++        try Data().write(to: dark)
++
++        #expect(ExtensionIconCache.appearanceVariant(of: icon.path, isDark: true) == dark.path)
++    }
++}
 diff --git a/Tests/TinycastTests/Features/RaycastExtensions/RaycastBackupNoticeTests.swift b/Tests/TinycastTests/Features/RaycastExtensions/RaycastBackupNoticeTests.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..332321351ec3ea374eac94b6d96fb75c76603abb
@@ -16029,10 +16070,10 @@ index 0000000000000000000000000000000000000000..a6a3762841fd337de0a4ce6e0610b9a2
 +}
 diff --git a/Tinycast/Features/RaycastExtensions/Service/ExtensionIconCache.swift b/Tinycast/Features/RaycastExtensions/Service/ExtensionIconCache.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..03b0a84dbed960031db7e403d1f789649e471f87
+index 0000000000000000000000000000000000000000..b1a120b0a85faec8cba443de12739eb28a03a6cf
 --- /dev/null
 +++ b/Tinycast/Features/RaycastExtensions/Service/ExtensionIconCache.swift
-@@ -0,0 +1,198 @@
+@@ -0,0 +1,206 @@
 +import AppKit
 +
 +/// An extension's artwork; docs/features/extensions.md says why it draws smaller.
@@ -16041,14 +16082,18 @@ index 0000000000000000000000000000000000000000..03b0a84dbed960031db7e403d1f78964
 +    static let extent: CGFloat = 0.76
 +
 +    /// `NSCache` is thread-safe but not `Sendable`, so assert the guarantee once here.
-+    private final class Cache: NSCache<NSString, NSImage>, @unchecked Sendable {}
++    private final class Cache: @unchecked Sendable {
++        let storage: NSCache<NSString, NSImage>
++
++        init() {
++            let storage = NSCache<NSString, NSImage>()
++            storage.totalCostLimit = 16 * 1024 * 1024
++            self.storage = storage
++        }
++    }
 +
 +    /// Its own budget: Detail markdown caches images far larger than a row icon.
-+    private static let cache: Cache = {
-+        let cache = Cache()
-+        cache.totalCostLimit = 16 * 1024 * 1024
-+        return cache
-+    }()
++    private static let cache = Cache()
 +
 +    /// A freshly-decoded, thereafter-immutable `NSImage` is safe to move across the actor boundary.
 +    private struct Decoded: @unchecked Sendable {
@@ -16081,18 +16126,22 @@ index 0000000000000000000000000000000000000000..03b0a84dbed960031db7e403d1f78964
 +     @MainActor static func artwork(atPath path: String, extent: CGFloat) -> NSImage {
 +        let resolved = appearanceVariant(of: path)
 +        let key = artworkKey(resolved, extent)
-+        if let cached = cache.object(forKey: key) { return cached }
++        if let cached = cache.storage.object(forKey: key) { return cached }
 +        guard let source = NSImage(contentsOfFile: resolved) else {
 +            return IconCache.symbolIcon(named: "questionmark.square.dashed")
 +        }
 +        let (icon, cost) = IconCache.fitted(source, to: extent)
-+        cache.setObject(icon, forKey: key, cost: cost)
++        cache.storage.setObject(icon, forKey: key, cost: cost)
 +        return icon
 +    }
 +
 +    /// `icon@dark.png` beside `icon.png` is what extensions ship for dark mode.
 +     @MainActor static func appearanceVariant(of path: String) -> String {
-+        guard NSApp.effectiveAppearance.isDark else { return path }
++        appearanceVariant(of: path, isDark: NSApp.effectiveAppearance.isDark)
++    }
++
++    static func appearanceVariant(of path: String, isDark: Bool) -> String {
++        guard isDark else { return path }
 +        let url = URL(fileURLWithPath: path)
 +        let ext = url.pathExtension
 +        let base = url.deletingPathExtension().path
@@ -16101,7 +16150,7 @@ index 0000000000000000000000000000000000000000..03b0a84dbed960031db7e403d1f78964
 +    }
 +
 +     @MainActor static func cachedArtwork(atPath path: String, extent: CGFloat) -> NSImage? {
-+        cache.object(forKey: artworkKey(appearanceVariant(of: path), extent))
++        cache.storage.object(forKey: artworkKey(appearanceVariant(of: path), extent))
 +    }
 +
 +    static func loadArtworkAsync(atPath path: String, extent: CGFloat) async -> NSImage? {
@@ -16115,7 +16164,7 @@ index 0000000000000000000000000000000000000000..03b0a84dbed960031db7e403d1f78964
 +            return Decoded(image: IconCache.fitted(source, to: extent).0)
 +        }.value
 +        guard let image = decoded.image else { return nil }
-+        cache.setObject(image, forKey: key, cost: Int(image.size.width * image.size.height * 4))
++        cache.storage.setObject(image, forKey: key, cost: Int(image.size.width * image.size.height * 4))
 +        return image
 +    }
 +
@@ -16133,12 +16182,12 @@ index 0000000000000000000000000000000000000000..03b0a84dbed960031db7e403d1f78964
 +    /// Never rasterized: fitting flattens a GIF to its first frame.
 +    static func loadOriginalAsync(atPath path: String) async -> NSImage? {
 +        let key = originalKey(path)
-+        if let cached = cache.object(forKey: key) { return cached }
++        if let cached = cache.storage.object(forKey: key) { return cached }
 +        let decoded = await Task.detached(priority: .userInitiated) {
 +            Decoded(image: NSImage(contentsOfFile: path))
 +        }.value
 +        guard let image = decoded.image else { return nil }
-+        cache.setObject(image, forKey: key, cost: Int(image.size.width * image.size.height * 4))
++        cache.storage.setObject(image, forKey: key, cost: Int(image.size.width * image.size.height * 4))
 +        return image
 +    }
 +
@@ -16204,18 +16253,18 @@ index 0000000000000000000000000000000000000000..03b0a84dbed960031db7e403d1f78964
 +    /// A failure caches nothing, so a transient error retries; `asIcon` is off for markdown images.
 +    static func loadRemoteAsync(_ url: URL, asIcon: Bool = true) async -> NSImage? {
 +        let key = remoteKey(url, asIcon: asIcon)
-+        if let cached = cache.object(forKey: key) { return cached }
++        if let cached = cache.storage.object(forKey: key) { return cached }
 +        guard let (data, _) = try? await session.data(from: url) else { return nil }
 +        let decoded = await Task.detached(priority: .userInitiated) {
 +            Decoded(image: NSImage(data: data))
 +        }.value
 +        guard let source = decoded.image else { return nil }
 +        guard asIcon else {
-+            cache.setObject(source, forKey: key, cost: Int(source.size.width * source.size.height * 4))
++            cache.storage.setObject(source, forKey: key, cost: Int(source.size.width * source.size.height * 4))
 +            return source
 +        }
 +        let (icon, cost) = IconCache.fitted(source, to: extent)
-+        cache.setObject(icon, forKey: key, cost: cost)
++        cache.storage.setObject(icon, forKey: key, cost: cost)
 +        return icon
 +    }
 +

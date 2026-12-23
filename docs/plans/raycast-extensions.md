@@ -492,10 +492,10 @@ Duplicate resources and localization keys:
    links and menu bar, themes; then the widget patches 0130–0134.
    *Done 2026-12-23 (stages a and b):* 0120 restores the runtime from `ba1faade` with the rename map
    above (snapshot SHA and map recorded in its README row); 0121 adds the hooks. Final upstream-file
-   count for 0121, code only (`git diff --stat` on upstream files): **448 insertions and 73 deletions
-   (521 lines) in 42 files**, plus 210 restored localization keys and 19 doc lines — stage a 133+/11−
-   in 14 files (inventory 168), stage b 315+/62− in 28 files (inventory 424); biggest overruns are
-   `RootPaletteView` (117+/8− vs 85) and `DialogView` (35+/18− vs 20, the header restructure), covered
+   count for 0121, code only (`git diff --stat` on upstream files): **436 insertions and 74 deletions
+   (510 lines) in 42 files**, plus 210 restored localization keys and 19 doc lines — stage a 130+/11−
+   in 14 files (inventory 168), stage b 306+/63− in 28 files (inventory 424); biggest overruns are
+   `RootPaletteView` (110+/9− vs 85) and `DialogView` (35+/18− vs 20, the header restructure), covered
    by shrinking `SettingsProcessController` (18+/2− vs 65), `SettingsSearchCatalog` (4+/2− vs 32),
    `AppActionsMenu` (1 vs 36, its items live in our folder) and `MainAppLink` (16+/6− vs 35).
    `raycastExtensionsEnabled` is classified deliberately excluded in `SettingsBackupCoverage` now (no
