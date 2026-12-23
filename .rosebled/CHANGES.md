@@ -1,3 +1,7 @@
+- **Raycast extensions.** Raycast extensions run again from your existing installs, behind their own
+  switch in Settings → Extensions (seeded from the old switch, so nothing to redo). Import from Raycast,
+  the Raycast Store, `raycast://` links, menu-bar commands and the *Theme* command all work; a backup
+  or settings.json import never switches them on.
 - **Widgets.** A row of Raycast-style cards in the launcher until you type: Calendar, Note, Currency,
   Weather, Now Playing, World Clocks, Flight Tracker, AI Usage, AI Chat Sessions, CPU, Memory and
   Network, plus widgets from Raycast extensions. Drag them into place in *Manage Widgets*, and

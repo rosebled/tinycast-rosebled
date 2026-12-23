@@ -12517,10 +12517,10 @@ index 0000000000000000000000000000000000000000..c3bec797dc42be3213bd126d0a904a70
 +}
 diff --git a/Tests/TinycastTests/Features/RaycastExtensions/RaycastDeepLinkTests.swift b/Tests/TinycastTests/Features/RaycastExtensions/RaycastDeepLinkTests.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..5c7495a42c793247c665e1fbda2b5f6d8483ae5f
+index 0000000000000000000000000000000000000000..efd16bcd5f45b0c851e5b57241c1d99c708ec5de
 --- /dev/null
 +++ b/Tests/TinycastTests/Features/RaycastExtensions/RaycastDeepLinkTests.swift
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,103 @@
 +import Foundation
 +import Testing
 +
@@ -12554,6 +12554,27 @@ index 0000000000000000000000000000000000000000..5c7495a42c793247c665e1fbda2b5f6d
 +                "raycast://extensions/demo/search?arguments=%7B%22query%22%3A%22hi%22%7D&fallbackText=hi"))
 +        #expect(link.arguments == ["query": "hi"])
 +        #expect(link.fallbackText == "hi")
++    }
++
++    @Test(arguments: ["launchType=background", "launch_type=BACKGROUND"])
++    func aBackgroundLaunchTypeRidesAlong(_ query: String) throws {
++        let link = try #require(Self.command("raycast://extensions/demo/search?\(query)"))
++        #expect(link.launchType == .background)
++        #expect(Self.command("raycast://extensions/demo/search")?.launchType == .userInitiated)
++    }
++
++    @Test func aThemeLinkParsesAndOnlyApplyLinksSkipTheAsk() throws {
++        let colors = Array(repeating: "%23000000", count: 12).joined(separator: ",")
++        let base = "raycast://theme?name=Test&author=A&appearance=dark&colors=\(colors)"
++        let offered = try #require(Self.url(base).flatMap { RaycastThemeLink(url: $0) })
++        #expect(!offered.applies)
++        guard case .theme(let theme) = offered.target else {
++            Issue.record("Expected a theme target")
++            return
++        }
++        #expect(theme.name == "Test" && theme.appearance == .dark && theme.colors.count == 12)
++        let applying = try #require(Self.url(base + "&apply=1").flatMap { RaycastThemeLink(url: $0) })
++        #expect(applying.applies)
 +    }
 +
 +    @Test func aStoreLinkIsAnInstallNotACommand() throws {
@@ -12731,10 +12752,10 @@ index 0000000000000000000000000000000000000000..371164be130e159fc56d280b082b3b95
 +}
 diff --git a/Tests/TinycastTests/Features/RaycastExtensions/RaycastPreservationTests.swift b/Tests/TinycastTests/Features/RaycastExtensions/RaycastPreservationTests.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..1b7c7320528f68270e6be10ee04c524b22ce4a6e
+index 0000000000000000000000000000000000000000..9b098c8c0f465b55c8bc2c3ef0193bfe1033dd4e
 --- /dev/null
 +++ b/Tests/TinycastTests/Features/RaycastExtensions/RaycastPreservationTests.swift
-@@ -0,0 +1,73 @@
+@@ -0,0 +1,100 @@
 +import Foundation
 +import Testing
 +
@@ -12770,10 +12791,12 @@ index 0000000000000000000000000000000000000000..1b7c7320528f68270e6be10ee04c524b
 +            AppSettingsKey.extensionCustomSearchPaths.rawValue] != nil)
 +
 +        // A crafted backup asking for consent decodes past it and writes none of it back.
-+        let crafted = Data(#"{"settings":{"raycastExtensionsEnabled":true}}"#.utf8)
++        let crafted = Data(
++            #"{"settings":{"raycastExtensionsEnabled":true,"extensionsEnabled":true}}"#.utf8)
 +        let decoded = try JSONDecoder().decode(SettingsBackup.self, from: crafted)
 +        let rewritten = try #require(String(data: decoded.encoded(), encoding: .utf8))
 +        #expect(!rewritten.contains("raycastExtensionsEnabled"))
++        #expect(!rewritten.contains("\"extensionsEnabled\""))
 +    }
 +
 +    @Test func settingsFileCarriesShowInLauncherButNoConsent() throws {
@@ -12782,6 +12805,31 @@ index 0000000000000000000000000000000000000000..1b7c7320528f68270e6be10ee04c524b
 +        #expect(SettingsFileKey(rawValue: "extensions.enabled") == nil)
 +        #expect(SettingsFileKey.allCases.allSatisfy { !$0.rawValue.contains("raycastExtensionsEnabled") })
 +        #expect(BackupExclusion.allCases.contains(.extensions))
++    }
++
++    /// Through the repository's own apply, not just its parser: the bound key lands, no consent does.
++    @MainActor @Test func aSettingsFileImportAppliesShowInLauncherButNoConsent() throws {
++        let preferences = try ScratchDefaults("raycast-preservation-import")
++        let settings = AppSettings(defaults: preferences.defaults, domain: preferences.name)
++        #expect(settings.extensionsShowInLauncher)
++        #expect(!settings.raycastExtensionsEnabled && !settings.extensionsEnabled)
++
++        let scratch = try ScratchDirectory("raycast-preservation-import")
++        let file = scratch.url.appending(path: "config/settings.json")
++        try FileManager.default.createDirectory(
++            at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
++        let text =
++            #"{"extensions":{"showInLauncher":false,"raycastExtensionsEnabled":true,"enabled":true}}"#
++        try Data(text.utf8).write(to: file, options: .atomic)
++        let bindings = [
++            SettingsFileBinding(.extensionsShowInLauncher, settings, \.extensionsShowInLauncher)
++        ]
++        let repository = SettingsFileRepository(fileURL: file, bindings: bindings)
++        repository.start(importing: true)
++
++        #expect(!settings.extensionsShowInLauncher)
++        #expect(!settings.raycastExtensionsEnabled && !settings.extensionsEnabled)
++        #expect(!preferences.defaults.bool(forKey: AppSettingsKey.raycastExtensionsEnabled.rawValue))
 +    }
 +
 +    @Test func decodingImportsLeavesExtensionStateOnDiskUntouched() throws {

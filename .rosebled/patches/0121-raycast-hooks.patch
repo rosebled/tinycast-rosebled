@@ -37,10 +37,10 @@ index 47caf3220ddf03103935f9fc2a7fda650aa5f82f..1e9c28771b460437b3a2bee4e34e901e
          .executableTarget(name: "ClipboardTextHelper", path: "Helpers/ClipboardTextHelper"),
          .executableTarget(
 diff --git a/Tests/TinycastTests/Features/DeepLinks/DeepLinkTests.swift b/Tests/TinycastTests/Features/DeepLinks/DeepLinkTests.swift
-index 5d16efa9ca4696805aa3efe030c36ac25d92bfc4..68ec29b4d0ef59d4ac54a5187303e3eac203191f 100644
+index 5d16efa9ca4696805aa3efe030c36ac25d92bfc4..ec2b8c276362833bbf6269f461533cbd7c72ff71 100644
 --- a/Tests/TinycastTests/Features/DeepLinks/DeepLinkTests.swift
 +++ b/Tests/TinycastTests/Features/DeepLinks/DeepLinkTests.swift
-@@ -122,14 +122,19 @@ struct DeepLinkTests {
+@@ -122,19 +122,31 @@ struct DeepLinkTests {
  
      // MARK: - Refusals
  
@@ -62,6 +62,18 @@ index 5d16efa9ca4696805aa3efe030c36ac25d92bfc4..68ec29b4d0ef59d4ac54a5187303e3ea
      ])
      func aLinkThatIsNotThisBuildsBuiltInFallsThrough(_ link: String, _ scheme: String) {
          #expect(Self.parse(link, scheme: scheme) == nil)
+     }
+ 
++    /// The singular host 0.22.0 built from an entry ID still parses, through the consent path.
++    @Test func aLegacySingularExtensionLinkParsesAsItsEntry() {
++        #expect(
++            Self.parse("tinycast://extension/demo/search")
++                == .entry(.raycastExtensionCommand(entryID: "extension:demo/search"), .none))
++    }
++
+     @Test(arguments: ["tinycast://command", "tinycast://command/", "tinycast://command/nope"])
+     func aMissingOrUnknownCommandDoesNotResolve(_ link: String) {
+         #expect(Self.resolve(link) == nil)
 diff --git a/Tests/TinycastTests/Features/Settings/SettingsFileTests.swift b/Tests/TinycastTests/Features/Settings/SettingsFileTests.swift
 index 1b754af107da8442d1a16ef43afaa61b534240cf..bd9435c56639e236eab80db481fe7de302e5b26f 100644
 --- a/Tests/TinycastTests/Features/Settings/SettingsFileTests.swift
@@ -312,7 +324,7 @@ index d16e17b35fe3c78f0e8d54d453950133380cfccd..c8ba0c8dcda726426c5de9115668830c
          case .showInMenuBar: .showInMenuBar
          case .appearance, .animationsEnabled, .iconStyle: .appearance
 diff --git a/Tinycast/Features/DeepLinks/Model/DeepLink.swift b/Tinycast/Features/DeepLinks/Model/DeepLink.swift
-index 57785ddb26088667a8d3b5b941db14ed5d8f09c5..55a1689075f6ce1a1090d1aff7b989543599216f 100644
+index 57785ddb26088667a8d3b5b941db14ed5d8f09c5..83802ed07cbb2a0878003405f91d7ebdba17f233 100644
 --- a/Tinycast/Features/DeepLinks/Model/DeepLink.swift
 +++ b/Tinycast/Features/DeepLinks/Model/DeepLink.swift
 @@ -11,6 +11,8 @@ enum DeepLink: Equatable, Sendable {
@@ -342,7 +354,7 @@ index 57785ddb26088667a8d3b5b941db14ed5d8f09c5..55a1689075f6ce1a1090d1aff7b98954
          case (windowSizeHost, true):
              guard case .named(let fields)? = input.arguments else { return nil }
              return CustomWindowSize(linkFields: fields).map { .windowSize($0) }
-+        case (extensionsHost, _), ("extension", false):
++        case (extensionsHost, _):
 +            return nil
          case (_, true):
              return nil
