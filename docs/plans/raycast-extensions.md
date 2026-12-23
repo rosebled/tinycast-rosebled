@@ -490,6 +490,19 @@ Duplicate resources and localization keys:
    hunk that can live in our folder there, behind the `AppCore` facade, leaving one- or two-line calls in
    upstream files; the ~640-line inventory is the ceiling, not the target): model and service, launcher and Settings, backup, deep
    links and menu bar, themes; then the widget patches 0130–0134.
+   *Done 2026-12-23 (stages a and b):* 0120 restores the runtime from `ba1faade` with the rename map
+   above (snapshot SHA and map recorded in its README row); 0121 adds the hooks. Final upstream-file
+   count for 0121, code only (`git diff --stat` on upstream files): **448 insertions and 73 deletions
+   (521 lines) in 42 files**, plus 210 restored localization keys and 19 doc lines — stage a 133+/11−
+   in 14 files (inventory 168), stage b 315+/62− in 28 files (inventory 424); biggest overruns are
+   `RootPaletteView` (117+/8− vs 85) and `DialogView` (35+/18− vs 20, the header restructure), covered
+   by shrinking `SettingsProcessController` (18+/2− vs 65), `SettingsSearchCatalog` (4+/2− vs 32),
+   `AppActionsMenu` (1 vs 36, its items live in our folder) and `MainAppLink` (16+/6− vs 35).
+   `raycastExtensionsEnabled` is classified deliberately excluded in `SettingsBackupCoverage` now (no
+   `SettingsData` field carries it, and it has no `SettingsFileKey`); the stage-c backup wiring is just
+   the `extensionsShowInLauncher` field, whose coverage entry already claims the mirrored slot.
+   `EntryShortcutSyncSource` keeps upstream's behavior: its test now pins legacy `extension:` IDs as
+   unrecognized by sync, so the inventory's stage-a sync hook is dropped (sync is hidden here anyway).
 5. Upgrade tests, then two reviewers.
 6. **Staged rollout:** push and enable sync only. Give `rosebled-beta.yml` a manual *candidate* mode
    that builds and signs the verified `main` commit without needing an upstream beta tag (today a
