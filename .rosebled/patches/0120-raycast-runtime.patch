@@ -12515,6 +12515,94 @@ index 0000000000000000000000000000000000000000..c3bec797dc42be3213bd126d0a904a70
 +        #expect(AppEntry.Kind(rawValue: "extensionCommand") == .raycastExtensionCommand)
 +    }
 +}
+diff --git a/Tests/TinycastTests/Features/RaycastExtensions/RaycastDeepLinkTests.swift b/Tests/TinycastTests/Features/RaycastExtensions/RaycastDeepLinkTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..5c7495a42c793247c665e1fbda2b5f6d8483ae5f
+--- /dev/null
++++ b/Tests/TinycastTests/Features/RaycastExtensions/RaycastDeepLinkTests.swift
+@@ -0,0 +1,82 @@
++import Foundation
++import Testing
++
++@testable import Tinycast
++
++/// The `raycast://` links 0.22.0 answered: extension commands by slug, Store installs, theme and
++/// confetti links, and the schemes that carry them.
++struct RaycastDeepLinkTests {
++    @Test func aCommandLinkParsesBySlug() throws {
++        let link = try #require(Self.command("raycast://extensions/demo/search"))
++        #expect(link.extensionName == "demo")
++        #expect(link.commandName == "search")
++        #expect(link.ownerOrAuthor == nil)
++    }
++
++    @Test func anOwnerScopedLinkParsesItsOwner() throws {
++        let link = try #require(Self.command("raycast://extensions/owner/demo/search"))
++        #expect(link.ownerOrAuthor == "owner")
++        #expect(link.extensionCandidates == ["owner/demo", "demo"])
++    }
++
++    @Test func theTinycastAndComRaycastHostsParseTheSameWay() throws {
++        #expect(Self.command("tinycast://extensions/demo/search")?.commandName == "search")
++        #expect(Self.command("tinycast-dev://extensions/demo/search")?.commandName == "search")
++        #expect(Self.command("com.raycast:/extensions/demo/search")?.commandName == "search")
++    }
++
++    @Test func argumentsAndFallbackTextRideAlong() throws {
++        let link = try #require(
++            Self.command(
++                "raycast://extensions/demo/search?arguments=%7B%22query%22%3A%22hi%22%7D&fallbackText=hi"))
++        #expect(link.arguments == ["query": "hi"])
++        #expect(link.fallbackText == "hi")
++    }
++
++    @Test func aStoreLinkIsAnInstallNotACommand() throws {
++        let url = try #require(Self.url("raycast://extensions/owner/demo?source=webstore"))
++        let route = try #require(ExtensionDeepLink.route(url: url))
++        guard case .storeInstall(let install) = route else {
++            Issue.record("Expected a Store install")
++            return
++        }
++        #expect(install.handle == "owner")
++        #expect(install.name == "demo")
++    }
++
++    @Test func aBuiltLinkReadsBackThroughTheRoute() throws {
++        let url = try #require(
++            ExtensionDeepLink.url(
++                extensionName: "demo", commandName: "search", arguments: ["query": "a b"],
++                scheme: "tinycast"))
++        #expect(url.absoluteString.contains("tinycast://extensions/demo/search"))
++        let link = try #require(Self.command(url.absoluteString))
++        #expect(link.arguments == ["query": "a b"])
++    }
++
++    @Test(arguments: [
++        "raycast://command/clipboard-history", "raycast://extensions", "raycast://extensions/only",
++        "https://example.com/extensions/demo/search"
++    ])
++    func aNonCommandLinkIsNoRoute(_ text: String) {
++        #expect(Self.command(text) == nil)
++    }
++
++    @MainActor @Test func confettiLinksAreClaimedInEverySpelling() {
++        #expect(Self.url("raycast://confetti").map(ConfettiOverlay.claims) == true)
++        #expect(Self.url("com.raycast://confetti").map(ConfettiOverlay.claims) == true)
++        #expect(Self.url("tinycast://confetti").map(ConfettiOverlay.claims) == true)
++        #expect(Self.url("raycast://extensions/demo/search").map(ConfettiOverlay.claims) != true)
++    }
++
++    private static func command(_ text: String) -> ExtensionDeepLink? {
++        guard let url = url(text),
++            case .command(let link)? = ExtensionDeepLink.route(url: url)
++        else { return nil }
++        return link
++    }
++
++    private static func url(_ text: String) -> URL? {
++        URL(string: text)
++    }
++}
 diff --git a/Tests/TinycastTests/Features/RaycastExtensions/RaycastFormStateTests.swift b/Tests/TinycastTests/Features/RaycastExtensions/RaycastFormStateTests.swift
 new file mode 100644
 index 0000000000000000000000000000000000000000..434ee2826df11180fb70d63b4eeed443c2a7b7f0
@@ -12639,6 +12727,85 @@ index 0000000000000000000000000000000000000000..371164be130e159fc56d280b082b3b95
 +        let matching = AppEntry.Kind.matching(by: LauncherOrder.CategoryQuery("extensions"))
 +        #expect(matching.contains(.raycastExtensionCommand))
 +        #expect(matching.contains(.extensionCommand))
++    }
++}
+diff --git a/Tests/TinycastTests/Features/RaycastExtensions/RaycastPreservationTests.swift b/Tests/TinycastTests/Features/RaycastExtensions/RaycastPreservationTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..1b7c7320528f68270e6be10ee04c524b22ce4a6e
+--- /dev/null
++++ b/Tests/TinycastTests/Features/RaycastExtensions/RaycastPreservationTests.swift
+@@ -0,0 +1,73 @@
++import Foundation
++import Testing
++
++@testable import Tinycast
++
++/// An import may move preferences, never the runtime's own state: the extensions themselves, their
++/// stored data, ranking and favorites stay as they were, and no import switches the runtime on.
++struct RaycastPreservationTests {
++    @Test func extensionsShowInLauncherRoundTripsThroughABackup() throws {
++        var backup = SettingsBackup()
++        backup.settings = SettingsBackup.SettingsData(extensionsShowInLauncher: false)
++        let decoded = try JSONDecoder().decode(SettingsBackup.self, from: backup.encoded())
++        #expect(decoded.settings?.extensionsShowInLauncher == false)
++        #expect(SettingsBackupCoverage.mirrored["extensionsShowInLauncher"] == .extensionsShowInLauncher)
++
++        var shown = SettingsBackup()
++        shown.settings = SettingsBackup.SettingsData(extensionsShowInLauncher: true)
++        let reshown = try JSONDecoder().decode(SettingsBackup.self, from: shown.encoded())
++        #expect(reshown.settings?.extensionsShowInLauncher == true)
++    }
++
++    @Test func aBackupCarriesNoConsentForEitherHost() throws {
++        var backup = SettingsBackup()
++        backup.settings = SettingsBackup.SettingsData(extensionsShowInLauncher: true)
++        let text = try #require(String(data: backup.encoded(), encoding: .utf8))
++        #expect(!text.contains("raycastExtensionsEnabled"))
++        #expect(!text.contains("\"extensionsEnabled\""))
++        #expect(SettingsBackupCoverage.deliberatelyExcluded[
++            AppSettingsKey.raycastExtensionsEnabled.rawValue] != nil)
++        #expect(SettingsBackupCoverage.deliberatelyExcluded[
++            AppSettingsKey.extensionPackageManager.rawValue] != nil)
++        #expect(SettingsBackupCoverage.deliberatelyExcluded[
++            AppSettingsKey.extensionCustomSearchPaths.rawValue] != nil)
++
++        // A crafted backup asking for consent decodes past it and writes none of it back.
++        let crafted = Data(#"{"settings":{"raycastExtensionsEnabled":true}}"#.utf8)
++        let decoded = try JSONDecoder().decode(SettingsBackup.self, from: crafted)
++        let rewritten = try #require(String(data: decoded.encoded(), encoding: .utf8))
++        #expect(!rewritten.contains("raycastExtensionsEnabled"))
++    }
++
++    @Test func settingsFileCarriesShowInLauncherButNoConsent() throws {
++        #expect(SettingsFileKey(rawValue: "extensions.showInLauncher") == .extensionsShowInLauncher)
++        #expect(SettingsFileKey(rawValue: "extensions.raycastExtensionsEnabled") == nil)
++        #expect(SettingsFileKey(rawValue: "extensions.enabled") == nil)
++        #expect(SettingsFileKey.allCases.allSatisfy { !$0.rawValue.contains("raycastExtensionsEnabled") })
++        #expect(BackupExclusion.allCases.contains(.extensions))
++    }
++
++    @Test func decodingImportsLeavesExtensionStateOnDiskUntouched() throws {
++        let scratch = try ScratchDirectory("raycast-preservation")
++        let installed = scratch.url.appending(path: "extensions/demo/package.json")
++        let stored = scratch.url.appending(path: "extension-data/demo/state.json")
++        let ranking = scratch.url.appending(path: "launcher-ranking.json")
++        let favorites = scratch.url.appending(path: "favorites.json")
++        for file in [installed, stored, ranking, favorites] {
++            try FileManager.default.createDirectory(
++                at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
++            try Data("sentinel".utf8).write(to: file)
++        }
++
++        let backup = Data(
++            #"{"settings":{"extensionsShowInLauncher":false,"raycastExtensionsEnabled":true}}"#.utf8)
++        _ = try JSONDecoder().decode(SettingsBackup.self, from: backup)
++        let settingsText = #"{"extensions":{"showInLauncher":false,"raycastExtensionsEnabled":true}}"#
++        let parsed = try SettingsFileFormat.parse(Data(settingsText.utf8))
++        #expect(parsed.values[.extensionsShowInLauncher] == false)
++
++        for file in [installed, stored, ranking, favorites] {
++            #expect(try String(contentsOf: file, encoding: .utf8) == "sentinel")
++        }
 +    }
 +}
 diff --git a/Tests/TinycastTests/Features/RaycastExtensions/RaycastSettingsSearchTests.swift b/Tests/TinycastTests/Features/RaycastExtensions/RaycastSettingsSearchTests.swift
@@ -20466,10 +20633,10 @@ index 0000000000000000000000000000000000000000..69421e3828531b9c26c1e060c306aee8
 +}
 diff --git a/Tinycast/Features/RaycastExtensions/Service/RaycastExtensions.swift b/Tinycast/Features/RaycastExtensions/Service/RaycastExtensions.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..aeffc73f27c2aa2fee47eec6d5285721dbad30df
+index 0000000000000000000000000000000000000000..fa71c7a9fe2da7eb79203b5ba118f32b8dac7ad2
 --- /dev/null
 +++ b/Tinycast/Features/RaycastExtensions/Service/RaycastExtensions.swift
-@@ -0,0 +1,161 @@
+@@ -0,0 +1,177 @@
 +import AppKit
 +
 +/// AppCore's seam to the Raycast runtime: its manager and coordinator, and the Settings calls.
@@ -20542,6 +20709,22 @@ index 0000000000000000000000000000000000000000..aeffc73f27c2aa2fee47eec6d5285721
 +    }
 +
 +    var isRunning: Bool { manager.running != nil }
++
++    /// A `raycast://` (or `tinycast://extensions`) link AppCore could not hand to a built-in
++    /// coordinator: the command it names, its Store install, or the launcher for any other claim.
++    @discardableResult
++    func handleDeepLink(_ url: URL) -> Bool {
++        guard ExtensionDeepLink.claims(url) else { return false }
++        guard let route = ExtensionDeepLink.route(url: url) else {
++            core.paletteCoordinator.showPalette(mode: .launcher, restoreAnyMode: true)
++            return true
++        }
++        switch route {
++        case .command(let link): coordinator.runDeepLink(link)
++        case .storeInstall(let install): coordinator.showStoreInstall(install)
++        }
++        return true
++    }
 +
 +    func showBackupNotice() {
 +        Task {
@@ -21896,10 +22079,10 @@ index 0000000000000000000000000000000000000000..b8012a16939b8e65f9eaa406dfe16b73
 +}
 diff --git a/Tinycast/Features/RaycastExtensions/Settings/RaycastExtensionsSettingsView.swift b/Tinycast/Features/RaycastExtensions/Settings/RaycastExtensionsSettingsView.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..f7b258e26b1cf34c3d467c635d43b93eae680257
+index 0000000000000000000000000000000000000000..9a978ac5dfa5f8c47977a90520cfa117a1235ccb
 --- /dev/null
 +++ b/Tinycast/Features/RaycastExtensions/Settings/RaycastExtensionsSettingsView.swift
-@@ -0,0 +1,1071 @@
+@@ -0,0 +1,1069 @@
 +import SwiftUI
 +
 +struct RaycastExtensionsSettingsView: View {
@@ -21938,12 +22121,12 @@ index 0000000000000000000000000000000000000000..f7b258e26b1cf34c3d467c635d43b93e
 +        Form { RaycastExtensionsSettingsSections(state: state) }
 +            .formStyle(.grouped)
 +            .settingsScrollTarget(.extensions)
++            .releasesFocusOnOutsideClick()
 +            .modifier(RaycastExtensionsSettingsModifier(state: state))
 +    }
 +}
 +
-+/// The pane's panel and refresh state, shared by its sections and the modifier that presents
-+/// for them, so each panel and task is registered once however the pane is embedded.
++/// Shared by the sections and their modifier, so each panel and task registers once.
 +@MainActor
 +@Observable
 +final class RaycastExtensionsSettingsState {
@@ -22003,8 +22186,7 @@ index 0000000000000000000000000000000000000000..f7b258e26b1cf34c3d467c635d43b93e
 +    }
 +}
 +
-+/// The pane's panels, refresh tasks and focus handling, applied once to a single view
-+/// (the Form, or the sections inside the native Form) rather than to every section.
++/// Panels and tasks applied once, not per section: the Form or the sections in the native Form.
 +struct RaycastExtensionsSettingsModifier: ViewModifier {
 +    @Bindable var state: RaycastExtensionsSettingsState
 +    @Environment(AppCore.self) private var core
@@ -22013,7 +22195,6 @@ index 0000000000000000000000000000000000000000..f7b258e26b1cf34c3d467c635d43b93e
 +
 +    func body(content: Content) -> some View {
 +        content
-+            .releasesFocusOnOutsideClick()
 +            .onExitCommand { NSApp.keyWindow?.makeFirstResponder(nil) }
 +            .onSubmit { NSApp.keyWindow?.makeFirstResponder(nil) }
 +            // By item: `isPresented` builds the panel from a snapshot taken before the write.
@@ -22970,6 +23151,205 @@ index 0000000000000000000000000000000000000000..f7b258e26b1cf34c3d467c635d43b93e
 +    fileprivate var sortKey: String {
 +        String(drop { !$0.isLetter && !$0.isNumber })
 +    }
++}
+diff --git a/Tinycast/Features/RaycastExtensions/Settings/RaycastThemeCommand.swift b/Tinycast/Features/RaycastExtensions/Settings/RaycastThemeCommand.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..47e4a0fce6bc2f4e33f3405bacb70f66760e1931
+--- /dev/null
++++ b/Tinycast/Features/RaycastExtensions/Settings/RaycastThemeCommand.swift
+@@ -0,0 +1,193 @@
++import AppKit
++
++/// tinycast-space: the Theme command — our own extension listing themes as `tinycast://theme` rows.
++enum RaycastThemeCommand {
++    static let folderName = "tinycast-space-themes"
++
++    private static var folder: URL {
++        ExtensionCatalog.extensionsDirectory().appendingPathComponent(folderName, isDirectory: true)
++    }
++
++    /// Writes the extension when it is missing or older than this build's, then the theme list.
++    @MainActor static func install() {
++        let fm = FileManager.default
++        let assets = folder.appendingPathComponent("assets", isDirectory: true)
++        try? fm.createDirectory(at: assets, withIntermediateDirectories: true)
++        write(manifest, to: folder.appendingPathComponent("package.json"))
++        write(script, to: folder.appendingPathComponent("theme.js"))
++        let icon = assets.appendingPathComponent("icon.png")
++        if !fm.fileExists(atPath: icon.path), let png = renderIcon() { try? png.write(to: icon) }
++        publish()
++    }
++
++    /// The installed themes and what each slot holds, for the command to list.
++    @MainActor static func publish() {
++        let slots = RaycastTheme.Appearance.allCases.map { SpaceTheme.theme(for: $0) }.compactMap { $0 }
++        var themes = SpaceTheme.imported
++        for theme in slots where !themes.contains(where: { $0.id == theme.id }) { themes.append(theme) }
++        let payload: [String: Any] = [
++            "light": SpaceTheme.theme(for: .light)?.id as Any,
++            "dark": SpaceTheme.theme(for: .dark)?.id as Any,
++            "themes": themes.map {
++                [
++                    "name": $0.name, "author": $0.author, "appearance": $0.appearance.rawValue,
++                    "colors": $0.colors
++                ]
++            }
++        ]
++        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]) else {
++            return
++        }
++        let url = folder.appendingPathComponent("assets/themes.json")
++        guard (try? Data(contentsOf: url)) != data else { return }
++        try? data.write(to: url, options: .atomic)
++    }
++
++    private static func write(_ text: String, to url: URL) {
++        let data = Data(text.utf8)
++        guard (try? Data(contentsOf: url)) != data else { return }
++        try? data.write(to: url, options: .atomic)
++    }
++
++    private static func renderIcon() -> Data? {
++        let side: CGFloat = 128
++        let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
++            let tile = NSBezierPath(roundedRect: rect.insetBy(dx: 4, dy: 4), xRadius: 28, yRadius: 28)
++            NSGradient(
++                colors: [
++                    NSColor(srgbRed: 0.55, green: 0.36, blue: 0.96, alpha: 1),
++                    NSColor(srgbRed: 0.93, green: 0.36, blue: 0.62, alpha: 1)
++                ])?
++                .draw(in: tile, angle: -60)
++            let config = NSImage.SymbolConfiguration(pointSize: 64, weight: .semibold)
++                .applying(.init(paletteColors: [.white]))
++            guard
++                let symbol = NSImage(systemSymbolName: "paintpalette.fill", accessibilityDescription: nil)?
++                    .withSymbolConfiguration(config)
++            else { return true }
++            let size = symbol.size
++            symbol.draw(in: NSRect(
++                x: (side - size.width) / 2, y: (side - size.height) / 2,
++                width: size.width, height: size.height))
++            return true
++        }
++        guard let tiff = image.tiffRepresentation else { return nil }
++        return NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
++    }
++
++    private static let manifest = """
++        {
++          "name": "tinycast-space-themes",
++          "title": "Themes",
++          "description": "Switch between your installed Raycast themes. Part of Tinycast Space Edition.",
++          "icon": "icon.png",
++          "author": "tinycast-space",
++          "categories": ["System"],
++          "license": "AGPL-3.0",
++          "platforms": ["macOS"],
++          "commands": [
++            {
++              "name": "theme",
++              "title": "Theme",
++              "subtitle": "Themes",
++              "description": "Pick a light or dark theme; the window previews each one as you move.",
++              "mode": "view"
++            }
++          ]
++        }
++
++        """
++
++    private static let script = """
++        "use strict";
++        // Written by Tinycast Space Edition (RaycastThemeCommand.swift) on every launch; edits are lost.
++        Object.defineProperty(exports, "__esModule", { value: true });
++        const { List, ActionPanel, Action, Icon, environment, closeMainWindow } = require("@raycast/api");
++        const { jsx } = require("react/jsx-runtime");
++        const fs = require("fs");
++        const path = require("path");
++
++        function load() {
++          const files = [
++            path.join(environment.assetsPath || "", "themes.json"),
++            path.join(__dirname, "assets", "themes.json"),
++          ];
++          for (const file of files) {
++            try {
++              return JSON.parse(fs.readFileSync(file, "utf8"));
++            } catch {}
++          }
++          return { light: null, dark: null, themes: [] };
++        }
++
++        const q = encodeURIComponent;
++        const capital = (s) => s[0].toUpperCase() + s.slice(1);
++        const themeID = (t) => (t.author ? `${t.name} · ${t.author}` : t.name);
++        const link = (t) =>
++          `tinycast://theme?apply=1&version=1&name=${q(t.name)}&author=${q(t.author)}` +
++          `&appearance=${t.appearance}&colors=${t.colors.map(q).join(",")}`;
++        const swatch = (t) =>
++          "data:image/svg+xml," +
++          q(
++            `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><defs>` +
++              `<linearGradient id="g" x1="0" x2="0" y1="0" y2="1">` +
++              `<stop offset="0%" stop-color="${t.colors[0]}"/>` +
++              `<stop offset="100%" stop-color="${t.colors[1]}"/></linearGradient></defs>` +
++              `<circle cx="12" cy="12" r="10" fill="url(#g)"` +
++              ` stroke="${t.colors[2]}" stroke-opacity="0.35"/>` +
++              `<circle cx="12" cy="12" r="3.5" fill="${t.colors[3]}"/></svg>`,
++          );
++
++        function row(slot, current, theme) {
++          const id = theme ? themeID(theme) : null;
++          const inUse = current === id;
++          return jsx(
++            List.Item,
++            {
++              id: `${slot}:${id ?? "tinycast"}`,
++              title: theme ? theme.name : "Tinycast",
++              subtitle: theme ? theme.author : "No theme",
++              icon: theme ? swatch(theme) : Icon.Circle,
++              keywords: [slot, ...(theme ? [theme.author] : [])],
++              accessories: inUse ? [{ icon: Icon.Checkmark, tooltip: "In use" }] : [],
++              actions: jsx(ActionPanel, {
++                children: jsx(Action.Open, {
++                  title: `Use as ${capital(slot)} Theme`,
++                  icon: Icon.Brush,
++                  target: theme ? link(theme) : `tinycast://theme?apply=1&none=${slot}`,
++                  onOpen: () => closeMainWindow(),
++                }),
++              }),
++            },
++            `${slot}:${id ?? "tinycast"}`,
++          );
++        }
++
++        function Command() {
++          const data = load();
++          const now = environment.appearance === "dark" ? "dark" : "light";
++          const slots = now === "dark" ? ["dark", "light"] : ["light", "dark"];
++          return jsx(List, {
++            searchBarPlaceholder: "Search installed themes",
++            selectedItemId: `${now}:${data[now] ?? "tinycast"}`,
++            // Tinycast seeds selectedItemId only for a list that also reports selection changes.
++            onSelectionChange: () => {},
++            children: slots.map((slot) =>
++              jsx(
++                List.Section,
++                {
++                  title: `${capital(slot)} Themes`,
++                  children: [null, ...data.themes.filter((t) => t.appearance === slot)].map((theme) =>
++                    row(slot, data[slot] ?? null, theme),
++                  ),
++                },
++                slot,
++              ),
++            ),
++          });
++        }
++
++        exports.default = Command;
++
++        """
 +}
 diff --git a/Tinycast/Features/RaycastExtensions/UI/CommandArgumentsRow.swift b/Tinycast/Features/RaycastExtensions/UI/CommandArgumentsRow.swift
 new file mode 100644
@@ -28685,5 +29065,40 @@ index 0000000000000000000000000000000000000000..342641abbbfffa787b3c14eb44e652b4
 +        case "end": return "↘"
 +        default: return key.uppercased()
 +        }
++    }
++}
+diff --git a/Tinycast/Features/RaycastExtensions/UI/RaycastThemeLinkPreview.swift b/Tinycast/Features/RaycastExtensions/UI/RaycastThemeLinkPreview.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..7dc2ffd94021642d4910463a7f280740f5da1221
+--- /dev/null
++++ b/Tinycast/Features/RaycastExtensions/UI/RaycastThemeLinkPreview.swift
+@@ -0,0 +1,29 @@
++import AppKit
++import SwiftUI
++
++/// tinycast-space: previews a highlighted row's `raycast://theme` link on the palette while it is up.
++struct RaycastThemeLinkPreview: ViewModifier {
++    let screen: RaycastExtensionScreen
++    let selection: Int
++
++    func body(content: Content) -> some View {
++        content
++            .onChange(of: target(at: selection), initial: true) { _, target in
++                SpaceTheme.preview(target, in: NSApp.keyWindow)
++            }
++            .onDisappear { SpaceTheme.preview(nil, in: nil) }
++    }
++
++    private func target(at index: Int) -> RaycastThemeLink.Target? {
++        screen.actionPanel(forItemAt: index).flatMap(Self.themeLink)?.target
++    }
++
++    private static func themeLink(in node: RenderNode) -> RaycastThemeLink? {
++        if let target = node.props["target"]?.stringValue, let url = URL(string: target),
++            let link = RaycastThemeLink(url: url)
++        {
++            return link
++        }
++        return node.children.lazy.compactMap(themeLink).first
 +    }
 +}

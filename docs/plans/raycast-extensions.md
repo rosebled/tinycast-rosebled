@@ -503,6 +503,25 @@ Duplicate resources and localization keys:
    the `extensionsShowInLauncher` field, whose coverage entry already claims the mirrored slot.
    `EntryShortcutSyncSource` keeps upstream's behavior: its test now pins legacy `extension:` IDs as
    unrecognized by sync, so the inventory's stage-a sync hook is dropped (sync is hidden here anyway).
+   *Done 2026-12-23 (stages c, d and e):* stage c carries `extensionsShowInLauncher` through
+   `SettingsBackup`/`SettingsBackup+Stores`, restores the `BackupExclusion.extensions` case, the
+   `extensions.showInLauncher` settings-file key and its binding, and classifies the new key out of
+   sync (15+/2− in 6 upstream files, the sixth being `SyncSettingScope`'s exhaustive switch);
+   `raycastExtensionsEnabled` stays out of backups and settings.json, upstream's `extensionsEnabled`
+   keeps its behavior, and preservation tests pin both (plus `extensions/`, `extension-data/`,
+   ranking and favorites sentinel files surviving an import decode). Stage d registers the `raycast`
+   and `com.raycast` schemes again, restores the `extensions` host exclusion in `DeepLink` and
+   `DeepLinkCoordinator`, routes `raycast://extensions/…` (commands and Store installs, on either
+   scheme) through the facade beside the built-in coordinator, and gives `LauncherCoordinator` its
+   Raycast copy-link branches (25+/7− in 5 upstream files); menu-bar commands and background refresh
+   needed no further wiring — the restored host and the stage-a/b `AppIndex` entries already carry
+   them. Stage e lands the held 0011 pieces: `RaycastThemeCommand` and `RaycastThemeLinkPreview` in
+   0120, `install()`/`publish()` and the preview modifier as one-line hooks in 0121 (6 lines), with
+   the runtime-side theme/confetti forwarding confirmed already in the snapshot. The held 0001, 0006
+   and 0007 pieces were likewise already resolved by stages a–b and d. Final upstream-file count for
+   0121, code only (excluding the catalog, tests and docs): **510 insertions and 99 deletions (609
+   lines) in 51 files**, plus 211 restored localization keys and 52 doc lines — against the
+   inventory's ~632 counted lines.
 5. Upgrade tests, then two reviewers.
 6. **Staged rollout:** push and enable sync only. Give `rosebled-beta.yml` a manual *candidate* mode
    that builds and signs the verified `main` commit without needing an upstream beta tag (today a

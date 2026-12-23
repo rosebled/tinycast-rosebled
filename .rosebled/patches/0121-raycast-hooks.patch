@@ -36,6 +36,45 @@ index 47caf3220ddf03103935f9fc2a7fda650aa5f82f..1e9c28771b460437b3a2bee4e34e901e
              ]),
          .executableTarget(name: "ClipboardTextHelper", path: "Helpers/ClipboardTextHelper"),
          .executableTarget(
+diff --git a/Tests/TinycastTests/Features/DeepLinks/DeepLinkTests.swift b/Tests/TinycastTests/Features/DeepLinks/DeepLinkTests.swift
+index 5d16efa9ca4696805aa3efe030c36ac25d92bfc4..68ec29b4d0ef59d4ac54a5187303e3eac203191f 100644
+--- a/Tests/TinycastTests/Features/DeepLinks/DeepLinkTests.swift
++++ b/Tests/TinycastTests/Features/DeepLinks/DeepLinkTests.swift
+@@ -122,14 +122,19 @@ struct DeepLinkTests {
+ 
+     // MARK: - Refusals
+ 
+-    @Test(arguments: ["/Applications/Safari.app", "command:nope", "extension-command:hello"])
++    @Test(arguments: [
++        "/Applications/Safari.app", "command:nope", "extension-command:hello", "extension:demo/search"
++    ])
+     func anEntryIDOutsideTheLinkableRowsHasNoLink(_ entryID: String) {
+         #expect(DeepLink.url(forEntryID: entryID, scheme: Self.scheme) == nil)
+     }
+ 
+     @Test(arguments: [
++        ("raycast://command/clipboard-history", "tinycast"),
+         ("tinycast-dev://command/clipboard-history", "tinycast"),
+-        ("tinycast://command/clipboard-history", "tinycast-dev")
++        ("tinycast://command/clipboard-history", "tinycast-dev"),
++        ("tinycast://extensions/demo/search", "tinycast"),
++        ("tinycast://extensions/owner/demo/search?arguments=%7B%7D", "tinycast")
+     ])
+     func aLinkThatIsNotThisBuildsBuiltInFallsThrough(_ link: String, _ scheme: String) {
+         #expect(Self.parse(link, scheme: scheme) == nil)
+diff --git a/Tests/TinycastTests/Features/Settings/SettingsFileTests.swift b/Tests/TinycastTests/Features/Settings/SettingsFileTests.swift
+index 1b754af107da8442d1a16ef43afaa61b534240cf..bd9435c56639e236eab80db481fe7de302e5b26f 100644
+--- a/Tests/TinycastTests/Features/Settings/SettingsFileTests.swift
++++ b/Tests/TinycastTests/Features/Settings/SettingsFileTests.swift
+@@ -29,7 +29,7 @@ extension SettingsSuite {
+                     "general", "appearance", "hyperKey", "calculator", "search", "applications",
+                     "systemSettings", "systemActions", "commands", "quicklinks", "appleShortcuts", "ai",
+                     "quickActions", "dictation", "fileSearch", "notes", "snippets", "navigation",
+-                    "windowManagement", "clipboard", "emoji", "calendar"
++                    "windowManagement", "clipboard", "emoji", "calendar", "extensions"
+                 ])
+         }
+ 
 diff --git a/Tests/TinycastTests/Palette/PaletteNavigationTests.swift b/Tests/TinycastTests/Palette/PaletteNavigationTests.swift
 index 82fcaa2f38336555fe388889bb927d1dabe1b225..e3fa611ff7116accb8a395d477eacf1859009631 100644
 --- a/Tests/TinycastTests/Palette/PaletteNavigationTests.swift
@@ -53,7 +92,7 @@ index 82fcaa2f38336555fe388889bb927d1dabe1b225..e3fa611ff7116accb8a395d477eacf18
  
          @Test func leavingAnEventEditorRestoresTheLauncherQueryAndRow() {
 diff --git a/Tinycast/App/AppCore.swift b/Tinycast/App/AppCore.swift
-index e090b2a1cb956ac924f4a4bcc98e19c77dc852ef..2ca9638aded35e26c07da13834589451f6963d34 100644
+index e090b2a1cb956ac924f4a4bcc98e19c77dc852ef..bbc7ed6d9b495d26011431dee5974eb0710c42c8 100644
 --- a/Tinycast/App/AppCore.swift
 +++ b/Tinycast/App/AppCore.swift
 @@ -89,6 +89,8 @@ final class AppCore {
@@ -92,7 +131,21 @@ index e090b2a1cb956ac924f4a4bcc98e19c77dc852ef..2ca9638aded35e26c07da13834589451
              hotKeys.onExpandSnippet = { [weak self] id in
                  self?.snippetCoordinator.expandSnippetFromHotKey(id: id)
              }
-@@ -705,6 +713,7 @@ final class AppCore {
+@@ -683,8 +691,11 @@ final class AppCore {
+         }
+         // tinycast-space: a theme link — ray.so, Raycast's Theme Studio, or the Theme command.
+         if SpaceTheme.handle(url, in: self) { return }
+-        guard deepLinkCoordinator.handles(url) else { return }
+-        deepLinkCoordinator.open(url)
++        if deepLinkCoordinator.handles(url) {
++            deepLinkCoordinator.open(url)
++            return
++        }
++        raycastExtensions.handleDeepLink(url)
+     }
+ 
+     func allowsHotKeyAction(_ action: HotKeyAction) -> Bool {
+@@ -705,6 +716,7 @@ final class AppCore {
              return settings.quicklinksEnabled && quicklinks.quicklink(id: id)?.isEnabled == true
          case .appleShortcut: return settings.appleShortcutsEnabled
          case .extensionCommand: return settings.extensionsEnabled
@@ -100,7 +153,7 @@ index e090b2a1cb956ac924f4a4bcc98e19c77dc852ef..2ca9638aded35e26c07da13834589451
          case .togglePalette, .app, .settingsPane, .systemAction: return true
          }
      }
-@@ -733,6 +742,10 @@ final class AppCore {
+@@ -733,6 +745,10 @@ final class AppCore {
              return appleShortcutCoordinator.name(of: id)
          case .extensionCommand(let id):
              return extensionCoordinator.name(of: id)
@@ -111,7 +164,7 @@ index e090b2a1cb956ac924f4a4bcc98e19c77dc852ef..2ca9638aded35e26c07da13834589451
          case .snippet(let id):
              return snippetsStore.record(id: id)?.snippet.name
          case .togglePalette, .dictation, .command, .systemAction, .windowCommand:
-@@ -990,6 +1003,12 @@ final class AppCore {
+@@ -990,6 +1006,12 @@ final class AppCore {
                  _ = $0.fileSearchRemovedDefaultPatterns
              }, reproject: { $0.fileSearchCoordinator.applyPolicy() })
          track({ _ = $0.snippetsEnabled }, reproject: { $0.snippetCoordinator.applySnippetsEnabled() })
@@ -124,7 +177,7 @@ index e090b2a1cb956ac924f4a4bcc98e19c77dc852ef..2ca9638aded35e26c07da13834589451
          // Not a feature switch, but the same re-projection: a combo has the chord's ⇧ bit baked in.
          track({ _ = $0.hyperKeyIncludesShift }, reproject: { $0.applyHyperChord() })
          track(
-@@ -1202,6 +1221,7 @@ final class AppCore {
+@@ -1202,6 +1224,7 @@ final class AppCore {
      var currentActivity: UpdateActivity {
          UpdateActivity(
              isExpandingSnippet: textInjector.isDelivering,
@@ -132,7 +185,7 @@ index e090b2a1cb956ac924f4a4bcc98e19c77dc852ef..2ca9638aded35e26c07da13834589451
  
              isUninstalling: uninstall.isTrashing,
              isRecordingHotKey: hotKeys.recordingAction != nil,
-@@ -1213,6 +1233,8 @@ final class AppCore {
+@@ -1213,6 +1236,8 @@ final class AppCore {
  
      // MARK: - Dialogs, routed here so `dialogs` stays the single owner
  
@@ -141,6 +194,60 @@ index e090b2a1cb956ac924f4a4bcc98e19c77dc852ef..2ca9638aded35e26c07da13834589451
      func showNotice(title: String, message: String, symbol: String, tone: DialogTone) async {
          await dialogs.notice(title: title, message: message, symbol: symbol, tone: tone)
      }
+diff --git a/Tinycast/Features/Backup/Model/BackupExclusion.swift b/Tinycast/Features/Backup/Model/BackupExclusion.swift
+index 87cb52a85852cb3170c4b2fac6bcded295207e07..c33bcae79213eed30c8ad15d1e367a7f464c0336 100644
+--- a/Tinycast/Features/Backup/Model/BackupExclusion.swift
++++ b/Tinycast/Features/Backup/Model/BackupExclusion.swift
+@@ -2,10 +2,11 @@ import Foundation
+ 
+ /// What a backup leaves out on purpose, listed so no feature looks forgotten.
+ enum BackupExclusion: CaseIterable, Sendable {
+-    case quickActions, chatPresets, chatHistory, mcpServers, dictation, credentials
++    case extensions, quickActions, chatPresets, chatHistory, mcpServers, dictation, credentials
+ 
+     var title: String {
+         switch self {
++        case .extensions: String(localized: "Extensions")
+         case .quickActions: String(localized: "Quick Actions")
+         case .chatPresets: String(localized: "Chat Presets")
+         case .chatHistory: String(localized: "AI Chat History")
+@@ -17,6 +18,7 @@ enum BackupExclusion: CaseIterable, Sendable {
+ 
+     var symbol: String {
+         switch self {
++        case .extensions: "puzzlepiece.extension.fill"
+         case .quickActions: "wand.and.sparkles"
+         case .chatPresets: "text.bubble.fill"
+         case .chatHistory: "bubble.left.fill"
+@@ -28,6 +30,7 @@ enum BackupExclusion: CaseIterable, Sendable {
+ 
+     var tint: IconTint {
+         switch self {
++        case .extensions: .green
+         case .quickActions: .indigo
+         case .chatPresets, .chatHistory, .mcpServers: .purple
+         case .dictation: .pink
+@@ -37,6 +40,8 @@ enum BackupExclusion: CaseIterable, Sendable {
+ 
+     var detail: String {
+         switch self {
++        case .extensions:
++            String(localized: "Extensions are third-party code, so they and their data stay on this Mac.")
+         case .quickActions:
+             String(localized: "An import must never change what an action does to your text.")
+         case .chatPresets:
+diff --git a/Tinycast/Features/Backup/Model/SettingsBackup.swift b/Tinycast/Features/Backup/Model/SettingsBackup.swift
+index 2c766b659af3f5ae7162b9bb38e615227796577a..17a5f2ec80bde8d7b64b6f2db3b7f0f406785142 100644
+--- a/Tinycast/Features/Backup/Model/SettingsBackup.swift
++++ b/Tinycast/Features/Backup/Model/SettingsBackup.swift
+@@ -82,6 +82,7 @@ struct SettingsBackup: Codable {
+         // Carried, unlike `snippetsEnabled`: opening a link grants no permission class of its own.
+         var quicklinksEnabled: Bool?
+         var quicklinksShowInLauncher: Bool?
++        var extensionsShowInLauncher: Bool?
+         var quicklinkOpensNewWindow: Bool?
+         var quicklinkPassesSelectedText: Bool?
+         var quicklinkConfirmsBeforeDelete: Bool?
 diff --git a/Tinycast/Features/Backup/Model/SettingsBackupCoverage.swift b/Tinycast/Features/Backup/Model/SettingsBackupCoverage.swift
 index ca98c98a4da57c5497f1d8d784770ebf29deb90e..dcb32f0998073dc3da5873c18a135265f4a88e68 100644
 --- a/Tinycast/Features/Backup/Model/SettingsBackupCoverage.swift
@@ -168,6 +275,78 @@ index ca98c98a4da57c5497f1d8d784770ebf29deb90e..dcb32f0998073dc3da5873c18a135265
          AppSettingsKey.dictationEnabled.rawValue:
              "Microphone capture is an opt-in capability on this Mac; a backup must not enable it.",
          AppSettingsKey.dictationMode.rawValue: "Dictation preferences stay local until backup supports them.",
+diff --git a/Tinycast/Features/Backup/Service/SettingsBackup+Stores.swift b/Tinycast/Features/Backup/Service/SettingsBackup+Stores.swift
+index f4f47050203e5a359e924cf90b86e6918dc42ad4..7d2aaa03c247b98a9e14df64cef81712630a1a29 100644
+--- a/Tinycast/Features/Backup/Service/SettingsBackup+Stores.swift
++++ b/Tinycast/Features/Backup/Service/SettingsBackup+Stores.swift
+@@ -64,6 +64,7 @@ extension SettingsBackup {
+             windowRoomsShowInLauncher: s.windowRoomsShowInLauncher,
+             quicklinksEnabled: s.quicklinksEnabled,
+             quicklinksShowInLauncher: s.quicklinksShowInLauncher,
++            extensionsShowInLauncher: s.extensionsShowInLauncher,
+             quicklinkOpensNewWindow: s.quicklinkOpensNewWindow,
+             quicklinkPassesSelectedText: s.quicklinkPassesSelectedText,
+             quicklinkConfirmsBeforeDelete: s.quicklinkConfirmsBeforeDelete,
+@@ -423,6 +424,10 @@ extension SettingsBackup {
+             settings.quicklinksShowInLauncher = flag
+             count += 1
+         }
++        if let flag = s.extensionsShowInLauncher {
++            settings.extensionsShowInLauncher = flag
++            count += 1
++        }
+         if let flag = s.appleShortcutsEnabled {
+             settings.appleShortcutsEnabled = flag
+             count += 1
+diff --git a/Tinycast/Features/CloudSync/Model/SyncSettingScope.swift b/Tinycast/Features/CloudSync/Model/SyncSettingScope.swift
+index d16e17b35fe3c78f0e8d54d453950133380cfccd..c8ba0c8dcda726426c5de9115668830c4e76ad8d 100644
+--- a/Tinycast/Features/CloudSync/Model/SyncSettingScope.swift
++++ b/Tinycast/Features/CloudSync/Model/SyncSettingScope.swift
+@@ -22,7 +22,7 @@ enum SyncSettingScope {
+             .quicklinksEnabled, .appleShortcutsEnabled, .aiEnabled, .dictationModel,
+             .dictationMicrophone, .fileSearchEnabled, .fileSearchScopes, .notesEnabled,
+             .notesFolder, .snippetsFolder, .navigationEnabled, .windowManagementEnabled,
+-            .clipboardEnabled, .emojiEnabled, .widgetFlight:
++            .clipboardEnabled, .emojiEnabled, .widgetFlight, .extensionsShowInLauncher:
+             nil
+         case .showInMenuBar: .showInMenuBar
+         case .appearance, .animationsEnabled, .iconStyle: .appearance
+diff --git a/Tinycast/Features/DeepLinks/Model/DeepLink.swift b/Tinycast/Features/DeepLinks/Model/DeepLink.swift
+index 57785ddb26088667a8d3b5b941db14ed5d8f09c5..55a1689075f6ce1a1090d1aff7b989543599216f 100644
+--- a/Tinycast/Features/DeepLinks/Model/DeepLink.swift
++++ b/Tinycast/Features/DeepLinks/Model/DeepLink.swift
+@@ -11,6 +11,8 @@ enum DeepLink: Equatable, Sendable {
+     case chat(id: UUID)
+     case windowSize(CustomWindowSize)
+ 
++    /// Extension links own this host, so built-in parsing must never claim it.
++    static let extensionsHost = "extensions"
+     static let searchHost = "search"
+     static let windowSizeHost = "window-size"
+     private static let noteHost = "note"
+@@ -32,9 +34,10 @@ enum DeepLink: Equatable, Sendable {
+ 
+     /// Nil for a row no link can run, so a copied link always resolves.
+     static func url(forEntryID entryID: String, scheme: String, input: DeepLinkInput = .none) -> URL? {
+-        guard HotKeyAction(entryID: entryID) != nil,
+-            let colon = entryID.firstIndex(of: ":")
+-        else { return nil }
++        guard let action = HotKeyAction(entryID: entryID) else { return nil }
++        // A Raycast row's link is its `extensions` host link, never a built-in one.
++        if case .raycastExtensionCommand = action { return nil }
++        guard let colon = entryID.firstIndex(of: ":") else { return nil }
+         return url(
+             scheme: scheme, host: String(entryID[..<colon]),
+             path: String(entryID[entryID.index(after: colon)...]), input: input)
+@@ -76,6 +79,8 @@ enum DeepLink: Equatable, Sendable {
+         case (windowSizeHost, true):
+             guard case .named(let fields)? = input.arguments else { return nil }
+             return CustomWindowSize(linkFields: fields).map { .windowSize($0) }
++        case (extensionsHost, _), ("extension", false):
++            return nil
+         case (_, true):
+             return nil
+         default:
 diff --git a/Tinycast/Features/DeepLinks/Model/DeepLinkConsentPolicy.swift b/Tinycast/Features/DeepLinks/Model/DeepLinkConsentPolicy.swift
 index 6f3d465139d380cf036f0b63a30c19108c75308b..25d25f22477c021c392fd16dcebb6555e82c7476 100644
 --- a/Tinycast/Features/DeepLinks/Model/DeepLinkConsentPolicy.swift
@@ -181,6 +360,18 @@ index 6f3d465139d380cf036f0b63a30c19108c75308b..25d25f22477c021c392fd16dcebb6555
              true
          }
      }
+diff --git a/Tinycast/Features/DeepLinks/UI/DeepLinkCoordinator.swift b/Tinycast/Features/DeepLinks/UI/DeepLinkCoordinator.swift
+index 653113e509cf6f8fb4056ae66ce3cb6d8d285e1d..29797ee26ecd0604c457d89035e193cde197d920 100644
+--- a/Tinycast/Features/DeepLinks/UI/DeepLinkCoordinator.swift
++++ b/Tinycast/Features/DeepLinks/UI/DeepLinkCoordinator.swift
+@@ -38,6 +38,7 @@ final class DeepLinkCoordinator {
+ 
+     func handles(_ url: URL) -> Bool {
+         url.scheme?.lowercased() == scheme
++            && url.host(percentEncoded: false)?.lowercased() != DeepLink.extensionsHost
+     }
+ 
+     func open(_ url: URL, source: DeepLinkSource = .outside) {
 diff --git a/Tinycast/Features/Extensions/Settings/ExtensionsSettingsView.swift b/Tinycast/Features/Extensions/Settings/ExtensionsSettingsView.swift
 index f78a7354af017ab2f2065cc4dc5029621f1b95d8..7fc18598ddcfac9c80d0f5e8a6dcc98686fcbe14 100644
 --- a/Tinycast/Features/Extensions/Settings/ExtensionsSettingsView.swift
@@ -541,7 +732,7 @@ index ac73b2bd276d135c791cf31c76306270b5352cce..00d07ff93f06e5f62486d5b88668a87e
      }
  
 diff --git a/Tinycast/Features/Launcher/UI/LauncherCoordinator.swift b/Tinycast/Features/Launcher/UI/LauncherCoordinator.swift
-index 525a4032e738f66ca6c5908b7cab367eb5dc5701..b1a9088565914147a8fd5df8279cd1602b017ddf 100644
+index 525a4032e738f66ca6c5908b7cab367eb5dc5701..6e2dc70b34576bf65a0bcf79bee5f3ac7fce147a 100644
 --- a/Tinycast/Features/Launcher/UI/LauncherCoordinator.swift
 +++ b/Tinycast/Features/Launcher/UI/LauncherCoordinator.swift
 @@ -74,6 +74,7 @@ final class LauncherCoordinator {
@@ -587,6 +778,26 @@ index 525a4032e738f66ca6c5908b7cab367eb5dc5701..b1a9088565914147a8fd5df8279cd160
          }
      }
  
+@@ -331,11 +342,18 @@ final class LauncherCoordinator {
+             return core.deepLinkCoordinator.url(
+                 forEntryID: app.id, values: command.linkArguments(in: draft.values))
+         }
++        guard app.kind != .raycastExtensionCommand else {
++            return core.raycastExtensions.coordinator.deepLink(
++                forEntryID: app.id, arguments: argumentValues(for: app))
++        }
+         return core.deepLinkCoordinator.url(forEntryID: app.id, values: argumentValues(for: app))
+     }
+ 
+     func deepLink(for action: HotKeyAction) -> URL? {
+-        action.entryID.flatMap { core.deepLinkCoordinator.url(forEntryID: $0) }
++        if case .raycastExtensionCommand(let entryID) = action {
++            return core.raycastExtensions.coordinator.deepLink(forEntryID: entryID, arguments: [:])
++        }
++        return action.entryID.flatMap { core.deepLinkCoordinator.url(forEntryID: $0) }
+     }
+ 
+     func copyDeepLink(_ url: URL) {
 diff --git a/Tinycast/Features/Launcher/UI/LauncherList.swift b/Tinycast/Features/Launcher/UI/LauncherList.swift
 index 89c89100cfc506af67fb414edad44ee118f6461e..9fc2fe738683e87e4525c17f1b030edf4add06bf 100644
 --- a/Tinycast/Features/Launcher/UI/LauncherList.swift
@@ -778,6 +989,53 @@ index 7ade900c669348d437eadd3ee7b4998cc55d5bbd..05f04d9b061bed4dfe045b24f20eda5f
          case .dictation: return .pane(.dictation)
          case .togglePalette: return nil
          }
+diff --git a/Tinycast/Features/Settings/Model/SettingsFileKey.swift b/Tinycast/Features/Settings/Model/SettingsFileKey.swift
+index b43246efea260cba6983565950e06aa5462472dc..e830ca03b701ef6b6331c585205883eb02cc083d 100644
+--- a/Tinycast/Features/Settings/Model/SettingsFileKey.swift
++++ b/Tinycast/Features/Settings/Model/SettingsFileKey.swift
+@@ -129,6 +129,7 @@ enum SettingsFileKey: String, CaseIterable, Sendable {
+     case calendarMenuBarHidesWhenEmpty = "calendar.menuBarHidesWhenEmpty"
+     case hideCurrentEvent = "calendar.hideCurrentEventAfterMinutes"
+     case calendarCommands = "calendar.commands"
++    case extensionsShowInLauncher = "extensions.showInLauncher"
+ 
+     var section: String { String(rawValue.prefix { $0 != "." }) }
+ 
+diff --git a/Tinycast/Features/Settings/RaycastThemeSwitching.swift b/Tinycast/Features/Settings/RaycastThemeSwitching.swift
+index 4898dbbdf63b89a6ab4b02739ce4b23c0f2d2f6c..857e2687b519ffde848b690dc0cb287314b5747a 100644
+--- a/Tinycast/Features/Settings/RaycastThemeSwitching.swift
++++ b/Tinycast/Features/Settings/RaycastThemeSwitching.swift
+@@ -6,6 +6,7 @@ import SwiftUI
+ extension SpaceTheme {
+     /// At launch: the Theme command's extension.
+     @MainActor static func start() {
++        RaycastThemeCommand.install()
+     }
+ 
+     /// The other process (Settings runs in its own) changed the shared defaults: a slot or the
+@@ -42,12 +43,14 @@ extension SpaceTheme {
+         state.withLock {
+             if slot == .dark { $0.dark = palette } else { $0.light = palette }
+         }
++        RaycastThemeCommand.publish()
+         repaint()
+     }
+ 
+     /// Kept in the imported list, newest first, without touching either slot.
+     @MainActor static func add(_ theme: RaycastTheme) {
+         encode([theme] + imported.filter { $0.id != theme.id }, forKey: importedKey)
++        RaycastThemeCommand.publish()
+     }
+ 
+     /// A theme from a link: kept in the imported list and put in its slot.
+@@ -58,6 +61,7 @@ extension SpaceTheme {
+ 
+     @MainActor static func remove(_ theme: RaycastTheme) {
+         encode(imported.filter { $0.id != theme.id }, forKey: importedKey)
++        RaycastThemeCommand.publish()
+         if self.theme(for: theme.appearance)?.id == theme.id { select(nil, for: theme.appearance) }
+     }
+ 
 diff --git a/Tinycast/Features/Settings/Service/MainAppLink.swift b/Tinycast/Features/Settings/Service/MainAppLink.swift
 index f46ed03d9898665d6bd3359ac92401f09184eb36..4ad2725efe8dfc870764af9e7ded5a0b8ebaf7c9 100644
 --- a/Tinycast/Features/Settings/Service/MainAppLink.swift
@@ -1010,6 +1268,18 @@ index fc31f4019df96a034436de69ca850c319fc9965a..49042224d305858c671340e1482eed26
              .environment(core.calendarStore)
              .environment(core.aiSettings)
              .environment(core.mcpSettings)
+diff --git a/Tinycast/Features/Settings/SettingsFileSchema.swift b/Tinycast/Features/Settings/SettingsFileSchema.swift
+index 88d0e4be8edf4afc28c67aafb54f5c235a3704f1..698866902d7f91152ae76d1df0f81978aa654b43 100644
+--- a/Tinycast/Features/Settings/SettingsFileSchema.swift
++++ b/Tinycast/Features/Settings/SettingsFileSchema.swift
+@@ -172,6 +172,7 @@ enum SettingsFileSchema {
+         case .calendarMenuBarHidesWhenEmpty: return bind(settings, \.calendarMenuBarHidesWhenEmpty)
+         case .hideCurrentEvent: return bind(settings, \.hideCurrentEvent)
+         case .calendarCommands: return launcher.commandsBinding(for: key, owner: .calendar)
++        case .extensionsShowInLauncher: return bind(settings, \.extensionsShowInLauncher)
+         }
+     }
+ 
 diff --git a/Tinycast/Features/Settings/SettingsRequest.swift b/Tinycast/Features/Settings/SettingsRequest.swift
 index 0b310fea0851ebcc9ef9543f54bcd5bff977969e..160add0f161f746adcf4af3e793cb38cdeecbe9a 100644
 --- a/Tinycast/Features/Settings/SettingsRequest.swift
@@ -1077,6 +1347,24 @@ index 343a5ba5af73dc0c5ecd008558a709fe2ecf5a50..4f08e65446afe710c6fa6e66d9ac8d73
          if activity.isUninstalling { return .uninstalling }
          if activity.isRecordingHotKey { return .recordingHotKey }
          if activity.isShowingDialog { return .dialogOpen }
+diff --git a/Tinycast/Info.plist b/Tinycast/Info.plist
+index 37b7c499fdbdabff4bdcc7b3af7488cbe4a8a497..c000ec0bc5119c39b4833a05c56a4264ba8baf94 100644
+--- a/Tinycast/Info.plist
++++ b/Tinycast/Info.plist
+@@ -26,10 +26,12 @@
+ 	<array>
+ 		<dict>
+ 			<key>CFBundleURLName</key>
+-			<string>Tinycast URL Scheme</string>
++			<string>Raycast and Tinycast URL Scheme</string>
+ 			<key>CFBundleURLSchemes</key>
+ 			<array>
++				<string>raycast</string>
+ 				<string>$(TINYCAST_URL_SCHEME)</string>
++				<string>com.raycast</string>
+ 			</array>
+ 		</dict>
+ 	</array>
 diff --git a/Tinycast/Palette/PaletteEnvironment.swift b/Tinycast/Palette/PaletteEnvironment.swift
 index cf5f5e5286fa8daa8a65be6031927c1eaa1abcbb..868c4826cb3b18a3c13f465c7d4ea14d266175ae 100644
 --- a/Tinycast/Palette/PaletteEnvironment.swift
@@ -1277,7 +1565,7 @@ index b19750f79ebab15b85e3998d057c166c063a66c9..302f338cca37fc25ddfd820337874c46
                  }
                  return true
 diff --git a/Tinycast/Palette/RootPaletteView.swift b/Tinycast/Palette/RootPaletteView.swift
-index 938bcde44a4f42830d7bc9da433d3886cdb6192b..cb95c226e778c9c81b091f58f5ee96f7314cd61d 100644
+index 938bcde44a4f42830d7bc9da433d3886cdb6192b..fe828462921eadd1557d6f30d2edff1547c7c57d 100644
 --- a/Tinycast/Palette/RootPaletteView.swift
 +++ b/Tinycast/Palette/RootPaletteView.swift
 @@ -143,6 +143,10 @@ struct RootPaletteView: View {
@@ -1331,7 +1619,7 @@ index 938bcde44a4f42830d7bc9da433d3886cdb6192b..cb95c226e778c9c81b091f58f5ee96f7
          case .aiModel:
              return headerMenu(
                  AIModelMenu.models(coordinator: core.aiChatCoordinator, chat: quickAI),
-@@ -481,7 +504,14 @@ struct RootPaletteView: View {
+@@ -481,7 +504,16 @@ struct RootPaletteView: View {
                  if vm.mode == .dictionary { dictionary.lookUp(vm.query) }
                  if vm.mode == .menuSearch { menuSearch.filter(vm.query) }
                  if vm.mode == .switchWindows { windowSwitch.filter(vm.query) }
@@ -1343,10 +1631,12 @@ index 938bcde44a4f42830d7bc9da433d3886cdb6192b..cb95c226e778c9c81b091f58f5ee96f7
              }
 +            .modifier(
 +                ExtensionSelectionForwarder(screen: raycastScreen, selection: vm.selection))
++            // tinycast-space: a highlighted row offering a raycast://theme link previews it.
++            .modifier(RaycastThemeLinkPreview(screen: raycastScreen, selection: vm.selection))
              // A narrower list means the old index points at a different row, or at none.
              .onChange(of: vm.clipboardFilter) { land(restoringSelection: true) }
              .onChange(of: extensionScreen.filter) { refreshMenu(.extensionFilter) }
-@@ -519,6 +549,7 @@ struct RootPaletteView: View {
+@@ -519,6 +551,7 @@ struct RootPaletteView: View {
                  if vm.mode != .meetingDetails { calendarStore.clearDetails() }
                  if vm.mode != .rooms, vm.mode != .roomWindows { core.roomCoordinator.screensDidClose() }
                  if vm.mode != .extensionCommand { core.extensionCoordinator.closeScreen() }
@@ -1354,7 +1644,7 @@ index 938bcde44a4f42830d7bc9da433d3886cdb6192b..cb95c226e778c9c81b091f58f5ee96f7
              }
              // `prepare` may change nothing else, so this still lands the list as freshly opened.
              .onChange(of: vm.resetToken) {
-@@ -569,6 +600,7 @@ struct RootPaletteView: View {
+@@ -569,6 +602,7 @@ struct RootPaletteView: View {
              // Repeat included: holding the key keeps stepping, as the bare-key form does.
              .onKeyPress(keys: [.downArrow], phases: [.down, .repeat]) { press in
                  if let reorder = movePinnedOrFavorite(1, modifiers: press.modifiers) { return reorder }
@@ -1362,7 +1652,7 @@ index 938bcde44a4f42830d7bc9da433d3886cdb6192b..cb95c226e778c9c81b091f58f5ee96f7
                  if menuOpen {
                      moveMenu(1)
                      return .handled
-@@ -590,6 +622,7 @@ struct RootPaletteView: View {
+@@ -590,6 +624,7 @@ struct RootPaletteView: View {
              }
              .onKeyPress(keys: [.upArrow], phases: [.down, .repeat]) { press in
                  if let reorder = movePinnedOrFavorite(-1, modifiers: press.modifiers) { return reorder }
@@ -1370,7 +1660,7 @@ index 938bcde44a4f42830d7bc9da433d3886cdb6192b..cb95c226e778c9c81b091f58f5ee96f7
                  if menuOpen {
                      moveMenu(-1)
                      return .handled
-@@ -624,6 +657,7 @@ struct RootPaletteView: View {
+@@ -624,6 +659,7 @@ struct RootPaletteView: View {
                  return moveVertically(-1)
              }
              .onKeyPress(keys: [.leftArrow], phases: [.down, .repeat]) { press in
@@ -1378,7 +1668,7 @@ index 938bcde44a4f42830d7bc9da433d3886cdb6192b..cb95c226e778c9c81b091f58f5ee96f7
                  if menuOpen {
                      if press.phase == .down { _ = leaveSubmenu() }
                      return .handled
-@@ -633,6 +667,7 @@ struct RootPaletteView: View {
+@@ -633,6 +669,7 @@ struct RootPaletteView: View {
                  return moveHorizontally(-1, modifiers: press.modifiers) ? .handled : .ignored
              }
              .onKeyPress(keys: [.rightArrow], phases: [.down, .repeat]) { press in
@@ -1386,7 +1676,7 @@ index 938bcde44a4f42830d7bc9da433d3886cdb6192b..cb95c226e778c9c81b091f58f5ee96f7
                  if menuOpen {
                      if press.phase == .down { _ = enterHighlightedSubmenu() }
                      return .handled
-@@ -650,13 +685,23 @@ struct RootPaletteView: View {
+@@ -650,13 +687,23 @@ struct RootPaletteView: View {
                      return .handled
                  }
                  if presentation == .compactBar, !command, !option {
@@ -1411,7 +1701,7 @@ index 938bcde44a4f42830d7bc9da433d3886cdb6192b..cb95c226e778c9c81b091f58f5ee96f7
                  if vm.showsForm { return .ignored }
                  let screen = screen
                  guard command || option else {
-@@ -680,11 +725,13 @@ struct RootPaletteView: View {
+@@ -680,11 +727,13 @@ struct RootPaletteView: View {
                  return screen.pasteKeepingWindowOpen(at: selection) ? .handled : .ignored
              }
              .onKeyPress(.escape) {
@@ -1427,7 +1717,7 @@ index 938bcde44a4f42830d7bc9da433d3886cdb6192b..cb95c226e778c9c81b091f58f5ee96f7
                      compactRootExpanded: settings.compactMode && vm.mode == .launcher && !isCollapsed)
                  {
                  case .clearMenuQuery, .closeMenu:
-@@ -693,6 +740,8 @@ struct RootPaletteView: View {
+@@ -693,6 +742,8 @@ struct RootPaletteView: View {
                      returnFocusToSearchField()
                  case .clearQuery:
                      vm.query = ""
@@ -1436,7 +1726,7 @@ index 938bcde44a4f42830d7bc9da433d3886cdb6192b..cb95c226e778c9c81b091f58f5ee96f7
                  case .goBack:
                      goBack()
                  case .collapsePalette:
-@@ -708,17 +757,24 @@ struct RootPaletteView: View {
+@@ -708,17 +759,24 @@ struct RootPaletteView: View {
                  return .handled
              }
              .onKeyPress(keys: [.tab], phases: .down) { press in
@@ -1462,7 +1752,7 @@ index 938bcde44a4f42830d7bc9da433d3886cdb6192b..cb95c226e778c9c81b091f58f5ee96f7
                  guard canActOnSelection else { return .handled }
                  let screen = screen
                  guard !screen.rows.isEmpty || screen.actsWithoutRows else { return .handled }
-@@ -810,6 +866,7 @@ struct RootPaletteView: View {
+@@ -810,6 +868,7 @@ struct RootPaletteView: View {
  
      private func moveCompactSelection(_ step: Int, modifiers: EventModifiers = []) -> Bool {
          guard presentation == .compactBar, vm.query.isEmpty, !vm.isComposing, !menuOpen,
@@ -1470,7 +1760,7 @@ index 938bcde44a4f42830d7bc9da433d3886cdb6192b..cb95c226e778c9c81b091f58f5ee96f7
              modifiers.isDisjoint(with: [.command, .control, .option, .shift])
          else { return false }
          compactSelection.move(by: step, commands: compactCommands)
-@@ -896,6 +953,12 @@ struct RootPaletteView: View {
+@@ -896,6 +955,12 @@ struct RootPaletteView: View {
              if !isCollapsed, vm.mode == .extensionCommand {
                  extensionFilterButton
              }
@@ -1483,7 +1773,7 @@ index 938bcde44a4f42830d7bc9da433d3886cdb6192b..cb95c226e778c9c81b091f58f5ee96f7
              if !isCollapsed, vm.mode == .ai {
                  headerGutter(width: metrics.spacing.md)
                  AIModelButton(
-@@ -911,7 +974,10 @@ struct RootPaletteView: View {
+@@ -911,7 +976,10 @@ struct RootPaletteView: View {
                          action: toggleAIReasoning)
                  }
              }
@@ -1495,7 +1785,7 @@ index 938bcde44a4f42830d7bc9da433d3886cdb6192b..cb95c226e778c9c81b091f58f5ee96f7
              // The slack above and below, so the pill stays concentric with the capsule.
              headerGutter(
                  width: presentation == .compactBar ? metrics.size.headerPadding : metrics.spacing.md * 2)
-@@ -994,6 +1060,9 @@ struct RootPaletteView: View {
+@@ -994,6 +1062,9 @@ struct RootPaletteView: View {
          if vm.mode == .extensionCommand, let prompt = core.extensionCoordinator.searchPrompt {
              return prompt
          }
@@ -1505,7 +1795,7 @@ index 938bcde44a4f42830d7bc9da433d3886cdb6192b..cb95c226e778c9c81b091f58f5ee96f7
          return vm.mode.placeholder
      }
  
-@@ -1022,8 +1091,13 @@ struct RootPaletteView: View {
+@@ -1022,8 +1093,13 @@ struct RootPaletteView: View {
          HStack(spacing: 0) {
              HStack(spacing: 0) {
                  appMenuButton
@@ -1519,7 +1809,7 @@ index 938bcde44a4f42830d7bc9da433d3886cdb6192b..cb95c226e778c9c81b091f58f5ee96f7
              Spacer()
              if pillLabel != nil || showActions {
                  actionGroup(
-@@ -1144,20 +1218,34 @@ struct RootPaletteView: View {
+@@ -1144,20 +1220,34 @@ struct RootPaletteView: View {
      }
  
      private func performFilterAction() -> Bool {
@@ -1555,7 +1845,7 @@ index 938bcde44a4f42830d7bc9da433d3886cdb6192b..cb95c226e778c9c81b091f58f5ee96f7
      private func toggleEmojiCategory() {
          if openMenu == .emojiCategory {
              closeMenus()
-@@ -1418,7 +1506,7 @@ struct RootPaletteView: View {
+@@ -1418,7 +1508,7 @@ struct RootPaletteView: View {
          case .argumentOptions: .belowHeaderTrailing
          case .inputOptions(let corner): corner
          case .clipboardFilter, .fileSearchFilter, .emojiCategory, .dictionaryScope, .extensionFilter,
@@ -1564,7 +1854,7 @@ index 938bcde44a4f42830d7bc9da433d3886cdb6192b..cb95c226e778c9c81b091f58f5ee96f7
              .aiReasoning, .aiAttachments:
              .belowHeaderTrailing
          case nil: nil
-@@ -1614,7 +1702,7 @@ struct RootPaletteView: View {
+@@ -1614,7 +1704,7 @@ struct RootPaletteView: View {
              if presentation == .compactBar {
                  return moveCompactSelection(boundary == .leading ? -1 : 1)
              }
@@ -1573,7 +1863,7 @@ index 938bcde44a4f42830d7bc9da433d3886cdb6192b..cb95c226e778c9c81b091f58f5ee96f7
              if vm.mode == .launcher, vm.selection == 0, vm.query.isEmpty,
                  !core.widgets.layout.visible.isEmpty
              {
-@@ -1667,6 +1755,8 @@ struct RootPaletteView: View {
+@@ -1667,6 +1757,8 @@ struct RootPaletteView: View {
                  screen.usesNavigation
              {
                  screen.canGoBack
@@ -1582,7 +1872,7 @@ index 938bcde44a4f42830d7bc9da433d3886cdb6192b..cb95c226e778c9c81b091f58f5ee96f7
              } else {
                  vm.canGoBack
              }
-@@ -1676,6 +1766,10 @@ struct RootPaletteView: View {
+@@ -1676,6 +1768,10 @@ struct RootPaletteView: View {
      }
  
      private func goBack() {
@@ -1593,7 +1883,7 @@ index 938bcde44a4f42830d7bc9da433d3886cdb6192b..cb95c226e778c9c81b091f58f5ee96f7
          if vm.mode == .extensionCommand, core.extensionCoordinator.backOrCloseScreen() { return }
          if vm.mode == .customCommandEditor {
              core.customCommandCoordinator.cancelCustomCommandEditing()
-@@ -1720,7 +1814,7 @@ extension RootPaletteView {
+@@ -1720,7 +1816,7 @@ extension RootPaletteView {
      /// alias reaches this before the field order does.
      private func aliasKeyPress(_ press: KeyPress) -> KeyPress.Result {
          guard vm.mode == .launcher, searchFocused, argumentFocused == nil, !menuOpen,
@@ -1602,7 +1892,7 @@ index 938bcde44a4f42830d7bc9da433d3886cdb6192b..cb95c226e778c9c81b091f58f5ee96f7
              press.modifiers.subtracting(.capsLock).isEmpty,
              !vm.query.isEmpty, searchCaretAtEnd
          else { return .ignored }
-@@ -1765,6 +1859,12 @@ extension RootPaletteView {
+@@ -1765,6 +1861,12 @@ extension RootPaletteView {
              let arguments = command?.arguments ?? []
              opensInside = command?.mode == .view && !arguments.contains(where: \.isRequired)
              wantsArguments = !arguments.isEmpty && !opensInside
@@ -1615,7 +1905,7 @@ index 938bcde44a4f42830d7bc9da433d3886cdb6192b..cb95c226e778c9c81b091f58f5ee96f7
          default:
              wantsArguments = false
          }
-@@ -1793,6 +1893,7 @@ extension RootPaletteView {
+@@ -1793,6 +1895,7 @@ extension RootPaletteView {
  /// The palette's in-window menus. One optional of these is the whole "only one is open" invariant.
  private enum OpenMenu: Equatable {
      case actions
@@ -1624,7 +1914,7 @@ index 938bcde44a4f42830d7bc9da433d3886cdb6192b..cb95c226e778c9c81b091f58f5ee96f7
      case inputOptions(MenuPanelCorner)
      case app
 diff --git a/Tinycast/Resources/Localizable.xcstrings b/Tinycast/Resources/Localizable.xcstrings
-index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb92100f22fb0c 100644
+index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d39082bb8 100644
 --- a/Tinycast/Resources/Localizable.xcstrings
 +++ b/Tinycast/Resources/Localizable.xcstrings
 @@ -617,6 +617,184 @@
@@ -3061,106 +3351,517 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "%lld notes" : {
        "localizations" : {
          "de" : {
-@@ -10431,6 +11781,274 @@
+@@ -10431,12 +11781,12 @@
          }
        }
      },
+-    "%lld of %lld files selected · %@" : {
 +    "%lld of %lld commands." : {
-+      "localizations" : {
-+        "de" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+       "localizations" : {
+         "de" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "%1$lld von %2$#@n@ ausgewählt · %3$@"
 +            "value" : "%1$lld von %2$#@n@."
-+          },
-+          "substitutions" : {
-+            "n" : {
-+              "argNum" : 2,
-+              "formatSpecifier" : "lld",
-+              "variations" : {
-+                "plural" : {
-+                  "one" : {
-+                    "stringUnit" : {
-+                      "state" : "translated",
+           },
+           "substitutions" : {
+             "n" : {
+@@ -10447,13 +11797,13 @@
+                   "one" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld Datei"
 +                      "value" : "%lld Befehl"
-+                    }
-+                  },
-+                  "other" : {
-+                    "stringUnit" : {
-+                      "state" : "translated",
+                     }
+                   },
+                   "other" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld Dateien"
 +                      "value" : "%lld Befehlen"
-+                    }
-+                  }
-+                }
-+              }
-+            }
-+          }
-+        },
-+        "en" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+                     }
+                   }
+                 }
+@@ -10464,7 +11814,7 @@
+         "en" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "%1$lld of %2$#@n@ selected · %3$@"
 +            "value" : "%1$lld of %2$#@n@."
-+          },
-+          "substitutions" : {
-+            "n" : {
-+              "argNum" : 2,
-+              "formatSpecifier" : "lld",
-+              "variations" : {
-+                "plural" : {
-+                  "one" : {
-+                    "stringUnit" : {
-+                      "state" : "translated",
+           },
+           "substitutions" : {
+             "n" : {
+@@ -10475,13 +11825,13 @@
+                   "one" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld file"
 +                      "value" : "%lld command"
-+                    }
-+                  },
-+                  "other" : {
-+                    "stringUnit" : {
-+                      "state" : "translated",
+                     }
+                   },
+                   "other" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld files"
 +                      "value" : "%lld commands"
-+                    }
-+                  }
-+                }
-+              }
-+            }
-+          }
-+        },
-+        "es" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+                     }
+                   }
+                 }
+@@ -10492,7 +11842,7 @@
+         "es" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "%1$lld de %2$#@n@ seleccionados · %3$@"
 +            "value" : "%1$lld de %2$#@n@."
-+          },
-+          "substitutions" : {
-+            "n" : {
-+              "argNum" : 2,
-+              "formatSpecifier" : "lld",
-+              "variations" : {
-+                "plural" : {
-+                  "many" : {
-+                    "stringUnit" : {
-+                      "state" : "translated",
+           },
+           "substitutions" : {
+             "n" : {
+@@ -10503,19 +11853,19 @@
+                   "many" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld de archivos"
 +                      "value" : "%lld de comandos"
-+                    }
-+                  },
-+                  "one" : {
-+                    "stringUnit" : {
-+                      "state" : "translated",
+                     }
+                   },
+                   "one" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld archivo"
 +                      "value" : "%lld comando"
-+                    }
-+                  },
-+                  "other" : {
-+                    "stringUnit" : {
-+                      "state" : "translated",
+                     }
+                   },
+                   "other" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld archivos"
 +                      "value" : "%lld comandos"
-+                    }
-+                  }
-+                }
-+              }
-+            }
-+          }
-+        },
-+        "fr" : {
-+          "stringUnit" : {
-+            "state" : "translated",
+                     }
+                   }
+                 }
+@@ -10526,7 +11876,7 @@
+         "fr" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "%1$lld sur %2$#@n@ sélectionnés · %3$@"
 +            "value" : "%1$lld sur %2$#@n@."
+           },
+           "substitutions" : {
+             "n" : {
+@@ -10537,19 +11887,19 @@
+                   "many" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld de fichiers"
++                      "value" : "%lld de commandes"
+                     }
+                   },
+                   "one" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld fichier"
++                      "value" : "%lld commande"
+                     }
+                   },
+                   "other" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld fichiers"
++                      "value" : "%lld commandes"
+                     }
+                   }
+                 }
+@@ -10560,7 +11910,7 @@
+         "ja" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "%2$#@n@中 %1$lld 個を選択 · %3$@"
++            "value" : "%2$#@n@中 %1$lld 個。"
+           },
+           "substitutions" : {
+             "n" : {
+@@ -10571,7 +11921,7 @@
+                   "other" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld 個のファイル"
++                      "value" : "%lld 個のコマンド"
+                     }
+                   }
+                 }
+@@ -10582,7 +11932,7 @@
+         "ko" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "파일 %2$#@n@ 중 %1$lld개 선택됨 · %3$@"
++            "value" : "명령 %2$#@n@ 중 %1$lld개."
+           },
+           "substitutions" : {
+             "n" : {
+@@ -10604,7 +11954,7 @@
+         "pt" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "%1$lld de %2$#@n@ selecionados · %3$@"
++            "value" : "%1$lld de %2$#@n@."
+           },
+           "substitutions" : {
+             "n" : {
+@@ -10615,19 +11965,19 @@
+                   "many" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld de arquivos"
++                      "value" : "%lld de comandos"
+                     }
+                   },
+                   "one" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld arquivo"
++                      "value" : "%lld comando"
+                     }
+                   },
+                   "other" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld arquivos"
++                      "value" : "%lld comandos"
+                     }
+                   }
+                 }
+@@ -10638,7 +11988,7 @@
+         "ru" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "Выбрано %1$lld из %2$#@n@ · %3$@"
++            "value" : "%1$lld из %2$#@n@."
+           },
+           "substitutions" : {
+             "n" : {
+@@ -10649,25 +11999,25 @@
+                   "few" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld файлов"
++                      "value" : "%lld команд"
+                     }
+                   },
+                   "many" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld файлов"
++                      "value" : "%lld команд"
+                     }
+                   },
+                   "one" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld файла"
++                      "value" : "%lld команды"
+                     }
+                   },
+                   "other" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld файла"
++                      "value" : "%lld команды"
+                     }
+                   }
+                 }
+@@ -10678,7 +12028,7 @@
+         "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "已选择 %1$lld 个，共 %2$#@n@ · %3$@"
++            "value" : "%2$#@n@中的 %1$lld 个。"
+           },
+           "substitutions" : {
+             "n" : {
+@@ -10689,7 +12039,7 @@
+                   "other" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld 个文件"
++                      "value" : "%lld 个命令"
+                     }
+                   }
+                 }
+@@ -10699,12 +12049,12 @@
+         }
+       }
+     },
+-    "%lld of %lld models" : {
++    "%lld of %lld files selected · %@" : {
+       "localizations" : {
+         "de" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "%1$lld von %2$#@n@"
++            "value" : "%1$lld von %2$#@n@ ausgewählt · %3$@"
+           },
+           "substitutions" : {
+             "n" : {
+@@ -10715,13 +12065,13 @@
+                   "one" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld Modell"
++                      "value" : "%lld Datei"
+                     }
+                   },
+                   "other" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld Modellen"
++                      "value" : "%lld Dateien"
+                     }
+                   }
+                 }
+@@ -10732,7 +12082,7 @@
+         "en" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "%1$lld of %2$#@n@"
++            "value" : "%1$lld of %2$#@n@ selected · %3$@"
+           },
+           "substitutions" : {
+             "n" : {
+@@ -10743,13 +12093,13 @@
+                   "one" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld model"
++                      "value" : "%lld file"
+                     }
+                   },
+                   "other" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld models"
++                      "value" : "%lld files"
+                     }
+                   }
+                 }
+@@ -10760,7 +12110,7 @@
+         "es" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "%1$lld de %2$#@n@"
++            "value" : "%1$lld de %2$#@n@ seleccionados · %3$@"
+           },
+           "substitutions" : {
+             "n" : {
+@@ -10771,19 +12121,19 @@
+                   "many" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld de modelos"
++                      "value" : "%lld de archivos"
+                     }
+                   },
+                   "one" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld modelo"
++                      "value" : "%lld archivo"
+                     }
+                   },
+                   "other" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld modelos"
++                      "value" : "%lld archivos"
+                     }
+                   }
+                 }
+@@ -10794,7 +12144,7 @@
+         "fr" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "%1$lld sur %2$#@n@"
++            "value" : "%1$lld sur %2$#@n@ sélectionnés · %3$@"
+           },
+           "substitutions" : {
+             "n" : {
+@@ -10805,19 +12155,19 @@
+                   "many" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld de modèles"
++                      "value" : "%lld de fichiers"
+                     }
+                   },
+                   "one" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld modèle"
++                      "value" : "%lld fichier"
+                     }
+                   },
+                   "other" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld modèles"
++                      "value" : "%lld fichiers"
+                     }
+                   }
+                 }
+@@ -10828,7 +12178,7 @@
+         "ja" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "モデル %2$#@n@中 %1$lld 個"
++            "value" : "%2$#@n@中 %1$lld 個を選択 · %3$@"
+           },
+           "substitutions" : {
+             "n" : {
+@@ -10839,7 +12189,7 @@
+                   "other" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld 個"
++                      "value" : "%lld 個のファイル"
+                     }
+                   }
+                 }
+@@ -10850,7 +12200,7 @@
+         "ko" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "모델 %2$#@n@ 중 %1$lld개"
++            "value" : "파일 %2$#@n@ 중 %1$lld개 선택됨 · %3$@"
+           },
+           "substitutions" : {
+             "n" : {
+@@ -10872,7 +12222,7 @@
+         "pt" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "%1$lld de %2$#@n@"
++            "value" : "%1$lld de %2$#@n@ selecionados · %3$@"
+           },
+           "substitutions" : {
+             "n" : {
+@@ -10883,19 +12233,19 @@
+                   "many" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld de modelos"
++                      "value" : "%lld de arquivos"
+                     }
+                   },
+                   "one" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld modelo"
++                      "value" : "%lld arquivo"
+                     }
+                   },
+                   "other" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld modelos"
++                      "value" : "%lld arquivos"
+                     }
+                   }
+                 }
+@@ -10906,7 +12256,7 @@
+         "ru" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "%1$lld из %2$#@n@"
++            "value" : "Выбрано %1$lld из %2$#@n@ · %3$@"
+           },
+           "substitutions" : {
+             "n" : {
+@@ -10917,25 +12267,25 @@
+                   "few" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld моделей"
++                      "value" : "%lld файлов"
+                     }
+                   },
+                   "many" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld моделей"
++                      "value" : "%lld файлов"
+                     }
+                   },
+                   "one" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld модели"
++                      "value" : "%lld файла"
+                     }
+                   },
+                   "other" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld модели"
++                      "value" : "%lld файла"
+                     }
+                   }
+                 }
+@@ -10946,7 +12296,7 @@
+         "zh-Hans" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "共 %2$#@n@，匹配 %1$lld 个"
++            "value" : "已选择 %1$lld 个，共 %2$#@n@ · %3$@"
+           },
+           "substitutions" : {
+             "n" : {
+@@ -10957,7 +12307,7 @@
+                   "other" : {
+                     "stringUnit" : {
+                       "state" : "translated",
+-                      "value" : "%lld 个模型"
++                      "value" : "%lld 个文件"
+                     }
+                   }
+                 }
+@@ -10967,12 +12317,12 @@
+         }
+       }
+     },
+-    "%lld of %lld models in the model picker" : {
++    "%lld of %lld models" : {
+       "localizations" : {
+         "de" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "%1$lld von %2$#@n@ in der Modellauswahl"
++            "value" : "%1$lld von %2$#@n@"
+           },
+           "substitutions" : {
+             "n" : {
+@@ -11000,7 +12350,7 @@
+         "en" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "%1$lld of %2$#@n@ in the model picker"
++            "value" : "%1$lld of %2$#@n@"
+           },
+           "substitutions" : {
+             "n" : {
+@@ -11028,7 +12378,7 @@
+         "es" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "%1$lld de %2$#@n@ en el selector de modelos"
++            "value" : "%1$lld de %2$#@n@"
+           },
+           "substitutions" : {
+             "n" : {
+@@ -11062,7 +12412,275 @@
+         "fr" : {
+           "stringUnit" : {
+             "state" : "translated",
+-            "value" : "%1$lld sur %2$#@n@ dans le sélecteur de modèles"
++            "value" : "%1$lld sur %2$#@n@"
 +          },
 +          "substitutions" : {
 +            "n" : {
@@ -3171,19 +3872,19 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
 +                  "many" : {
 +                    "stringUnit" : {
 +                      "state" : "translated",
-+                      "value" : "%lld de commandes"
++                      "value" : "%lld de modèles"
 +                    }
 +                  },
 +                  "one" : {
 +                    "stringUnit" : {
 +                      "state" : "translated",
-+                      "value" : "%lld commande"
++                      "value" : "%lld modèle"
 +                    }
 +                  },
 +                  "other" : {
 +                    "stringUnit" : {
 +                      "state" : "translated",
-+                      "value" : "%lld commandes"
++                      "value" : "%lld modèles"
 +                    }
 +                  }
 +                }
@@ -3194,7 +3895,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
 +        "ja" : {
 +          "stringUnit" : {
 +            "state" : "translated",
-+            "value" : "%2$#@n@中 %1$lld 個。"
++            "value" : "モデル %2$#@n@中 %1$lld 個"
 +          },
 +          "substitutions" : {
 +            "n" : {
@@ -3205,7 +3906,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
 +                  "other" : {
 +                    "stringUnit" : {
 +                      "state" : "translated",
-+                      "value" : "%lld 個のコマンド"
++                      "value" : "%lld 個"
 +                    }
 +                  }
 +                }
@@ -3216,7 +3917,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
 +        "ko" : {
 +          "stringUnit" : {
 +            "state" : "translated",
-+            "value" : "명령 %2$#@n@ 중 %1$lld개."
++            "value" : "모델 %2$#@n@ 중 %1$lld개"
 +          },
 +          "substitutions" : {
 +            "n" : {
@@ -3238,7 +3939,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
 +        "pt" : {
 +          "stringUnit" : {
 +            "state" : "translated",
-+            "value" : "%1$lld de %2$#@n@."
++            "value" : "%1$lld de %2$#@n@"
 +          },
 +          "substitutions" : {
 +            "n" : {
@@ -3249,19 +3950,19 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
 +                  "many" : {
 +                    "stringUnit" : {
 +                      "state" : "translated",
-+                      "value" : "%lld de comandos"
++                      "value" : "%lld de modelos"
 +                    }
 +                  },
 +                  "one" : {
 +                    "stringUnit" : {
 +                      "state" : "translated",
-+                      "value" : "%lld comando"
++                      "value" : "%lld modelo"
 +                    }
 +                  },
 +                  "other" : {
 +                    "stringUnit" : {
 +                      "state" : "translated",
-+                      "value" : "%lld comandos"
++                      "value" : "%lld modelos"
 +                    }
 +                  }
 +                }
@@ -3272,7 +3973,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
 +        "ru" : {
 +          "stringUnit" : {
 +            "state" : "translated",
-+            "value" : "%1$lld из %2$#@n@."
++            "value" : "%1$lld из %2$#@n@"
 +          },
 +          "substitutions" : {
 +            "n" : {
@@ -3283,25 +3984,25 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
 +                  "few" : {
 +                    "stringUnit" : {
 +                      "state" : "translated",
-+                      "value" : "%lld команд"
++                      "value" : "%lld моделей"
 +                    }
 +                  },
 +                  "many" : {
 +                    "stringUnit" : {
 +                      "state" : "translated",
-+                      "value" : "%lld команд"
++                      "value" : "%lld моделей"
 +                    }
 +                  },
 +                  "one" : {
 +                    "stringUnit" : {
 +                      "state" : "translated",
-+                      "value" : "%lld команды"
++                      "value" : "%lld модели"
 +                    }
 +                  },
 +                  "other" : {
 +                    "stringUnit" : {
 +                      "state" : "translated",
-+                      "value" : "%lld команды"
++                      "value" : "%lld модели"
 +                    }
 +                  }
 +                }
@@ -3312,7 +4013,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
 +        "zh-Hans" : {
 +          "stringUnit" : {
 +            "state" : "translated",
-+            "value" : "%2$#@n@中的 %1$lld 个。"
++            "value" : "共 %2$#@n@，匹配 %1$lld 个"
 +          },
 +          "substitutions" : {
 +            "n" : {
@@ -3323,7 +4024,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
 +                  "other" : {
 +                    "stringUnit" : {
 +                      "state" : "translated",
-+                      "value" : "%lld 个命令"
++                      "value" : "%lld 个模型"
 +                    }
 +                  }
 +                }
@@ -3333,9 +4034,105 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
 +        }
 +      }
 +    },
-     "%lld of %lld files selected · %@" : {
-       "localizations" : {
-         "de" : {
++    "%lld of %lld models in the model picker" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$lld von %2$#@n@ in der Modellauswahl"
++          },
++          "substitutions" : {
++            "n" : {
++              "argNum" : 2,
++              "formatSpecifier" : "lld",
++              "variations" : {
++                "plural" : {
++                  "one" : {
++                    "stringUnit" : {
++                      "state" : "translated",
++                      "value" : "%lld Modell"
++                    }
++                  },
++                  "other" : {
++                    "stringUnit" : {
++                      "state" : "translated",
++                      "value" : "%lld Modellen"
++                    }
++                  }
++                }
++              }
++            }
++          }
++        },
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$lld of %2$#@n@ in the model picker"
++          },
++          "substitutions" : {
++            "n" : {
++              "argNum" : 2,
++              "formatSpecifier" : "lld",
++              "variations" : {
++                "plural" : {
++                  "one" : {
++                    "stringUnit" : {
++                      "state" : "translated",
++                      "value" : "%lld model"
++                    }
++                  },
++                  "other" : {
++                    "stringUnit" : {
++                      "state" : "translated",
++                      "value" : "%lld models"
++                    }
++                  }
++                }
++              }
++            }
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$lld de %2$#@n@ en el selector de modelos"
++          },
++          "substitutions" : {
++            "n" : {
++              "argNum" : 2,
++              "formatSpecifier" : "lld",
++              "variations" : {
++                "plural" : {
++                  "many" : {
++                    "stringUnit" : {
++                      "state" : "translated",
++                      "value" : "%lld de modelos"
++                    }
++                  },
++                  "one" : {
++                    "stringUnit" : {
++                      "state" : "translated",
++                      "value" : "%lld modelo"
++                    }
++                  },
++                  "other" : {
++                    "stringUnit" : {
++                      "state" : "translated",
++                      "value" : "%lld modelos"
++                    }
++                  }
++                }
++              }
++            }
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "%1$lld sur %2$#@n@ dans le sélecteur de modèles"
+           },
+           "substitutions" : {
+             "n" : {
 @@ -13251,6 +14869,362 @@
          }
        }
@@ -6912,7 +7709,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Extensions" : {
        "localizations" : {
          "de" : {
-@@ -56078,6 +60971,110 @@
+@@ -56078,6 +60971,162 @@
          }
        }
      },
@@ -6964,6 +7761,58 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
 +          "stringUnit" : {
 +            "state" : "translated",
 +            "value" : "扩展已停用，请在“设置”中启用"
++          }
++        }
++      }
++    },
++    "Extensions are third-party code, so they and their data stay on this Mac." : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Erweiterungen sind Code von Drittanbietern, daher bleiben sie und ihre Daten auf diesem Mac."
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Las extensiones son código de terceros, así que ellas y sus datos se quedan en este Mac."
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Les extensions sont du code tiers : elles et leurs données restent sur ce Mac."
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "拡張機能はサードパーティのコードのため、拡張機能とそのデータはこのMacに残ります。"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "확장 프로그램은 타사 코드이므로 확장 프로그램과 해당 데이터는 이 Mac에 남습니다."
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "As extensões são código de terceiros, por isso elas e os seus dados ficam neste Mac."
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Расширения — это сторонний код, поэтому они и их данные остаются на этом Mac."
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "扩展是第三方代码，因此扩展及其数据会保留在这台 Mac 上。"
 +          }
 +        }
 +      }
@@ -7023,7 +7872,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Extra high" : {
        "localizations" : {
          "de" : {
-@@ -57173,6 +62170,59 @@
+@@ -57173,6 +62222,59 @@
          }
        }
      },
@@ -7083,7 +7932,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Filter by category  ⌘P" : {
        "localizations" : {
          "de" : {
-@@ -57278,6 +62328,58 @@
+@@ -57278,6 +62380,58 @@
          }
        }
      },
@@ -7142,7 +7991,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Filter files and folders by name…" : {
        "localizations" : {
          "de" : {
-@@ -57382,6 +62484,58 @@
+@@ -57382,6 +62536,58 @@
          }
        }
      },
@@ -7201,7 +8050,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Find a model" : {
        "localizations" : {
          "de" : {
-@@ -58006,6 +63160,58 @@
+@@ -58006,6 +63212,58 @@
          }
        }
      },
@@ -7260,7 +8109,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Fix Grammar" : {
        "localizations" : {
          "de" : {
-@@ -59205,6 +64411,116 @@
+@@ -59205,6 +64463,116 @@
          }
        }
      },
@@ -7377,7 +8226,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Fourths" : {
        "localizations" : {
          "de" : {
-@@ -59569,6 +64885,58 @@
+@@ -59569,6 +64937,58 @@
          }
        }
      },
@@ -7436,7 +8285,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Gap between windows" : {
        "localizations" : {
          "de" : {
-@@ -60090,6 +65458,110 @@
+@@ -60090,6 +65510,110 @@
          }
        }
      },
@@ -7547,7 +8396,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Grant Access" : {
        "localizations" : {
          "de" : {
-@@ -60665,6 +66137,58 @@
+@@ -60665,6 +66189,58 @@
          }
        }
      },
@@ -7606,7 +8455,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Header" : {
        "comment" : "HTTP header authentication mode, and the header-name field label",
        "localizations" : {
-@@ -60979,6 +66503,58 @@
+@@ -60979,6 +66555,58 @@
          }
        }
      },
@@ -7665,7 +8514,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Height" : {
        "localizations" : {
          "de" : {
-@@ -61396,6 +66972,58 @@
+@@ -61396,6 +67024,58 @@
          }
        }
      },
@@ -7724,7 +8573,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Hide" : {
        "localizations" : {
          "de" : {
-@@ -61500,6 +67128,58 @@
+@@ -61500,6 +67180,58 @@
          }
        }
      },
@@ -7783,7 +8632,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Hide All" : {
        "localizations" : {
          "de" : {
-@@ -62593,6 +68273,58 @@
+@@ -62593,6 +68325,58 @@
          }
        }
      },
@@ -7842,7 +8691,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Home folder" : {
        "localizations" : {
          "de" : {
-@@ -62645,6 +68377,58 @@
+@@ -62645,6 +68429,58 @@
          }
        }
      },
@@ -7901,7 +8750,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Horizontal offset" : {
        "localizations" : {
          "de" : {
-@@ -62801,6 +68585,58 @@
+@@ -62801,6 +68637,58 @@
          }
        }
      },
@@ -7960,7 +8809,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Hyper Key" : {
        "localizations" : {
          "de" : {
-@@ -62905,6 +68741,58 @@
+@@ -62905,6 +68793,58 @@
          }
        }
      },
@@ -8019,7 +8868,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Icon" : {
        "localizations" : {
          "de" : {
-@@ -63113,6 +69001,58 @@
+@@ -63113,6 +69053,58 @@
          }
        }
      },
@@ -8078,7 +8927,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Ignore Patterns" : {
        "localizations" : {
          "de" : {
-@@ -63761,6 +69701,111 @@
+@@ -63761,6 +69753,111 @@
          }
        }
      },
@@ -8190,7 +9039,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Import Backup" : {
        "localizations" : {
          "de" : {
-@@ -64779,6 +70824,184 @@
+@@ -64779,6 +70876,184 @@
          }
        }
      },
@@ -8375,7 +9224,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Imported %lld quicklinks." : {
        "localizations" : {
          "de" : {
-@@ -65403,6 +71626,64 @@
+@@ -65403,6 +71678,64 @@
          }
        }
      },
@@ -8440,7 +9289,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Imported commands run these files with your user account. Only import scripts you trust." : {
        "localizations" : {
          "de" : {
-@@ -65455,6 +71736,64 @@
+@@ -65455,6 +71788,64 @@
          }
        }
      },
@@ -8505,7 +9354,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Importing…" : {
        "comment" : "Onboarding button while importing",
        "localizations" : {
-@@ -66236,6 +72575,58 @@
+@@ -66236,6 +72627,58 @@
          }
        }
      },
@@ -8564,7 +9413,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Information" : {
        "localizations" : {
          "de" : {
-@@ -66600,6 +72991,58 @@
+@@ -66600,6 +73043,58 @@
          }
        }
      },
@@ -8623,7 +9472,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Install %@ before using this model." : {
        "localizations" : {
          "de" : {
-@@ -66756,6 +73199,110 @@
+@@ -66756,6 +73251,110 @@
          }
        }
      },
@@ -8734,7 +9583,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Install the Codex CLI to use your Codex account." : {
        "localizations" : {
          "de" : {
-@@ -66860,6 +73407,111 @@
+@@ -66860,6 +73459,111 @@
          }
        }
      },
@@ -8846,7 +9695,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Installed command · %@" : {
        "localizations" : {
          "de" : {
-@@ -67016,6 +73668,162 @@
+@@ -67016,6 +73720,162 @@
          }
        }
      },
@@ -9009,7 +9858,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Install…" : {
        "localizations" : {
          "de" : {
-@@ -68004,6 +74812,58 @@
+@@ -68004,6 +74864,58 @@
          }
        }
      },
@@ -9068,7 +9917,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Join" : {
        "comment" : "Button that joins a video meeting",
        "localizations" : {
-@@ -69832,6 +76692,111 @@
+@@ -69832,6 +76744,111 @@
          }
        }
      },
@@ -9180,7 +10029,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Last reply" : {
        "localizations" : {
          "de" : {
-@@ -70093,6 +77058,58 @@
+@@ -70093,6 +77110,58 @@
          }
        }
      },
@@ -9239,7 +10088,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Launcher search still works." : {
        "localizations" : {
          "de" : {
-@@ -70822,6 +77839,58 @@
+@@ -70822,6 +77891,58 @@
          }
        }
      },
@@ -9298,7 +10147,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Let %@ run its tools?" : {
        "localizations" : {
          "de" : {
-@@ -71396,6 +78465,58 @@
+@@ -71396,6 +78517,58 @@
          }
        }
      },
@@ -9357,7 +10206,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Load shell environment" : {
        "localizations" : {
          "de" : {
-@@ -72020,6 +79141,58 @@
+@@ -72020,6 +79193,58 @@
          }
        }
      },
@@ -9416,7 +10265,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Looking up flight…" : {
        "localizations" : {
          "de" : {
-@@ -72801,6 +79974,58 @@
+@@ -72801,6 +80026,58 @@
          }
        }
      },
@@ -9475,7 +10324,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Match the first letter to the text before the cursor." : {
        "localizations" : {
          "de" : {
-@@ -73219,6 +80444,58 @@
+@@ -73219,6 +80496,58 @@
          }
        }
      },
@@ -9534,7 +10383,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Medium" : {
        "comment" : "How loose fuzzy matching is in launcher search",
        "localizations" : {
-@@ -77309,6 +84586,58 @@
+@@ -77309,6 +84638,58 @@
          }
        }
      },
@@ -9593,7 +10442,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Navigate back or close window" : {
        "localizations" : {
          "de" : {
-@@ -79079,6 +86408,58 @@
+@@ -79079,6 +86460,58 @@
          }
        }
      },
@@ -9652,7 +10501,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "No Disks to Eject" : {
        "localizations" : {
          "de" : {
-@@ -79443,6 +86824,58 @@
+@@ -79443,6 +86876,58 @@
          }
        }
      },
@@ -9711,7 +10560,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "No Raycast script commands were found in this folder." : {
        "localizations" : {
          "de" : {
-@@ -79963,6 +87396,58 @@
+@@ -79963,6 +87448,58 @@
          }
        }
      },
@@ -9770,7 +10619,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "No calculations yet" : {
        "localizations" : {
          "de" : {
-@@ -80691,6 +88176,58 @@
+@@ -80691,6 +88228,58 @@
          }
        }
      },
@@ -9829,7 +10678,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "No external providers ready" : {
        "localizations" : {
          "de" : {
-@@ -81055,6 +88592,58 @@
+@@ -81055,6 +88644,58 @@
          }
        }
      },
@@ -9888,7 +10737,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "No internet connection." : {
        "localizations" : {
          "de" : {
-@@ -82199,6 +89788,58 @@
+@@ -82199,6 +89840,58 @@
          }
        }
      },
@@ -9947,7 +10796,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "No plan limits to show" : {
        "localizations" : {
          "de" : {
-@@ -82511,6 +90152,58 @@
+@@ -82511,6 +90204,58 @@
          }
        }
      },
@@ -10006,7 +10855,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "No room to go back to" : {
        "localizations" : {
          "de" : {
-@@ -82719,6 +90412,58 @@
+@@ -82719,6 +90464,58 @@
          }
        }
      },
@@ -10065,7 +10914,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "No text found" : {
        "localizations" : {
          "de" : {
-@@ -83187,6 +90932,58 @@
+@@ -83187,6 +90984,58 @@
          }
        }
      },
@@ -10124,7 +10973,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "None" : {
        "comment" : "No Hyper key selected; also a window-cycle option and an empty value",
        "localizations" : {
-@@ -83240,6 +91037,58 @@
+@@ -83240,6 +91089,58 @@
          }
        }
      },
@@ -10183,7 +11032,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "None needed locally" : {
        "localizations" : {
          "de" : {
-@@ -84647,6 +92496,58 @@
+@@ -84647,6 +92548,58 @@
          }
        }
      },
@@ -10242,7 +11091,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Nothing here yet" : {
        "localizations" : {
          "de" : {
-@@ -84751,6 +92652,58 @@
+@@ -84751,6 +92704,58 @@
          }
        }
      },
@@ -10301,7 +11150,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Nothing is loaded or sent while it is off." : {
        "localizations" : {
          "de" : {
-@@ -84907,6 +92860,58 @@
+@@ -84907,6 +92912,58 @@
          }
        }
      },
@@ -10360,7 +11209,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Nothing on this Mac would open %@." : {
        "localizations" : {
          "de" : {
-@@ -85323,6 +93328,110 @@
+@@ -85323,6 +93380,110 @@
          }
        }
      },
@@ -10471,7 +11320,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Nothing to import from this file." : {
        "localizations" : {
          "de" : {
-@@ -85531,6 +93640,58 @@
+@@ -85531,6 +93692,58 @@
          }
        }
      },
@@ -10530,7 +11379,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Nothing to show yet." : {
        "localizations" : {
          "de" : {
-@@ -85791,6 +93952,58 @@
+@@ -85791,6 +94004,58 @@
          }
        }
      },
@@ -10589,7 +11438,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Notification Center did not allow a notification to be dismissed." : {
        "localizations" : {
          "de" : {
-@@ -86208,6 +94421,58 @@
+@@ -86208,6 +94473,58 @@
          }
        }
      },
@@ -10648,7 +11497,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Off" : {
        "comment" : "Hyper Key status",
        "localizations" : {
-@@ -86677,6 +94942,59 @@
+@@ -86677,6 +94994,59 @@
          }
        }
      },
@@ -10708,7 +11557,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "On This Mac" : {
        "localizations" : {
          "de" : {
-@@ -89331,6 +97649,58 @@
+@@ -89331,6 +97701,58 @@
          }
        }
      },
@@ -10767,7 +11616,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Open “%@” settings" : {
        "localizations" : {
          "de" : {
-@@ -89851,6 +98221,58 @@
+@@ -89851,6 +98273,58 @@
          }
        }
      },
@@ -10826,7 +11675,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Opens items in other applications" : {
        "localizations" : {
          "de" : {
-@@ -90945,6 +99367,58 @@
+@@ -90945,6 +99419,58 @@
          }
        }
      },
@@ -10885,7 +11734,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Page" : {
        "localizations" : {
          "de" : {
-@@ -92300,6 +100774,58 @@
+@@ -92300,6 +100826,58 @@
          }
        }
      },
@@ -10944,7 +11793,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Permissions" : {
        "localizations" : {
          "de" : {
-@@ -93237,6 +101763,58 @@
+@@ -93237,6 +101815,58 @@
          }
        }
      },
@@ -11003,7 +11852,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Pop to Root Search" : {
        "localizations" : {
          "de" : {
-@@ -94561,6 +103139,58 @@
+@@ -94561,6 +103191,58 @@
          }
        }
      },
@@ -11062,7 +11911,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Probably %@." : {
        "localizations" : {
          "de" : {
-@@ -96689,6 +105319,162 @@
+@@ -96689,6 +105371,162 @@
          }
        }
      },
@@ -11225,7 +12074,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Reading list" : {
        "localizations" : {
          "de" : {
-@@ -97419,6 +106205,58 @@
+@@ -97419,6 +106257,58 @@
          }
        }
      },
@@ -11284,7 +12133,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Reasonable Size" : {
        "localizations" : {
          "de" : {
-@@ -97837,6 +106675,236 @@
+@@ -97837,6 +106727,236 @@
          }
        }
      },
@@ -11521,7 +12370,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Recognized on this Mac while idle." : {
        "localizations" : {
          "de" : {
-@@ -98202,6 +107270,59 @@
+@@ -98202,6 +107322,59 @@
          }
        }
      },
@@ -11581,7 +12430,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Refresh to try again" : {
        "localizations" : {
          "de" : {
-@@ -98254,6 +107375,58 @@
+@@ -98254,6 +107427,58 @@
          }
        }
      },
@@ -11640,7 +12489,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Regenerate Response" : {
        "localizations" : {
          "de" : {
-@@ -98306,6 +107479,58 @@
+@@ -98306,6 +107531,58 @@
          }
        }
      },
@@ -11699,7 +12548,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Relaunch" : {
        "localizations" : {
          "de" : {
-@@ -99866,6 +109091,58 @@
+@@ -99866,6 +109143,58 @@
          }
        }
      },
@@ -11758,7 +12607,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Removes every entry except pinned ones." : {
        "localizations" : {
          "de" : {
-@@ -99970,6 +109247,58 @@
+@@ -99970,6 +109299,58 @@
          }
        }
      },
@@ -11817,7 +12666,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Remove…" : {
        "localizations" : {
          "de" : {
-@@ -100825,6 +110154,58 @@
+@@ -100825,6 +110206,58 @@
          }
        }
      },
@@ -11876,7 +12725,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Request Headers" : {
        "localizations" : {
          "de" : {
-@@ -101033,6 +110414,59 @@
+@@ -101033,6 +110466,59 @@
          }
        }
      },
@@ -11936,7 +12785,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Required. Shown in the library and launcher." : {
        "localizations" : {
          "de" : {
-@@ -103485,6 +112919,58 @@
+@@ -103485,6 +112971,58 @@
          }
        }
      },
@@ -11995,7 +12844,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Run in %@" : {
        "localizations" : {
          "de" : {
-@@ -105254,6 +114740,58 @@
+@@ -105254,6 +114792,58 @@
          }
        }
      },
@@ -12054,7 +12903,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Search Files" : {
        "localizations" : {
          "de" : {
-@@ -106398,6 +115936,110 @@
+@@ -106398,6 +115988,110 @@
          }
        }
      },
@@ -12165,7 +13014,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Search files and folders…" : {
        "localizations" : {
          "de" : {
-@@ -106502,6 +116144,58 @@
+@@ -106502,6 +116196,58 @@
          }
        }
      },
@@ -12224,7 +13073,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Search for apps and commands…" : {
        "localizations" : {
          "de" : {
-@@ -107074,6 +116768,58 @@
+@@ -107074,6 +116820,58 @@
          }
        }
      },
@@ -12283,7 +13132,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Search system actions…" : {
        "localizations" : {
          "de" : {
-@@ -107542,6 +117288,58 @@
+@@ -107542,6 +117340,58 @@
          }
        }
      },
@@ -12342,7 +13191,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Search…" : {
        "localizations" : {
          "de" : {
-@@ -108374,6 +118172,58 @@
+@@ -108374,6 +118224,58 @@
          }
        }
      },
@@ -12401,7 +13250,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Send" : {
        "comment" : "Quick AI primary action: send the message",
        "localizations" : {
-@@ -109832,6 +119682,58 @@
+@@ -109832,6 +119734,58 @@
          }
        }
      },
@@ -12460,7 +13309,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Shapes & Punctuation" : {
        "localizations" : {
          "de" : {
-@@ -112225,6 +122127,110 @@
+@@ -112225,6 +122179,110 @@
          }
        }
      },
@@ -12571,7 +13420,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Shown below every search as “Use … with”. Includes quicklinks with an {argument}." : {
        "localizations" : {
          "de" : {
-@@ -115308,6 +125314,58 @@
+@@ -115308,6 +125366,58 @@
          }
        }
      },
@@ -12630,7 +13479,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Start this chat from a preset" : {
        "localizations" : {
          "de" : {
-@@ -115412,6 +125470,58 @@
+@@ -115412,6 +125522,58 @@
          }
        }
      },
@@ -12689,7 +13538,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Status" : {
        "localizations" : {
          "de" : {
-@@ -116066,6 +126176,58 @@
+@@ -116066,6 +126228,58 @@
          }
        }
      },
@@ -12748,7 +13597,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Stored in Keychain" : {
        "localizations" : {
          "de" : {
-@@ -116274,6 +126436,58 @@
+@@ -116274,6 +126488,58 @@
          }
        }
      },
@@ -12807,7 +13656,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Suggested replies" : {
        "localizations" : {
          "de" : {
-@@ -118357,6 +128571,59 @@
+@@ -118357,6 +128623,59 @@
          }
        }
      },
@@ -12867,7 +13716,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Take Photo" : {
        "localizations" : {
          "de" : {
-@@ -118930,6 +129197,58 @@
+@@ -118930,6 +129249,58 @@
          }
        }
      },
@@ -12926,7 +13775,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Text Only" : {
        "localizations" : {
          "de" : {
-@@ -118982,6 +129301,111 @@
+@@ -118982,6 +129353,111 @@
          }
        }
      },
@@ -13038,7 +13887,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "That Mac stops using iCloud Sync until it's turned on there again. Its own data stays." : {
        "localizations" : {
          "de" : {
-@@ -119138,6 +129562,110 @@
+@@ -119138,6 +129614,110 @@
          }
        }
      },
@@ -13149,7 +13998,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "That file could not be read." : {
        "localizations" : {
          "de" : {
-@@ -119398,6 +129926,58 @@
+@@ -119398,6 +129978,58 @@
          }
        }
      },
@@ -13208,7 +14057,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "That selection is too long to work on." : {
        "localizations" : {
          "de" : {
-@@ -119502,6 +130082,184 @@
+@@ -119502,6 +130134,184 @@
          }
        }
      },
@@ -13393,7 +14242,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "The API key could not be read from Keychain." : {
        "localizations" : {
          "de" : {
-@@ -119814,6 +130572,58 @@
+@@ -119814,6 +130624,58 @@
          }
        }
      },
@@ -13452,7 +14301,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "The Raycast export could not be read." : {
        "localizations" : {
          "de" : {
-@@ -121172,6 +131982,110 @@
+@@ -121172,6 +132034,110 @@
          }
        }
      },
@@ -13563,7 +14412,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "The folder the command starts in. Leave empty for your home folder." : {
        "localizations" : {
          "de" : {
-@@ -121796,6 +132710,58 @@
+@@ -121796,6 +132762,58 @@
          }
        }
      },
@@ -13622,7 +14471,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "The microphone did not confirm the mute change. Try again." : {
        "localizations" : {
          "de" : {
-@@ -122212,6 +133178,58 @@
+@@ -122212,6 +133230,58 @@
          }
        }
      },
@@ -13681,7 +14530,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "The note file is outside the notes folder. (%@)" : {
        "localizations" : {
          "de" : {
-@@ -123460,6 +134478,58 @@
+@@ -123460,6 +134530,58 @@
          }
        }
      },
@@ -13740,7 +14589,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "The server could not be reached." : {
        "localizations" : {
          "de" : {
-@@ -126370,6 +137440,110 @@
+@@ -126370,6 +137492,110 @@
          }
        }
      },
@@ -13851,7 +14700,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "This command stopped." : {
        "localizations" : {
          "de" : {
-@@ -127150,6 +138324,58 @@
+@@ -127150,6 +138376,58 @@
          }
        }
      },
@@ -13910,7 +14759,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "This location no longer exists." : {
        "localizations" : {
          "de" : {
-@@ -127410,6 +138636,58 @@
+@@ -127410,6 +138688,58 @@
          }
        }
      },
@@ -13969,7 +14818,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "This model can't read PDFs. Switch model or paste the text." : {
        "localizations" : {
          "de" : {
-@@ -128088,6 +139366,59 @@
+@@ -128088,6 +139418,59 @@
          }
        }
      },
@@ -14029,7 +14878,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Tinycast %@" : {
        "localizations" : {
          "de" : {
-@@ -128406,6 +139737,58 @@
+@@ -128406,6 +139789,58 @@
          }
        }
      },
@@ -14088,7 +14937,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Tinycast can control only the apps you choose." : {
        "localizations" : {
          "de" : {
-@@ -130174,6 +141557,58 @@
+@@ -130174,6 +141609,58 @@
          }
        }
      },
@@ -14147,7 +14996,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Today" : {
        "comment" : "Show the next event any time today",
        "localizations" : {
-@@ -130748,6 +142183,58 @@
+@@ -130748,6 +142235,58 @@
          }
        }
      },
@@ -14206,7 +15055,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Tomorrow, %@" : {
        "comment" : "Day header followed by a short date",
        "localizations" : {
-@@ -131848,6 +143335,58 @@
+@@ -131848,6 +143387,58 @@
          }
        }
      },
@@ -14265,7 +15114,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Trash Emptied" : {
        "localizations" : {
          "de" : {
-@@ -133773,6 +145312,58 @@
+@@ -133773,6 +145364,58 @@
          }
        }
      },
@@ -14324,7 +15173,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Update Channel" : {
        "localizations" : {
          "de" : {
-@@ -134090,6 +145681,58 @@
+@@ -134090,6 +145733,58 @@
          }
        }
      },
@@ -14383,7 +15232,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Uninstall %@?" : {
        "localizations" : {
          "de" : {
-@@ -134194,6 +145837,58 @@
+@@ -134194,6 +145889,58 @@
          }
        }
      },
@@ -14442,7 +15291,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Uninstall “%@”?" : {
        "localizations" : {
          "de" : {
-@@ -135292,6 +146987,58 @@
+@@ -135292,6 +147039,58 @@
          }
        }
      },
@@ -14501,7 +15350,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Update failed" : {
        "localizations" : {
          "de" : {
-@@ -135553,6 +147300,58 @@
+@@ -135553,6 +147352,58 @@
          }
        }
      },
@@ -14560,7 +15409,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Upload" : {
        "localizations" : {
          "de" : {
-@@ -135919,6 +147718,58 @@
+@@ -135919,6 +147770,58 @@
          }
        }
      },
@@ -14619,7 +15468,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Use Tools" : {
        "localizations" : {
          "de" : {
-@@ -135971,6 +147822,58 @@
+@@ -135971,6 +147874,58 @@
          }
        }
      },
@@ -14678,7 +15527,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "Use one key to hold %@ together." : {
        "localizations" : {
          "de" : {
-@@ -138136,6 +150039,110 @@
+@@ -138136,6 +150091,110 @@
          }
        }
      },
@@ -14789,7 +15638,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "When finished" : {
        "localizations" : {
          "de" : {
-@@ -141081,542 +153088,839 @@
+@@ -141081,542 +153140,839 @@
          }
        }
      },
@@ -15726,7 +16575,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
        "localizations" : {
          "de" : {
            "stringUnit" : {
-@@ -141639,7 +153943,7 @@
+@@ -141639,7 +153995,7 @@
          "fr" : {
            "stringUnit" : {
              "state" : "translated",
@@ -15735,7 +16584,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
            }
          },
          "ja" : {
-@@ -141674,185 +153978,64 @@
+@@ -141674,185 +154030,64 @@
          }
        }
      },
@@ -15942,7 +16791,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
        "shouldTranslate" : false
      },
      "https://example.com" : {
-@@ -143486,6 +155669,58 @@
+@@ -143486,6 +155721,58 @@
          }
        }
      },
@@ -16001,7 +16850,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "reasoning-effort-high" : {
        "comment" : "Reasoning effort, not search sensitivity.",
        "localizations" : {
-@@ -144277,6 +156512,59 @@
+@@ -144277,6 +156564,59 @@
          }
        }
      },
@@ -16061,7 +16910,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..680b6efaf125b9177e3feacc92bb9210
      "unknown" : {
        "comment" : "Fallback when a version number is unknown",
        "localizations" : {
-@@ -144493,6 +156781,64 @@
+@@ -144493,6 +156833,64 @@
          }
        }
      },
@@ -16279,18 +17128,72 @@ index cdd3edc551b789695856f41d1d76365d22d108dc..217d75de443279a853bc79a704c4d2cd
  [Raycast import](features/raycast-import.md) ·
  [updates](features/updates.md) ·
  [support](features/support.md)
+diff --git a/docs/features/backup.md b/docs/features/backup.md
+index 1728912f2f3f1e6cd113316fc37401cc219e2374..a7d9eb336069af85badbe9329d8aaf4dd0afa35c 100644
+--- a/docs/features/backup.md
++++ b/docs/features/backup.md
+@@ -19,8 +19,9 @@ forgotten.
+ - **`snippetsEnabled` is excluded, and that is a security control.** It doubles as consent to keystroke
+   listening, so an imported file must not be able to grant it. A `Mirror` or a macro is the wrong
+   answer: neither can be read to check what is covered.
+-- **A backup cannot grant a capability.** `SettingsBackupCoverage` excludes `snippetsEnabled` and
+-  `extensionsEnabled`. `FallbackStore` keeps its order and checkboxes on separate `UserDefaults`
++- **A backup cannot grant a capability.** `SettingsBackupCoverage` excludes `snippetsEnabled`,
++  `extensionsEnabled` and the Raycast runtime's own `raycastExtensionsEnabled`; of the extension
++  settings only `extensionsShowInLauncher` travels, and the extensions and their data stay put. `FallbackStore` keeps its order and checkboxes on separate `UserDefaults`
+   keys outside `AppSettings`, so an import cannot enable **Run Shell Command** in the launcher.
+ - **A ticked category applies only its own fields.** Import reads every JSON file back through
+   `slice(for:)`, so a crafted `settings.json` that also names custom commands cannot restore them
+diff --git a/docs/features/deeplinks.md b/docs/features/deeplinks.md
+index 950aab49db073830511f6a6b06de8ef94586e76c..1dadf2295d7b849d6855ff34289461668946a214 100644
+--- a/docs/features/deeplinks.md
++++ b/docs/features/deeplinks.md
+@@ -77,6 +77,27 @@ Settings shortcut field; only the Settings window sets it.
+ | `tinycast://note/<file name>`               | Opens that note                                                 |
+ | `tinycast://chat/<uuid>`                    | Opens that saved chat in the AI Chat window                     |
+ | `tinycast://settings/<tab>`                 | Opens Settings on a tab (`SettingsTab.slug`)                    |
++| `raycast://extensions/<extension>/<command>` | Runs an installed Raycast extension command (see below)        |
++| `raycast://theme?...`                       | Offers a Raycast theme: asks first, or applies with `apply=1`   |
++| `raycast://confetti`                        | Fires the confetti burst                                        |
++
++The app also registers `com.raycast://`, the scheme Raycast's own links
++(`com.raycast:/extensions/…`) and OAuth callbacks arrive on.
++
++## Raycast links
++
++`raycast://extensions/…` — and the same path on the channel's own scheme, as
++`tinycast://extensions/…` — is not a built-in link: `DeepLink` refuses the `extensions` host and
++`DeepLinkCoordinator` never claims it, so `AppCore.handleOpenURL` hands it to the Raycast runtime,
++which resolves the extension by slug (an owner-scoped `owner/extension/command` wins over a bare
++name) and runs the command with its `arguments`, `fallbackText` and launch type. A
++`…?source=webstore` link opens Settings at the Store install instead. A claimed link naming no
++command opens the launcher. The runtime is gated by its own consent: with
++`raycastExtensionsEnabled` off, a command link reports that extensions are disabled in a HUD.
++
++A theme link asks before it changes anything (*Use Theme* / *Just Add* / *Cancel*), except the
++*Theme* command's own, which carry `apply=1` and switch at once. Inside an extension, opening a
++theme or confetti link lands in the same handlers an outside `open` reaches.
+ 
+ A row's path is its `AppEntry.id` with the first `:` turned into `/`: `command:clipboard-history`
+ becomes `tinycast://command/clipboard-history`. Built-in commands use their `CommandID` slug. Quick
 diff --git a/docs/features/extensions.md b/docs/features/extensions.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..9b486d1b1e0e425b83ec3927a07db494e7b9e228
+index 0000000000000000000000000000000000000000..1c8ffaf931713c908cbf6c4752a53acc08f5e582
 --- /dev/null
 +++ b/docs/features/extensions.md
-@@ -0,0 +1,18 @@
+@@ -0,0 +1,24 @@
 +# Extensions
 +
 +Two hosts run side by side. The native host owns `Features/Extensions/`: signed `.tcext` bundles,
 +Debug-only upstream. The legacy JavaScript runtime lives in `Features/RaycastExtensions/` (this
 +fork's module, restored after upstream removed it): it runs Raycast extensions in JavaScriptCore
 +under `raycastExtensionsEnabled`, a consent separate from the native host's `extensionsEnabled`.
++The `raycast` and `com.raycast` URL schemes are registered again, so `raycast://extensions/…`
++command links, Store installs, OAuth callbacks, `raycast://confetti` and `raycast://theme` links
++land where 0.22.0 put them (see [deeplinks.md](deeplinks.md)). Menu-bar commands and background
++refresh run from the restored host; *Extensions* appears in a backup's list of what it leaves out,
++and only *show in launcher* travels. The restored runtime also carries the *Theme* command, which
++lists installed Raycast themes and switches slots through `tinycast://theme` links.
 +
 +## Invariants
 +
@@ -16303,3 +17206,17 @@ index 0000000000000000000000000000000000000000..9b486d1b1e0e425b83ec3927a07db494
 +  `hotkey.extensionCommand.<entryID>` are the 0.22.0 names existing installs already carry.
 +- **`raycastExtensionsEnabled` is never carried by a backup or a settings.json import.** It is
 +  seeded once from the legacy `extensionsEnabled` value; see `RaycastConsent`.
+diff --git a/docs/features/palette.md b/docs/features/palette.md
+index 3353361e3c1a86444287752bc381a31de978c1d3..5b0ee840825109814dfb557571b525838d340990 100644
+--- a/docs/features/palette.md
++++ b/docs/features/palette.md
+@@ -304,6 +304,9 @@ its tint reads undimmed.
+ Under a Raycast theme, `CompactBarBackdrop` then paints the expanded panel's `SpaceTheme.backdrop`
+ gradient over the scrim, through the same shapes and also skipping a selected button, so the bar
+ stacks glass, scrim and gradient as the expanded panel does. With no theme the gradient is clear.
++Inside a Raycast extension, a highlighted row offering a `raycast://theme` link previews that theme
++on the palette as the selection moves (`RaycastThemeLinkPreview`), so *Add to Raycast*-style rows
++show their theme before anything is chosen.
+ 
+ **Show Widgets in Compact Mode** replaces the capsule and buttons with a short panel when
+ the widget row has visible cards. `PalettePresentation` gives the window and its SwiftUI content

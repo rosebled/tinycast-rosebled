@@ -1,29 +1,34 @@
 # Held for the Raycast runtime (patches 0120/0121)
 
 Parts of `.space` and `.rosebled` patches that need the old JavaScript runtime, set aside while the
-base moves to upstream after #2141/#2143 (docs/plans/raycast-extensions.md, step 2). They come back
-with the runtime, as hooks in 0121 or already inside the restored files in 0120.
+base moved to upstream after #2141/#2143 (docs/plans/raycast-extensions.md). The runtime is back as
+`.rosebled` patches 0120 (the runtime itself, fork-owned files) and 0121 (hooks in upstream files);
+what each held item became:
 
-- `0004, 0008, 0009, 0013, 0022, 0023`: runtime fixes; already in the runtime snapshot from `ba1faade`.
+- `0004, 0008, 0009, 0013, 0022, 0023`: runtime fixes; already in the runtime snapshot from
+  `ba1faade` (0120). Their held patch files are deleted.
 - 0014, all of it: `0014-extension-ui-parity-runtime.patch` (⌘↵ second action, Form autoFocus,
-  `ExtensionScreen` not `Equatable`; in the snapshot) and `0014-extension-ui-parity-iconcache.patch`
-  (`name@dark.ext` artwork): upstream deleted `IconCache.artwork(atPath:)` with the runtime, so the
-  dark-variant lookup goes into the restored runtime's own image loading in 0120.
-- `0011-raycast-themes-runtime.patch`: the *Theme* command (`RaycastThemeCommand.swift`), its four calls
-  in `RaycastThemeSwitching.swift` (`install()` in `start`, `publish()` in `select`/`add`/`remove`),
-  `RaycastThemeLinkPreview` and its `RootPaletteView` modifier, and the runtime edits (`components.js`,
-  `ExtensionHostBridge` theme/confetti forwarding, `ExtensionActionsPanel`, `ExtensionImage`).
-  Outside `raycast://theme` links (ray.so, Theme Studio) also wait for 0121 to restore the `raycast` URL
-  scheme; *Import Link from Clipboard* works without it.
-- 0001 (alias + Space): its `.extensionCommand` case in `aliasJump` now reads upstream's native commands
-  (`ExtensionCommandID`, `core.extensionCoordinator.command(for:)`); 0121 extends it to Raycast commands
-  if they don't go through that lookup. The `!vm.isControlListOpen` guard in `aliasKeyPress` went (upstream
-  removed the property in #2143); 0121 restores it if the runtime brings its control list back.
-- `.rosebled/held/0113–0118`: the widget patches, re-cut on 0120/0121 as 0130–0134.
-- 0006 (inline alias/shortcut editing): `InlineEntryEditor.hotKeyAction(for:)` lost its fallback to
-  `.extensionCommand(entryID:)` (upstream's `AppEntry.hotKeyAction` now covers native commands); 0121
-  adds the Raycast command's hotkey action back there.
-- 0007 (confetti): `raycast://confetti` needs the `raycast` URL scheme back (removed upstream in #2143); 0121 restores the schemes. `tinycast://` confetti and the system action work without it.
+  `ExtensionScreen` not `Equatable`) was already in the snapshot; the iconcache half's
+  `name@dark.ext` artwork lookup lives in the restored runtime's own `ExtensionIconCache` in 0120,
+  with its tests. Both held files are deleted.
+- `0011-raycast-themes-runtime.patch`: the runtime edits (`components.js`, `ExtensionHostBridge`
+  theme/confetti forwarding, `ExtensionActionsPanel`, `ExtensionImage`) were already in the
+  snapshot. `RaycastThemeCommand.swift` and `RaycastThemeLinkPreview` live in 0120 under
+  `Features/RaycastExtensions/`; the four calls in `RaycastThemeSwitching.swift` (`install()` in
+  `SpaceTheme.start()`, `publish()` in `select`/`add`/`remove`) and the preview's
+  `RootPaletteView` modifier are one-line hooks in 0121. Outside `raycast://theme` links (ray.so,
+  Theme Studio) work again with the restored `raycast` scheme (0121 stage d). The held file is
+  deleted.
+- 0001 (alias + Space): resolved in 0121 stages a–b — `aliasJump` covers Raycast commands beside
+  the native ones, and the `!vm.isControlListOpen` guard in `aliasKeyPress` is back with the
+  restored control list.
+- 0006 (inline alias/shortcut editing): resolved in 0121 stage a — upstream's `AppEntry.hotKeyAction`
+  now covers the Raycast kind (reading the legacy persisted keys), and `InlineEntryEditor` delegates
+  to it, so a Raycast command's row edits its shortcut again.
+- 0007 (confetti): resolved in 0121 stage d — `raycast://confetti` fires with the restored
+  `raycast`/`com.raycast` schemes; the bridge forwarding was already in the snapshot.
+- `.rosebled/held/0113–0118`: the widget patches, still held; they come back re-cut on 0120/0121 as
+  0130–0134.
 
 ## Retired (upstream now does it)
 
