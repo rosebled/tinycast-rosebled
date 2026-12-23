@@ -78,7 +78,7 @@ index b511511f833d080e2a799aa4e304e32a3d745e31..6060752d8a1cf4338cf0cad96efae952
  **Show Widgets in Compact Mode** replaces the capsule and buttons with a short panel when
  the widget row has visible cards. `PalettePresentation` gives the window and its SwiftUI content
 diff --git a/docs/ui.md b/docs/ui.md
-index 818db0fbeaa8711cf5a1934298cedacb2d40e2b5..0ae6e89700242b97672981831975e95a9cd5a506 100644
+index c0b7aa5535e776fbde7e7bada135b618c84db8f6..e12396578826406e3e3081795ad72414e28afe54 100644
 --- a/docs/ui.md
 +++ b/docs/ui.md
 @@ -273,6 +273,7 @@ Source: `Palette/PalettePanel.swift`, `Palette/RootPaletteView.swift`.

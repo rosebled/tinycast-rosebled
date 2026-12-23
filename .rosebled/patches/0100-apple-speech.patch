@@ -817,10 +817,10 @@ index 0000000000000000000000000000000000000000..d08f66e35355f7484f2370b1d25f7079
 +    }
 +}
 diff --git a/Tinycast/Resources/Localizable.xcstrings b/Tinycast/Resources/Localizable.xcstrings
-index 65c704f688ff67b6937d3e53ed566a16bf3c51f9..09fc69c8748cca5a3a60ae98b771d98bd8d997a2 100644
+index 05b4838fdd6f028313df4dcf1c8d763382060e92..9bb69f0073f2176dbac7081fbf095e52cefc5d37 100644
 --- a/Tinycast/Resources/Localizable.xcstrings
 +++ b/Tinycast/Resources/Localizable.xcstrings
-@@ -23706,6 +23706,58 @@
+@@ -23884,6 +23884,58 @@
          }
        }
      },
@@ -879,7 +879,7 @@ index 65c704f688ff67b6937d3e53ed566a16bf3c51f9..09fc69c8748cca5a3a60ae98b771d98b
      "Apple's translator does not support this language pair." : {
        "localizations" : {
          "de" : {
-@@ -28366,6 +28418,58 @@
+@@ -28544,6 +28596,58 @@
          }
        }
      },
@@ -938,7 +938,7 @@ index 65c704f688ff67b6937d3e53ed566a16bf3c51f9..09fc69c8748cca5a3a60ae98b771d98b
      "Built once, then kept current as files change. Indexing uses extra memory only while it runs." : {
        "localizations" : {
          "de" : {
-@@ -28470,6 +28574,58 @@
+@@ -28648,6 +28752,58 @@
          }
        }
      },
@@ -997,7 +997,7 @@ index 65c704f688ff67b6937d3e53ed566a16bf3c51f9..09fc69c8748cca5a3a60ae98b771d98b
      "CJK Symbols" : {
        "localizations" : {
          "de" : {
-@@ -28522,6 +28678,58 @@
+@@ -28700,6 +28856,58 @@
          }
        }
      },
@@ -1056,7 +1056,7 @@ index 65c704f688ff67b6937d3e53ed566a16bf3c51f9..09fc69c8748cca5a3a60ae98b771d98b
      "CPU" : {
        "localizations" : {
          "de" : {
-@@ -48080,6 +48288,58 @@
+@@ -48362,6 +48570,58 @@
          }
        }
      },
@@ -1115,7 +1115,7 @@ index 65c704f688ff67b6937d3e53ed566a16bf3c51f9..09fc69c8748cca5a3a60ae98b771d98b
      "Dictionary" : {
        "localizations" : {
          "de" : {
-@@ -49235,6 +49495,58 @@
+@@ -49517,6 +49777,58 @@
          }
        }
      },
@@ -1174,7 +1174,7 @@ index 65c704f688ff67b6937d3e53ed566a16bf3c51f9..09fc69c8748cca5a3a60ae98b771d98b
      "Downloading model…" : {
        "localizations" : {
          "de" : {
-@@ -66080,6 +66392,58 @@
+@@ -66362,6 +66674,58 @@
          }
        }
      },
@@ -1233,7 +1233,7 @@ index 65c704f688ff67b6937d3e53ed566a16bf3c51f9..09fc69c8748cca5a3a60ae98b771d98b
      "Install Codex CLI…" : {
        "localizations" : {
          "de" : {
-@@ -90321,6 +90685,58 @@
+@@ -90603,6 +90967,58 @@
          }
        }
      },
@@ -1292,7 +1292,7 @@ index 65c704f688ff67b6937d3e53ed566a16bf3c51f9..09fc69c8748cca5a3a60ae98b771d98b
      "Part of macOS and protected by the system." : {
        "localizations" : {
          "de" : {
-@@ -97161,6 +97577,58 @@
+@@ -97443,6 +97859,58 @@
          }
        }
      },
@@ -1351,7 +1351,7 @@ index 65c704f688ff67b6937d3e53ed566a16bf3c51f9..09fc69c8748cca5a3a60ae98b771d98b
      "Record Hotkey" : {
        "localizations" : {
          "de" : {
-@@ -109885,6 +110353,58 @@
+@@ -110167,6 +110635,58 @@
          }
        }
      },
@@ -1410,7 +1410,7 @@ index 65c704f688ff67b6937d3e53ed566a16bf3c51f9..09fc69c8748cca5a3a60ae98b771d98b
      "Show Notes" : {
        "localizations" : {
          "de" : {
-@@ -137929,6 +138449,58 @@
+@@ -138211,6 +138731,58 @@
          }
        }
      },
@@ -1469,7 +1469,7 @@ index 65c704f688ff67b6937d3e53ed566a16bf3c51f9..09fc69c8748cca5a3a60ae98b771d98b
      "Working…" : {
        "localizations" : {
          "de" : {
-@@ -138658,6 +139230,58 @@
+@@ -138940,6 +139512,58 @@
          }
        }
      },

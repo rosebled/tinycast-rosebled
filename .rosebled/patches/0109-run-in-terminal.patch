@@ -386,10 +386,10 @@ index 288b3fbb96330ce9822b80a6858c98422476cf8c..a4133daddb130c790275cc35f2b31f3f
  
      private static let ai: [SettingsSearchEntry] = [
 diff --git a/Tinycast/Resources/Localizable.xcstrings b/Tinycast/Resources/Localizable.xcstrings
-index bc91c1e324e44fb95cf56e9c729cf3278d93ce29..6548018728f98911da0d497dc9170d466a20375b 100644
+index 3b0526a364497deac58b2ee8608a27ac220d89ff..afc74fdb3ca2dba6579f74f46d508841c11f3fbf 100644
 --- a/Tinycast/Resources/Localizable.xcstrings
 +++ b/Tinycast/Resources/Localizable.xcstrings
-@@ -17269,6 +17269,58 @@
+@@ -17447,6 +17447,58 @@
          }
        }
      },
@@ -448,7 +448,7 @@ index bc91c1e324e44fb95cf56e9c729cf3278d93ce29..6548018728f98911da0d497dc9170d46
      "API Connection" : {
        "localizations" : {
          "de" : {
-@@ -28678,6 +28730,58 @@
+@@ -28856,6 +28908,58 @@
          }
        }
      },
@@ -507,7 +507,7 @@ index bc91c1e324e44fb95cf56e9c729cf3278d93ce29..6548018728f98911da0d497dc9170d46
      "Couldn't start Apple's speech recognition." : {
        "localizations" : {
          "de" : {
-@@ -89383,6 +89487,58 @@
+@@ -89665,6 +89769,58 @@
          }
        }
      },
@@ -566,7 +566,7 @@ index bc91c1e324e44fb95cf56e9c729cf3278d93ce29..6548018728f98911da0d497dc9170d46
      "Opens Privacy & Security › %@." : {
        "localizations" : {
          "de" : {
-@@ -103173,6 +103329,110 @@
+@@ -103455,6 +103611,110 @@
          }
        }
      },
@@ -677,7 +677,7 @@ index bc91c1e324e44fb95cf56e9c729cf3278d93ce29..6548018728f98911da0d497dc9170d46
      "Run Loop Source" : {
        "localizations" : {
          "de" : {
-@@ -118253,6 +118513,58 @@
+@@ -118535,6 +118795,58 @@
          }
        }
      },
@@ -737,10 +737,10 @@ index bc91c1e324e44fb95cf56e9c729cf3278d93ce29..6548018728f98911da0d497dc9170d46
        "localizations" : {
          "de" : {
 diff --git a/docs/features/launcher.md b/docs/features/launcher.md
-index 440cead145f7d13fe2fbdae430f079143a3120f2..be030c2104b6f793e07097be7bb5bdaf662900b9 100644
+index db7274dfb9588967c03db9514ae9bc375aaad3a7..f73fd2e606c7f0a60ab1ef7f18b691c52fbf7d99 100644
 --- a/docs/features/launcher.md
 +++ b/docs/features/launcher.md
-@@ -331,7 +331,7 @@ A **fallback** is the other half of the query-driven idea: a command the query i
+@@ -332,7 +332,7 @@ A **fallback** is the other half of the query-driven idea: a command the query i
  offered under a `Use “…” with…` header **below every result**, whatever the query says. A contextual
  row leads because it recognised the query; a fallback trails because nothing did.
  
@@ -749,7 +749,7 @@ index 440cead145f7d13fe2fbdae430f079143a3120f2..be030c2104b6f793e07097be7bb5bdaf
  destinations and `.quicklink(UUID)` for a user's own. `Builtin` exists rather than a bare `CommandID`
  so `FallbackCoordinator.run` is **exhaustive**: a fifth built-in cannot compile without saying where
  its query goes. `Fallback.id` is deliberately the row's own `AppEntry.id`, which is what lets a stored
-@@ -342,6 +342,7 @@ order name a live row across a rename or a reinstall.
+@@ -343,6 +343,7 @@ order name a live row across a rename or a reinstall.
  | Quick AI          | a fresh Quick AI chat, question already sent (`QuickAICoordinator.ask`)               | `aiEnabled`                                               |
  | Search Files      | the file-search screen, already narrowed                                              | `fileSearchEnabled`                                       |
  | Run Shell Command | `/bin/zsh`, streamed into the Command Output window                                   | always                                                    |
@@ -757,7 +757,7 @@ index 440cead145f7d13fe2fbdae430f079143a3120f2..be030c2104b6f793e07097be7bb5bdaf
  | Define Word       | the dictionary screen, already showing the entry (see [dictionary.md](dictionary.md)) | the Define Word command is visible in Settings › Commands |
  | a quicklink       | its first `{argument}`                                                                | `quicklinksEnabled`, and the link has a placeholder       |
  
-@@ -353,6 +354,18 @@ sends the row to Search Quicklinks with its header fields pre-filled (see
+@@ -354,6 +355,18 @@ sends the row to Search Quicklinks with its header fields pre-filled (see
  not an `{argument}` and is resolved by replacing the context, so seeding it through `userArguments`
  would silently do nothing.
  

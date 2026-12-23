@@ -270,10 +270,10 @@ index bd82a000672e5e134b1d8c0bf2d014c56ed8ca23..519e4397cf02619c154e4cbebd153882
                      .windowDraggable(settings.paletteDraggable, onBegan: beginDrag, onEnded: endDrag)
              }
 diff --git a/Tinycast/Resources/Localizable.xcstrings b/Tinycast/Resources/Localizable.xcstrings
-index 09fc69c8748cca5a3a60ae98b771d98bd8d997a2..89f6fd01942b457343f35d8093edf545017f9ab9 100644
+index 9bb69f0073f2176dbac7081fbf095e52cefc5d37..e4560698b5031b649663d66b6574d4a622afc60e 100644
 --- a/Tinycast/Resources/Localizable.xcstrings
 +++ b/Tinycast/Resources/Localizable.xcstrings
-@@ -33482,6 +33482,58 @@
+@@ -33660,6 +33660,58 @@
          }
        }
      },
@@ -332,7 +332,7 @@ index 09fc69c8748cca5a3a60ae98b771d98bd8d997a2..89f6fd01942b457343f35d8093edf545
      "Choose an icon" : {
        "localizations" : {
          "de" : {
-@@ -105462,6 +105514,58 @@
+@@ -105744,6 +105796,58 @@
          }
        }
      },
@@ -391,7 +391,7 @@ index 09fc69c8748cca5a3a60ae98b771d98bd8d997a2..89f6fd01942b457343f35d8093edf545
      "Search by model or company" : {
        "localizations" : {
          "de" : {
-@@ -106034,6 +106138,58 @@
+@@ -106316,6 +106420,58 @@
          }
        }
      },

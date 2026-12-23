@@ -1,8 +1,8 @@
 diff --git a/Tinycast/App/AppCore.swift b/Tinycast/App/AppCore.swift
-index ecedeee9b621c2320c0418818989ba80fa0e0395..01122487ef1ec407986302adca4401599e26ba59 100644
+index 5924142b730522650e291ae49e29a3ab26e59ad5..3413ec5b7089b9dd3168deb7e46d1bfae6b6e597 100644
 --- a/Tinycast/App/AppCore.swift
 +++ b/Tinycast/App/AppCore.swift
-@@ -675,6 +675,11 @@ final class AppCore {
+@@ -680,6 +680,11 @@ final class AppCore {
              pendingURLs?.append(url)
              return
          }

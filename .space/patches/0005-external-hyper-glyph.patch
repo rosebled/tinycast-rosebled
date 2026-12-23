@@ -1,8 +1,8 @@
 diff --git a/Tinycast/App/AppCore.swift b/Tinycast/App/AppCore.swift
-index 913d6491f8fa9b6179eaa6445e231479ca36e684..ecedeee9b621c2320c0418818989ba80fa0e0395 100644
+index eb9217f59f1b722b655f320b42df6a805fb42839..5924142b730522650e291ae49e29a3ab26e59ad5 100644
 --- a/Tinycast/App/AppCore.swift
 +++ b/Tinycast/App/AppCore.swift
-@@ -618,7 +618,10 @@ final class AppCore {
+@@ -623,7 +623,10 @@ final class AppCore {
          hotKeys.dictationEnabled = settings.dictationEnabled
          hotKeys.dictationHoldToTalk = settings.dictationMode == .pushToTalk
          KeyShortcut.displayedHyperChord = { [settings] in

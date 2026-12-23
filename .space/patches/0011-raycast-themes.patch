@@ -1,5 +1,5 @@
 diff --git a/Tinycast/App/AppCore+SettingsProcess.swift b/Tinycast/App/AppCore+SettingsProcess.swift
-index 312ec857324126cba37f2d346f00de729b792461..8b62faa77e40cc7c67f43ab853d28be3f38b491e 100644
+index 8873380cf060c744cb1a71f960f94e21490c3da6..f5dee1d7b7dd08113a5af4ae470bfd75a3ca813d 100644
 --- a/Tinycast/App/AppCore+SettingsProcess.swift
 +++ b/Tinycast/App/AppCore+SettingsProcess.swift
 @@ -64,6 +64,7 @@ extension AppCore {
@@ -11,10 +11,10 @@ index 312ec857324126cba37f2d346f00de729b792461..8b62faa77e40cc7c67f43ab853d28be3
  
      /// Open chats follow a preset changed elsewhere, as they did when the pane ran here.
 diff --git a/Tinycast/App/AppCore.swift b/Tinycast/App/AppCore.swift
-index 01122487ef1ec407986302adca4401599e26ba59..e090b2a1cb956ac924f4a4bcc98e19c77dc852ef 100644
+index 3413ec5b7089b9dd3168deb7e46d1bfae6b6e597..e3ca0147b60fe083462712e656a874302e2eabad 100644
 --- a/Tinycast/App/AppCore.swift
 +++ b/Tinycast/App/AppCore.swift
-@@ -426,6 +426,7 @@ final class AppCore {
+@@ -428,6 +428,7 @@ final class AppCore {
  
      func start(launchedByUser: Bool) {
          Signposts.interval("AppCore.start") {
@@ -22,7 +22,7 @@ index 01122487ef1ec407986302adca4401599e26ba59..e090b2a1cb956ac924f4a4bcc98e19c7
              NSApp.setActivationPolicy(.accessory)
              dictationAudioDucker.recover()
              load()
-@@ -680,6 +681,8 @@ final class AppCore {
+@@ -685,6 +686,8 @@ final class AppCore {
              if !ConfettiOverlay.fire() { showMessage("🎉") }
              return
          }

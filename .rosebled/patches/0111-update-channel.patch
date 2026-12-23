@@ -282,10 +282,10 @@ index 0000000000000000000000000000000000000000..5d5124a8dc2571fa11074b15b5c43fde
 +    }
 +}
 diff --git a/Tinycast/Resources/Localizable.xcstrings b/Tinycast/Resources/Localizable.xcstrings
-index 6548018728f98911da0d497dc9170d466a20375b..c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b 100644
+index afc74fdb3ca2dba6579f74f46d508841c11f3fbf..daefa9e682cf02ec848a8bff5c2268536c635b11 100644
 --- a/Tinycast/Resources/Localizable.xcstrings
 +++ b/Tinycast/Resources/Localizable.xcstrings
-@@ -27480,6 +27480,110 @@
+@@ -27658,6 +27658,110 @@
          }
        }
      },
@@ -396,7 +396,7 @@ index 6548018728f98911da0d497dc9170d466a20375b..c3fb5b2b5e09c66d30738a7cc0e45bab
      "Between tiled windows and screen edges." : {
        "localizations" : {
          "de" : {
-@@ -98462,6 +98566,58 @@
+@@ -98744,6 +98848,58 @@
          }
        }
      },
@@ -455,7 +455,7 @@ index 6548018728f98911da0d497dc9170d466a20375b..c3fb5b2b5e09c66d30738a7cc0e45bab
      "Releasing it when idle frees memory. The next dictation takes a moment longer." : {
        "localizations" : {
          "de" : {
-@@ -114786,6 +114942,58 @@
+@@ -115068,6 +115224,58 @@
          }
        }
      },
@@ -514,7 +514,7 @@ index 6548018728f98911da0d497dc9170d466a20375b..c3fb5b2b5e09c66d30738a7cc0e45bab
      "Stack" : {
        "comment" : "Room layout name",
        "localizations" : {
-@@ -133565,6 +133773,58 @@
+@@ -133847,6 +134055,58 @@
          }
        }
      },

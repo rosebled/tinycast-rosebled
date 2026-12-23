@@ -1,8 +1,8 @@
 diff --git a/Tests/TinycastTests/Features/Clipboard/ClipboardTests.swift b/Tests/TinycastTests/Features/Clipboard/ClipboardTests.swift
-index 05ac4b494543b0f6349f8ffde540ffdab47ab2d6..84e912495b8673860324b9194a9facf2aff1ac71 100644
+index 1ce7c601ca4d3793d21af1f17711e05ee4ffa36f..9ee2dd44bd8874927bca1c2d8c3a11e48bc23e07 100644
 --- a/Tests/TinycastTests/Features/Clipboard/ClipboardTests.swift
 +++ b/Tests/TinycastTests/Features/Clipboard/ClipboardTests.swift
-@@ -558,3 +558,13 @@ extension ClipboardSuite {
+@@ -641,3 +641,13 @@ extension ClipboardSuite {
          }
      }
  }
@@ -32,7 +32,7 @@ index e51ff23d0a2d65b7bb5c232f8126108ca0fb71eb..f0cf987c29f158b148073f4d196f200d
          case .color: return item.textForm == .color
          case .link: return item.textForm == .link
 diff --git a/Tinycast/Features/Clipboard/Model/ClipboardStore.swift b/Tinycast/Features/Clipboard/Model/ClipboardStore.swift
-index 04f48784b6c39df0d05dafcf203d1bf0f19b725b..dccc4af11913128e89e280eb9360de113a8a6c66 100644
+index abda821c0e2679e14cc0104e5331ba35ab425707..6224891df15498b2a31a08f66c20fd1a922ef930 100644
 --- a/Tinycast/Features/Clipboard/Model/ClipboardStore.swift
 +++ b/Tinycast/Features/Clipboard/Model/ClipboardStore.swift
 @@ -24,6 +24,9 @@ struct ClipboardItem: Identifiable, Hashable, Sendable {
@@ -54,7 +54,7 @@ index 04f48784b6c39df0d05dafcf203d1bf0f19b725b..dccc4af11913128e89e280eb9360de11
          case .text: return false
          }
      }
-@@ -762,8 +765,22 @@ final class ClipboardStore {
+@@ -767,8 +770,22 @@ final class ClipboardStore {
          defer { sqlite3_close_v2(db) }
          sqlite3_exec(db, "PRAGMA cache_size=-2048", nil, nil, nil)
          sqlite3_progress_handler(db, 1000, { _ in Task.isCancelled ? 1 : 0 }, nil)

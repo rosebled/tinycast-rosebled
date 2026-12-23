@@ -1,8 +1,8 @@
 diff --git a/Tests/TinycastTests/Features/Clipboard/ClipboardTests.swift b/Tests/TinycastTests/Features/Clipboard/ClipboardTests.swift
-index 84e912495b8673860324b9194a9facf2aff1ac71..7e04dc76ba0aa78c9db0c8a5b88ae96586144a84 100644
+index 9ee2dd44bd8874927bca1c2d8c3a11e48bc23e07..d308dd0e0c4fb80d826949837672c310b1f28951 100644
 --- a/Tests/TinycastTests/Features/Clipboard/ClipboardTests.swift
 +++ b/Tests/TinycastTests/Features/Clipboard/ClipboardTests.swift
-@@ -568,3 +568,32 @@ extension ClipboardSuite.ClipboardTests {
+@@ -651,3 +651,32 @@ extension ClipboardSuite.ClipboardTests {
          #expect(texts(in: history.store, filter: .file) == ["/Users/me/Desktop/Report.pdf"])
      }
  }
@@ -36,10 +36,10 @@ index 84e912495b8673860324b9194a9facf2aff1ac71..7e04dc76ba0aa78c9db0c8a5b88ae965
 +    }
 +}
 diff --git a/Tinycast/Features/Clipboard/Model/ClipboardStore.swift b/Tinycast/Features/Clipboard/Model/ClipboardStore.swift
-index dccc4af11913128e89e280eb9360de113a8a6c66..ce6aab0cf3e61207ef000c9e0005b4c645920232 100644
+index 6224891df15498b2a31a08f66c20fd1a922ef930..860614aff8d2ee204dfafaa715680f20a1b94255 100644
 --- a/Tinycast/Features/Clipboard/Model/ClipboardStore.swift
 +++ b/Tinycast/Features/Clipboard/Model/ClipboardStore.swift
-@@ -655,6 +655,23 @@ final class ClipboardStore {
+@@ -660,6 +660,23 @@ final class ClipboardStore {
          return search(query, filter: filter).prefix(while: \.isPinned).dropFirst(index).first
      }
  

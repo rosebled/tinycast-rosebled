@@ -49,7 +49,7 @@ index 0000000000000000000000000000000000000000..e5be3032e7c905cc62b311ee7c03d7dd
 +    }
 +}
 diff --git a/Tinycast/Features/Launcher/Model/LauncherMatch.swift b/Tinycast/Features/Launcher/Model/LauncherMatch.swift
-index b7f79ac1de54788b30f90710bc8ff1e4253b0d5f..6aa60c0d3234ac430f042f9c80a37eca93569fed 100644
+index fc187a2f14d721d653e9adbb34ce53f475a2f172..849996dd2b4ac6e5a6962e29447df35a65674457 100644
 --- a/Tinycast/Features/Launcher/Model/LauncherMatch.swift
 +++ b/Tinycast/Features/Launcher/Model/LauncherMatch.swift
 @@ -170,6 +170,72 @@ enum LauncherMatch {
@@ -126,7 +126,7 @@ index b7f79ac1de54788b30f90710bc8ff1e4253b0d5f..6aa60c0d3234ac430f042f9c80a37eca
  
  /// How loose a fuzzy hit may be and still show.
 diff --git a/Tinycast/Features/Launcher/Model/LauncherOrder.swift b/Tinycast/Features/Launcher/Model/LauncherOrder.swift
-index 273fd4825e7c1133e7aa584b1b9bee74ecbeaef7..fa6f11d6aea8865f47f832d8a540d2c65d4a2c1d 100644
+index ec68a349b2ef6b2307c01bbf838f34cbaa5dc2f5..da7f711c834266c86d7d72898543f93f301ee7f7 100644
 --- a/Tinycast/Features/Launcher/Model/LauncherOrder.swift
 +++ b/Tinycast/Features/Launcher/Model/LauncherOrder.swift
 @@ -57,14 +57,20 @@ enum LauncherOrder {

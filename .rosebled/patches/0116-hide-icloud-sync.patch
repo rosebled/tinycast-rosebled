@@ -156,10 +156,10 @@ index 0000000000000000000000000000000000000000..ae4c481cce36c3a6b346a001ffbe7b67
 +    static let availableEntries: [SettingsSearchEntry] = entries.filter { $0.tab.isAvailable }
 +}
 diff --git a/docs/features/icloud-sync.md b/docs/features/icloud-sync.md
-index 3ee20cfdae2536e5789968e1b9fe022c3f8f50e8..091a7e5293caa2d5bdd9b9a1cae863ae8f395ce1 100644
+index 0e817f334c60e76c604782a06698dad3463801c2..53a161f49de44cdccb09fe37eed3f0f5dcdd2620 100644
 --- a/docs/features/icloud-sync.md
 +++ b/docs/features/icloud-sync.md
-@@ -25,6 +25,9 @@ or a missing folder with known local notes stays unavailable, so it cannot signa
+@@ -33,6 +33,9 @@ an intact folder can sync the deletion of its last file.
  
  ## Invariants
  

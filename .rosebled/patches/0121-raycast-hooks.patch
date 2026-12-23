@@ -104,7 +104,7 @@ index 82fcaa2f38336555fe388889bb927d1dabe1b225..e3fa611ff7116accb8a395d477eacf18
  
          @Test func leavingAnEventEditorRestoresTheLauncherQueryAndRow() {
 diff --git a/Tinycast/App/AppCore.swift b/Tinycast/App/AppCore.swift
-index e090b2a1cb956ac924f4a4bcc98e19c77dc852ef..bbc7ed6d9b495d26011431dee5974eb0710c42c8 100644
+index e3ca0147b60fe083462712e656a874302e2eabad..340063566394206625031f998b1ff7cd0b170d4a 100644
 --- a/Tinycast/App/AppCore.swift
 +++ b/Tinycast/App/AppCore.swift
 @@ -89,6 +89,8 @@ final class AppCore {
@@ -125,7 +125,7 @@ index e090b2a1cb956ac924f4a4bcc98e19c77dc852ef..bbc7ed6d9b495d26011431dee5974eb0
  
      @ObservationIgnored private lazy var windowController = PaletteWindowController(core: self)
      /// Every pill shares this panel, so a later one replaces the earlier rather than stacking.
-@@ -436,6 +440,7 @@ final class AppCore {
+@@ -438,6 +442,7 @@ final class AppCore {
              }
  
              clipboardCoordinator.applyEnabled()
@@ -133,7 +133,7 @@ index e090b2a1cb956ac924f4a4bcc98e19c77dc852ef..bbc7ed6d9b495d26011431dee5974eb0
              fileSearchCoordinator.applyEnabled()
              windowSwitchCoordinator.applyEnabled()
              menuSearchCoordinator.applyEnabled()
-@@ -528,6 +533,9 @@ final class AppCore {
+@@ -530,6 +535,9 @@ final class AppCore {
                  self?.appleShortcutCoordinator.run(id: id)
              }
              hotKeys.onRunExtensionCommand = { [weak self] id in self?.extensionCoordinator.run(id) }
@@ -143,7 +143,7 @@ index e090b2a1cb956ac924f4a4bcc98e19c77dc852ef..bbc7ed6d9b495d26011431dee5974eb0
              hotKeys.onExpandSnippet = { [weak self] id in
                  self?.snippetCoordinator.expandSnippetFromHotKey(id: id)
              }
-@@ -683,8 +691,11 @@ final class AppCore {
+@@ -688,8 +696,11 @@ final class AppCore {
          }
          // tinycast-space: a theme link — ray.so, Raycast's Theme Studio, or the Theme command.
          if SpaceTheme.handle(url, in: self) { return }
@@ -157,7 +157,7 @@ index e090b2a1cb956ac924f4a4bcc98e19c77dc852ef..bbc7ed6d9b495d26011431dee5974eb0
      }
  
      func allowsHotKeyAction(_ action: HotKeyAction) -> Bool {
-@@ -705,6 +716,7 @@ final class AppCore {
+@@ -710,6 +721,7 @@ final class AppCore {
              return settings.quicklinksEnabled && quicklinks.quicklink(id: id)?.isEnabled == true
          case .appleShortcut: return settings.appleShortcutsEnabled
          case .extensionCommand: return settings.extensionsEnabled
@@ -165,7 +165,7 @@ index e090b2a1cb956ac924f4a4bcc98e19c77dc852ef..bbc7ed6d9b495d26011431dee5974eb0
          case .togglePalette, .app, .settingsPane, .systemAction: return true
          }
      }
-@@ -733,6 +745,10 @@ final class AppCore {
+@@ -738,6 +750,10 @@ final class AppCore {
              return appleShortcutCoordinator.name(of: id)
          case .extensionCommand(let id):
              return extensionCoordinator.name(of: id)
@@ -176,7 +176,7 @@ index e090b2a1cb956ac924f4a4bcc98e19c77dc852ef..bbc7ed6d9b495d26011431dee5974eb0
          case .snippet(let id):
              return snippetsStore.record(id: id)?.snippet.name
          case .togglePalette, .dictation, .command, .systemAction, .windowCommand:
-@@ -990,6 +1006,12 @@ final class AppCore {
+@@ -993,6 +1009,12 @@ final class AppCore {
                  _ = $0.fileSearchRemovedDefaultPatterns
              }, reproject: { $0.fileSearchCoordinator.applyPolicy() })
          track({ _ = $0.snippetsEnabled }, reproject: { $0.snippetCoordinator.applySnippetsEnabled() })
@@ -189,7 +189,7 @@ index e090b2a1cb956ac924f4a4bcc98e19c77dc852ef..bbc7ed6d9b495d26011431dee5974eb0
          // Not a feature switch, but the same re-projection: a combo has the chord's ⇧ bit baked in.
          track({ _ = $0.hyperKeyIncludesShift }, reproject: { $0.applyHyperChord() })
          track(
-@@ -1202,6 +1224,7 @@ final class AppCore {
+@@ -1205,6 +1227,7 @@ final class AppCore {
      var currentActivity: UpdateActivity {
          UpdateActivity(
              isExpandingSnippet: textInjector.isDelivering,
@@ -197,7 +197,7 @@ index e090b2a1cb956ac924f4a4bcc98e19c77dc852ef..bbc7ed6d9b495d26011431dee5974eb0
  
              isUninstalling: uninstall.isTrashing,
              isRecordingHotKey: hotKeys.recordingAction != nil,
-@@ -1213,6 +1236,8 @@ final class AppCore {
+@@ -1216,6 +1239,8 @@ final class AppCore {
  
      // MARK: - Dialogs, routed here so `dialogs` stays the single owner
  
@@ -288,7 +288,7 @@ index ca98c98a4da57c5497f1d8d784770ebf29deb90e..dcb32f0998073dc3da5873c18a135265
              "Microphone capture is an opt-in capability on this Mac; a backup must not enable it.",
          AppSettingsKey.dictationMode.rawValue: "Dictation preferences stay local until backup supports them.",
 diff --git a/Tinycast/Features/Backup/Service/SettingsBackup+Stores.swift b/Tinycast/Features/Backup/Service/SettingsBackup+Stores.swift
-index f4f47050203e5a359e924cf90b86e6918dc42ad4..7d2aaa03c247b98a9e14df64cef81712630a1a29 100644
+index 141c530c5e55d83417b4221e1dd799d52f35820c..79d92daa9bf21dbe97a509f5929c1cccbe6cd50c 100644
 --- a/Tinycast/Features/Backup/Service/SettingsBackup+Stores.swift
 +++ b/Tinycast/Features/Backup/Service/SettingsBackup+Stores.swift
 @@ -64,6 +64,7 @@ extension SettingsBackup {
@@ -299,7 +299,7 @@ index f4f47050203e5a359e924cf90b86e6918dc42ad4..7d2aaa03c247b98a9e14df64cef81712
              quicklinkOpensNewWindow: s.quicklinkOpensNewWindow,
              quicklinkPassesSelectedText: s.quicklinkPassesSelectedText,
              quicklinkConfirmsBeforeDelete: s.quicklinkConfirmsBeforeDelete,
-@@ -423,6 +424,10 @@ extension SettingsBackup {
+@@ -429,6 +430,10 @@ extension SettingsBackup {
              settings.quicklinksShowInLauncher = flag
              count += 1
          }
@@ -480,7 +480,7 @@ index 0aca7ff2c2424c916aedffd4fbaa4d6fd7c413ff..73b04f7cdbc062721e88db6081bb6802
          }
      }
 diff --git a/Tinycast/Features/HotKeys/Service/HotKeyManager.swift b/Tinycast/Features/HotKeys/Service/HotKeyManager.swift
-index 040a79478af835703fd33b92e861375642303663..e1c8601ea6e0c1de6824acbb2a5aaac6590098f0 100644
+index 3e451cd7373864afdffb1b68b4e6b5238ba82fbd..61d250b3abf66088fb7084da86cb6772962ff106 100644
 --- a/Tinycast/Features/HotKeys/Service/HotKeyManager.swift
 +++ b/Tinycast/Features/HotKeys/Service/HotKeyManager.swift
 @@ -34,6 +34,7 @@ final class HotKeyManager {
@@ -550,7 +550,7 @@ index 040a79478af835703fd33b92e861375642303663..e1c8601ea6e0c1de6824acbb2a5aaac6
          }
      }
 diff --git a/Tinycast/Features/Launcher/Service/AppIndex.swift b/Tinycast/Features/Launcher/Service/AppIndex.swift
-index 6871bdaeca313c8e2b2547ddd14f5d3a8b839a2f..993ba6f7464fa26387beda75e960547c00c65d0c 100644
+index 3531dd28b2b217c5d013fe3213a439219a9e0aed..c54dfcedf0285875fac11f3cc5b6319e2aa7fc11 100644
 --- a/Tinycast/Features/Launcher/Service/AppIndex.swift
 +++ b/Tinycast/Features/Launcher/Service/AppIndex.swift
 @@ -14,7 +14,9 @@ struct AppEntry: Identifiable, Hashable, Sendable {
@@ -639,9 +639,9 @@ index 6871bdaeca313c8e2b2547ddd14f5d3a8b839a2f..993ba6f7464fa26387beda75e960547c
 +    private static let byCategoryName: [String: [AppEntry.Kind]] = {
 +        func table(_ names: (AppEntry.Kind) -> [String]) -> [String: [AppEntry.Kind]] {
              allCases.reduce(into: [:]) { table, kind in
--                for name in names(kind) { table[FuzzyMatch.normalized(name)] = kind }
+-                for name in names(kind) { table[SearchNormalization.fold(name)] = kind }
 +                for name in names(kind) {
-+                    table[FuzzyMatch.normalized(name), default: []].append(kind)
++                    table[SearchNormalization.fold(name), default: []].append(kind)
 +                }
              }
          }
@@ -712,8 +712,8 @@ index 6871bdaeca313c8e2b2547ddd14f5d3a8b839a2f..993ba6f7464fa26387beda75e960547c
 -    private func categoryListing(_ kind: AppEntry.Kind, query: String) -> [AppEntry] {
 +    private func categoryListing(_ kinds: Set<AppEntry.Kind>, query: String) -> [AppEntry] {
          let listed = searchEntries.filter {
--            $0.kind == kind || FuzzyMatch.normalized($0.name) == query
-+            kinds.contains($0.kind) || FuzzyMatch.normalized($0.name) == query
+-            $0.kind == kind || SearchNormalization.fold($0.name) == query
++            kinds.contains($0.kind) || SearchNormalization.fold($0.name) == query
          }
          return byUsage(listed, usage: ranking.snapshot())
      }
@@ -1926,7 +1926,7 @@ index 938bcde44a4f42830d7bc9da433d3886cdb6192b..fe828462921eadd1557d6f30d2edff15
      case inputOptions(MenuPanelCorner)
      case app
 diff --git a/Tinycast/Resources/Localizable.xcstrings b/Tinycast/Resources/Localizable.xcstrings
-index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d39082bb8 100644
+index daefa9e682cf02ec848a8bff5c2268536c635b11..14d7815b9327e1b52bcc52195c48f473e2586113 100644
 --- a/Tinycast/Resources/Localizable.xcstrings
 +++ b/Tinycast/Resources/Localizable.xcstrings
 @@ -617,6 +617,184 @@
@@ -2815,7 +2815,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "%@: %@ Plus %lld more." : {
        "localizations" : {
          "de" : {
-@@ -6456,6 +7272,362 @@
+@@ -6634,6 +7450,362 @@
          }
        }
      },
@@ -3178,7 +3178,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "%lld custom commands" : {
        "localizations" : {
          "de" : {
-@@ -10195,6 +11367,184 @@
+@@ -10373,6 +11545,184 @@
          }
        }
      },
@@ -3363,7 +3363,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "%lld notes" : {
        "localizations" : {
          "de" : {
-@@ -10431,12 +11781,12 @@
+@@ -10609,12 +11959,12 @@
          }
        }
      },
@@ -3378,7 +3378,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
            },
            "substitutions" : {
              "n" : {
-@@ -10447,13 +11797,13 @@
+@@ -10625,13 +11975,13 @@
                    "one" : {
                      "stringUnit" : {
                        "state" : "translated",
@@ -3394,7 +3394,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
                      }
                    }
                  }
-@@ -10464,7 +11814,7 @@
+@@ -10642,7 +11992,7 @@
          "en" : {
            "stringUnit" : {
              "state" : "translated",
@@ -3403,7 +3403,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
            },
            "substitutions" : {
              "n" : {
-@@ -10475,13 +11825,13 @@
+@@ -10653,13 +12003,13 @@
                    "one" : {
                      "stringUnit" : {
                        "state" : "translated",
@@ -3419,7 +3419,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
                      }
                    }
                  }
-@@ -10492,7 +11842,7 @@
+@@ -10670,7 +12020,7 @@
          "es" : {
            "stringUnit" : {
              "state" : "translated",
@@ -3428,7 +3428,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
            },
            "substitutions" : {
              "n" : {
-@@ -10503,19 +11853,19 @@
+@@ -10681,19 +12031,19 @@
                    "many" : {
                      "stringUnit" : {
                        "state" : "translated",
@@ -3451,7 +3451,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
                      }
                    }
                  }
-@@ -10526,7 +11876,7 @@
+@@ -10704,7 +12054,7 @@
          "fr" : {
            "stringUnit" : {
              "state" : "translated",
@@ -3460,7 +3460,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
            },
            "substitutions" : {
              "n" : {
-@@ -10537,19 +11887,19 @@
+@@ -10715,19 +12065,19 @@
                    "many" : {
                      "stringUnit" : {
                        "state" : "translated",
@@ -3483,7 +3483,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
                      }
                    }
                  }
-@@ -10560,7 +11910,7 @@
+@@ -10738,7 +12088,7 @@
          "ja" : {
            "stringUnit" : {
              "state" : "translated",
@@ -3492,7 +3492,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
            },
            "substitutions" : {
              "n" : {
-@@ -10571,7 +11921,7 @@
+@@ -10749,7 +12099,7 @@
                    "other" : {
                      "stringUnit" : {
                        "state" : "translated",
@@ -3501,7 +3501,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
                      }
                    }
                  }
-@@ -10582,7 +11932,7 @@
+@@ -10760,7 +12110,7 @@
          "ko" : {
            "stringUnit" : {
              "state" : "translated",
@@ -3510,7 +3510,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
            },
            "substitutions" : {
              "n" : {
-@@ -10604,7 +11954,7 @@
+@@ -10782,7 +12132,7 @@
          "pt" : {
            "stringUnit" : {
              "state" : "translated",
@@ -3519,7 +3519,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
            },
            "substitutions" : {
              "n" : {
-@@ -10615,19 +11965,19 @@
+@@ -10793,19 +12143,19 @@
                    "many" : {
                      "stringUnit" : {
                        "state" : "translated",
@@ -3542,7 +3542,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
                      }
                    }
                  }
-@@ -10638,7 +11988,7 @@
+@@ -10816,7 +12166,7 @@
          "ru" : {
            "stringUnit" : {
              "state" : "translated",
@@ -3551,7 +3551,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
            },
            "substitutions" : {
              "n" : {
-@@ -10649,25 +11999,25 @@
+@@ -10827,25 +12177,25 @@
                    "few" : {
                      "stringUnit" : {
                        "state" : "translated",
@@ -3581,7 +3581,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
                      }
                    }
                  }
-@@ -10678,7 +12028,7 @@
+@@ -10856,7 +12206,7 @@
          "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
@@ -3590,7 +3590,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
            },
            "substitutions" : {
              "n" : {
-@@ -10689,7 +12039,7 @@
+@@ -10867,7 +12217,7 @@
                    "other" : {
                      "stringUnit" : {
                        "state" : "translated",
@@ -3599,7 +3599,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
                      }
                    }
                  }
-@@ -10699,12 +12049,12 @@
+@@ -10877,12 +12227,12 @@
          }
        }
      },
@@ -3614,7 +3614,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
            },
            "substitutions" : {
              "n" : {
-@@ -10715,13 +12065,13 @@
+@@ -10893,13 +12243,13 @@
                    "one" : {
                      "stringUnit" : {
                        "state" : "translated",
@@ -3630,7 +3630,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
                      }
                    }
                  }
-@@ -10732,7 +12082,7 @@
+@@ -10910,7 +12260,7 @@
          "en" : {
            "stringUnit" : {
              "state" : "translated",
@@ -3639,7 +3639,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
            },
            "substitutions" : {
              "n" : {
-@@ -10743,13 +12093,13 @@
+@@ -10921,13 +12271,13 @@
                    "one" : {
                      "stringUnit" : {
                        "state" : "translated",
@@ -3655,7 +3655,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
                      }
                    }
                  }
-@@ -10760,7 +12110,7 @@
+@@ -10938,7 +12288,7 @@
          "es" : {
            "stringUnit" : {
              "state" : "translated",
@@ -3664,7 +3664,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
            },
            "substitutions" : {
              "n" : {
-@@ -10771,19 +12121,19 @@
+@@ -10949,19 +12299,19 @@
                    "many" : {
                      "stringUnit" : {
                        "state" : "translated",
@@ -3687,7 +3687,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
                      }
                    }
                  }
-@@ -10794,7 +12144,7 @@
+@@ -10972,7 +12322,7 @@
          "fr" : {
            "stringUnit" : {
              "state" : "translated",
@@ -3696,7 +3696,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
            },
            "substitutions" : {
              "n" : {
-@@ -10805,19 +12155,19 @@
+@@ -10983,19 +12333,19 @@
                    "many" : {
                      "stringUnit" : {
                        "state" : "translated",
@@ -3719,7 +3719,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
                      }
                    }
                  }
-@@ -10828,7 +12178,7 @@
+@@ -11006,7 +12356,7 @@
          "ja" : {
            "stringUnit" : {
              "state" : "translated",
@@ -3728,7 +3728,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
            },
            "substitutions" : {
              "n" : {
-@@ -10839,7 +12189,7 @@
+@@ -11017,7 +12367,7 @@
                    "other" : {
                      "stringUnit" : {
                        "state" : "translated",
@@ -3737,7 +3737,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
                      }
                    }
                  }
-@@ -10850,7 +12200,7 @@
+@@ -11028,7 +12378,7 @@
          "ko" : {
            "stringUnit" : {
              "state" : "translated",
@@ -3746,7 +3746,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
            },
            "substitutions" : {
              "n" : {
-@@ -10872,7 +12222,7 @@
+@@ -11050,7 +12400,7 @@
          "pt" : {
            "stringUnit" : {
              "state" : "translated",
@@ -3755,7 +3755,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
            },
            "substitutions" : {
              "n" : {
-@@ -10883,19 +12233,19 @@
+@@ -11061,19 +12411,19 @@
                    "many" : {
                      "stringUnit" : {
                        "state" : "translated",
@@ -3778,7 +3778,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
                      }
                    }
                  }
-@@ -10906,7 +12256,7 @@
+@@ -11084,7 +12434,7 @@
          "ru" : {
            "stringUnit" : {
              "state" : "translated",
@@ -3787,7 +3787,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
            },
            "substitutions" : {
              "n" : {
-@@ -10917,25 +12267,25 @@
+@@ -11095,25 +12445,25 @@
                    "few" : {
                      "stringUnit" : {
                        "state" : "translated",
@@ -3817,7 +3817,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
                      }
                    }
                  }
-@@ -10946,7 +12296,7 @@
+@@ -11124,7 +12474,7 @@
          "zh-Hans" : {
            "stringUnit" : {
              "state" : "translated",
@@ -3826,7 +3826,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
            },
            "substitutions" : {
              "n" : {
-@@ -10957,7 +12307,7 @@
+@@ -11135,7 +12485,7 @@
                    "other" : {
                      "stringUnit" : {
                        "state" : "translated",
@@ -3835,7 +3835,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
                      }
                    }
                  }
-@@ -10967,12 +12317,12 @@
+@@ -11145,12 +12495,12 @@
          }
        }
      },
@@ -3850,7 +3850,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
            },
            "substitutions" : {
              "n" : {
-@@ -11000,7 +12350,7 @@
+@@ -11178,7 +12528,7 @@
          "en" : {
            "stringUnit" : {
              "state" : "translated",
@@ -3859,7 +3859,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
            },
            "substitutions" : {
              "n" : {
-@@ -11028,7 +12378,7 @@
+@@ -11206,7 +12556,7 @@
          "es" : {
            "stringUnit" : {
              "state" : "translated",
@@ -3868,7 +3868,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
            },
            "substitutions" : {
              "n" : {
-@@ -11062,7 +12412,275 @@
+@@ -11240,7 +12590,275 @@
          "fr" : {
            "stringUnit" : {
              "state" : "translated",
@@ -4145,7 +4145,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
            },
            "substitutions" : {
              "n" : {
-@@ -13251,6 +14869,362 @@
+@@ -13429,6 +15047,362 @@
          }
        }
      },
@@ -4508,7 +4508,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "%lld tools" : {
        "localizations" : {
          "de" : {
-@@ -16020,6 +17994,58 @@
+@@ -16198,6 +18172,58 @@
          }
        }
      },
@@ -4567,7 +4567,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "A key is already stored in Keychain" : {
        "localizations" : {
          "de" : {
-@@ -16124,6 +18150,58 @@
+@@ -16302,6 +18328,58 @@
          }
        }
      },
@@ -4626,7 +4626,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "A name is letters, digits and underscores, and does not start with a digit." : {
        "localizations" : {
          "de" : {
-@@ -16228,6 +18306,58 @@
+@@ -16406,6 +18484,58 @@
          }
        }
      },
@@ -4685,7 +4685,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "A notice when a limit reaches 80 or 95 percent, and when a nearly spent one resets." : {
        "localizations" : {
          "de" : {
-@@ -17841,6 +19971,58 @@
+@@ -18019,6 +20149,58 @@
          }
        }
      },
@@ -4744,7 +4744,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "About Tinycast" : {
        "localizations" : {
          "de" : {
-@@ -18205,6 +20387,59 @@
+@@ -18383,6 +20565,59 @@
          }
        }
      },
@@ -4804,7 +4804,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Actions" : {
        "localizations" : {
          "de" : {
-@@ -20175,6 +22410,58 @@
+@@ -20353,6 +22588,58 @@
          }
        }
      },
@@ -4863,7 +4863,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Add to Favorites" : {
        "localizations" : {
          "de" : {
-@@ -21365,6 +23652,58 @@
+@@ -21543,6 +23830,58 @@
          }
        }
      },
@@ -4922,7 +4922,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "All Types" : {
        "localizations" : {
          "de" : {
-@@ -22457,6 +24796,110 @@
+@@ -22635,6 +24974,110 @@
          }
        }
      },
@@ -5033,7 +5033,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Always Allow" : {
        "comment" : "MCP trust level",
        "localizations" : {
-@@ -22926,6 +25369,58 @@
+@@ -23104,6 +25547,58 @@
          }
        }
      },
@@ -5092,7 +5092,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Another sign-in is still waiting. Finish it first." : {
        "localizations" : {
          "de" : {
-@@ -24769,6 +27264,58 @@
+@@ -24947,6 +27442,58 @@
          }
        }
      },
@@ -5151,7 +5151,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Argument" : {
        "localizations" : {
          "de" : {
-@@ -26960,6 +29507,58 @@
+@@ -27138,6 +29685,58 @@
          }
        }
      },
@@ -5210,7 +5210,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Available models" : {
        "localizations" : {
          "de" : {
-@@ -27064,6 +29663,214 @@
+@@ -27242,6 +29841,214 @@
          }
        }
      },
@@ -5425,7 +5425,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Backup" : {
        "localizations" : {
          "de" : {
-@@ -28574,6 +31381,214 @@
+@@ -28752,6 +31559,214 @@
          }
        }
      },
@@ -5640,7 +5640,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Built into macOS: nothing to download, words appear as you speak." : {
        "localizations" : {
          "de" : {
-@@ -28730,6 +31745,58 @@
+@@ -28908,6 +31923,58 @@
          }
        }
      },
@@ -5699,7 +5699,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Checking Apple's speech model…" : {
        "localizations" : {
          "de" : {
-@@ -30358,6 +33425,58 @@
+@@ -30536,6 +33603,58 @@
          }
        }
      },
@@ -5758,7 +5758,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Camera Preview" : {
        "localizations" : {
          "de" : {
-@@ -31452,6 +34571,58 @@
+@@ -31630,6 +34749,58 @@
          }
        }
      },
@@ -5817,7 +5817,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Characters" : {
        "localizations" : {
          "de" : {
-@@ -32545,6 +35716,59 @@
+@@ -32723,6 +35894,59 @@
          }
        }
      },
@@ -5877,7 +5877,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Checking %@…" : {
        "localizations" : {
          "de" : {
-@@ -34938,6 +38162,163 @@
+@@ -35116,6 +38340,163 @@
          }
        }
      },
@@ -6041,7 +6041,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Clear" : {
        "localizations" : {
          "de" : {
-@@ -37436,6 +40817,58 @@
+@@ -37614,6 +40995,58 @@
          }
        }
      },
@@ -6100,7 +6100,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Color" : {
        "comment" : "Section header above a color result card in the launcher",
        "localizations" : {
-@@ -38220,6 +41653,110 @@
+@@ -38398,6 +41831,110 @@
          }
        }
      },
@@ -6211,7 +6211,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Compact" : {
        "comment" : "Launcher window mode option",
        "localizations" : {
-@@ -38429,6 +41966,110 @@
+@@ -38607,6 +42144,110 @@
          }
        }
      },
@@ -6322,7 +6322,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Configure AI" : {
        "localizations" : {
          "de" : {
-@@ -38533,6 +42174,58 @@
+@@ -38711,6 +42352,58 @@
          }
        }
      },
@@ -6381,7 +6381,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Configure Fallbacks…" : {
        "localizations" : {
          "de" : {
-@@ -38638,6 +42331,59 @@
+@@ -38816,6 +42509,59 @@
          }
        }
      },
@@ -6441,7 +6441,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Confirm before deleting" : {
        "localizations" : {
          "de" : {
-@@ -39159,6 +42905,110 @@
+@@ -39337,6 +43083,110 @@
          }
        }
      },
@@ -6552,7 +6552,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Connects to the network" : {
        "localizations" : {
          "de" : {
-@@ -40469,6 +44319,58 @@
+@@ -40647,6 +44497,58 @@
          }
        }
      },
@@ -6611,7 +6611,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Copy" : {
        "comment" : "Button: copy the result to the clipboard",
        "localizations" : {
-@@ -41934,6 +45836,58 @@
+@@ -42112,6 +46014,58 @@
          }
        }
      },
@@ -6670,7 +6670,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Couldn't Activate Menu Item" : {
        "localizations" : {
          "de" : {
-@@ -42558,6 +46512,58 @@
+@@ -42788,6 +46742,58 @@
          }
        }
      },
@@ -6729,7 +6729,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Couldn't import snippets: %@" : {
        "localizations" : {
          "de" : {
-@@ -42610,6 +46616,58 @@
+@@ -42840,6 +46846,58 @@
          }
        }
      },
@@ -6788,7 +6788,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Couldn't open Settings" : {
        "localizations" : {
          "de" : {
-@@ -42818,6 +46876,58 @@
+@@ -43100,6 +47158,58 @@
          }
        }
      },
@@ -6847,7 +6847,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Couldn't read usage" : {
        "localizations" : {
          "de" : {
-@@ -43182,6 +47292,58 @@
+@@ -43464,6 +47574,58 @@
          }
        }
      },
@@ -6906,7 +6906,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Couldn't write the backup file." : {
        "localizations" : {
          "de" : {
-@@ -45734,6 +49896,110 @@
+@@ -46016,6 +50178,110 @@
          }
        }
      },
@@ -7017,7 +7017,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Customize %@" : {
        "localizations" : {
          "de" : {
-@@ -48288,6 +52554,58 @@
+@@ -48570,6 +52836,58 @@
          }
        }
      },
@@ -7076,7 +7076,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Diagnostics…" : {
        "localizations" : {
          "de" : {
-@@ -48757,6 +53075,58 @@
+@@ -49039,6 +53357,58 @@
          }
        }
      },
@@ -7135,7 +7135,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Disable or change it where it’s assigned to use it in Tinycast." : {
        "localizations" : {
          "de" : {
-@@ -49651,6 +54021,58 @@
+@@ -49933,6 +54303,58 @@
          }
        }
      },
@@ -7194,7 +7194,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Download the dictation model in Settings first" : {
        "localizations" : {
          "de" : {
-@@ -49963,6 +54385,59 @@
+@@ -50245,6 +54667,59 @@
          }
        }
      },
@@ -7254,7 +7254,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Duplicate" : {
        "localizations" : {
          "de" : {
-@@ -50900,6 +55375,58 @@
+@@ -51182,6 +55657,58 @@
          }
        }
      },
@@ -7313,7 +7313,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Edit…" : {
        "localizations" : {
          "de" : {
-@@ -51525,6 +56052,59 @@
+@@ -51807,6 +56334,59 @@
          }
        }
      },
@@ -7373,7 +7373,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Enable %@" : {
        "comment" : "Switch title; %@ is a settings section name like “Applications”",
        "localizations" : {
-@@ -51734,6 +56314,58 @@
+@@ -52016,6 +56596,58 @@
          }
        }
      },
@@ -7432,7 +7432,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Enable Clipboard History" : {
        "localizations" : {
          "de" : {
-@@ -52514,6 +57146,110 @@
+@@ -52796,6 +57428,110 @@
          }
        }
      },
@@ -7543,7 +7543,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Enable navigation" : {
        "localizations" : {
          "de" : {
-@@ -54701,6 +59437,59 @@
+@@ -54983,6 +59719,59 @@
          }
        }
      },
@@ -7603,7 +7603,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Every past calculation goes. This can't be undone." : {
        "localizations" : {
          "de" : {
-@@ -54909,6 +59698,58 @@
+@@ -55191,6 +59980,58 @@
          }
        }
      },
@@ -7662,7 +7662,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Everything on your Mac, one keystroke away." : {
        "localizations" : {
          "de" : {
-@@ -56026,6 +60867,58 @@
+@@ -56308,6 +61149,58 @@
          }
        }
      },
@@ -7721,7 +7721,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Extensions" : {
        "localizations" : {
          "de" : {
-@@ -56078,6 +60971,162 @@
+@@ -56360,6 +61253,162 @@
          }
        }
      },
@@ -7884,7 +7884,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Extra high" : {
        "localizations" : {
          "de" : {
-@@ -57173,6 +62222,59 @@
+@@ -57455,6 +62504,59 @@
          }
        }
      },
@@ -7944,7 +7944,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Filter by category  ⌘P" : {
        "localizations" : {
          "de" : {
-@@ -57278,6 +62380,58 @@
+@@ -57560,6 +62662,58 @@
          }
        }
      },
@@ -8003,7 +8003,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Filter files and folders by name…" : {
        "localizations" : {
          "de" : {
-@@ -57382,6 +62536,58 @@
+@@ -57664,6 +62818,58 @@
          }
        }
      },
@@ -8062,7 +8062,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Find a model" : {
        "localizations" : {
          "de" : {
-@@ -58006,6 +63212,58 @@
+@@ -58288,6 +63494,58 @@
          }
        }
      },
@@ -8121,7 +8121,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Fix Grammar" : {
        "localizations" : {
          "de" : {
-@@ -59205,6 +64463,116 @@
+@@ -59487,6 +64745,116 @@
          }
        }
      },
@@ -8238,7 +8238,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Fourths" : {
        "localizations" : {
          "de" : {
-@@ -59569,6 +64937,58 @@
+@@ -59851,6 +65219,58 @@
          }
        }
      },
@@ -8297,7 +8297,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Gap between windows" : {
        "localizations" : {
          "de" : {
-@@ -60090,6 +65510,110 @@
+@@ -60372,6 +65792,110 @@
          }
        }
      },
@@ -8408,7 +8408,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Grant Access" : {
        "localizations" : {
          "de" : {
-@@ -60665,6 +66189,58 @@
+@@ -60947,6 +66471,58 @@
          }
        }
      },
@@ -8467,7 +8467,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Header" : {
        "comment" : "HTTP header authentication mode, and the header-name field label",
        "localizations" : {
-@@ -60979,6 +66555,58 @@
+@@ -61261,6 +66837,58 @@
          }
        }
      },
@@ -8526,7 +8526,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Height" : {
        "localizations" : {
          "de" : {
-@@ -61396,6 +67024,58 @@
+@@ -61678,6 +67306,58 @@
          }
        }
      },
@@ -8585,7 +8585,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Hide" : {
        "localizations" : {
          "de" : {
-@@ -61500,6 +67180,58 @@
+@@ -61782,6 +67462,58 @@
          }
        }
      },
@@ -8644,7 +8644,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Hide All" : {
        "localizations" : {
          "de" : {
-@@ -62593,6 +68325,58 @@
+@@ -62875,6 +68607,58 @@
          }
        }
      },
@@ -8703,7 +8703,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Home folder" : {
        "localizations" : {
          "de" : {
-@@ -62645,6 +68429,58 @@
+@@ -62927,6 +68711,58 @@
          }
        }
      },
@@ -8762,7 +8762,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Horizontal offset" : {
        "localizations" : {
          "de" : {
-@@ -62801,6 +68637,58 @@
+@@ -63083,6 +68919,58 @@
          }
        }
      },
@@ -8821,7 +8821,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Hyper Key" : {
        "localizations" : {
          "de" : {
-@@ -62905,6 +68793,58 @@
+@@ -63187,6 +69075,58 @@
          }
        }
      },
@@ -8880,7 +8880,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Icon" : {
        "localizations" : {
          "de" : {
-@@ -63113,6 +69053,58 @@
+@@ -63395,6 +69335,58 @@
          }
        }
      },
@@ -8939,7 +8939,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Ignore Patterns" : {
        "localizations" : {
          "de" : {
-@@ -63761,6 +69753,111 @@
+@@ -64043,6 +70035,111 @@
          }
        }
      },
@@ -9051,7 +9051,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Import Backup" : {
        "localizations" : {
          "de" : {
-@@ -64779,6 +70876,184 @@
+@@ -65061,6 +71158,184 @@
          }
        }
      },
@@ -9236,7 +9236,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Imported %lld quicklinks." : {
        "localizations" : {
          "de" : {
-@@ -65403,6 +71678,64 @@
+@@ -65685,6 +71960,64 @@
          }
        }
      },
@@ -9301,7 +9301,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Imported commands run these files with your user account. Only import scripts you trust." : {
        "localizations" : {
          "de" : {
-@@ -65455,6 +71788,64 @@
+@@ -65737,6 +72070,64 @@
          }
        }
      },
@@ -9366,7 +9366,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Importing…" : {
        "comment" : "Onboarding button while importing",
        "localizations" : {
-@@ -66236,6 +72627,58 @@
+@@ -66518,6 +72909,58 @@
          }
        }
      },
@@ -9425,7 +9425,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Information" : {
        "localizations" : {
          "de" : {
-@@ -66600,6 +73043,58 @@
+@@ -66882,6 +73325,58 @@
          }
        }
      },
@@ -9484,7 +9484,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Install %@ before using this model." : {
        "localizations" : {
          "de" : {
-@@ -66756,6 +73251,110 @@
+@@ -67038,6 +73533,110 @@
          }
        }
      },
@@ -9595,7 +9595,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Install the Codex CLI to use your Codex account." : {
        "localizations" : {
          "de" : {
-@@ -66860,6 +73459,111 @@
+@@ -67142,6 +73741,111 @@
          }
        }
      },
@@ -9707,7 +9707,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Installed command · %@" : {
        "localizations" : {
          "de" : {
-@@ -67016,6 +73720,162 @@
+@@ -67298,6 +74002,162 @@
          }
        }
      },
@@ -9870,7 +9870,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Install…" : {
        "localizations" : {
          "de" : {
-@@ -68004,6 +74864,58 @@
+@@ -68286,6 +75146,58 @@
          }
        }
      },
@@ -9929,7 +9929,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Join" : {
        "comment" : "Button that joins a video meeting",
        "localizations" : {
-@@ -69832,6 +76744,111 @@
+@@ -70114,6 +77026,111 @@
          }
        }
      },
@@ -10041,7 +10041,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Last reply" : {
        "localizations" : {
          "de" : {
-@@ -70093,6 +77110,58 @@
+@@ -70375,6 +77392,58 @@
          }
        }
      },
@@ -10100,7 +10100,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Launcher search still works." : {
        "localizations" : {
          "de" : {
-@@ -70822,6 +77891,58 @@
+@@ -71104,6 +78173,58 @@
          }
        }
      },
@@ -10159,7 +10159,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Let %@ run its tools?" : {
        "localizations" : {
          "de" : {
-@@ -71396,6 +78517,58 @@
+@@ -71678,6 +78799,58 @@
          }
        }
      },
@@ -10218,7 +10218,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Load shell environment" : {
        "localizations" : {
          "de" : {
-@@ -72020,6 +79193,58 @@
+@@ -72302,6 +79475,58 @@
          }
        }
      },
@@ -10277,7 +10277,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Looking up flight…" : {
        "localizations" : {
          "de" : {
-@@ -72801,6 +80026,58 @@
+@@ -73083,6 +80308,58 @@
          }
        }
      },
@@ -10336,7 +10336,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Match the first letter to the text before the cursor." : {
        "localizations" : {
          "de" : {
-@@ -73219,6 +80496,58 @@
+@@ -73501,6 +80778,58 @@
          }
        }
      },
@@ -10395,7 +10395,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Medium" : {
        "comment" : "How loose fuzzy matching is in launcher search",
        "localizations" : {
-@@ -77309,6 +84638,58 @@
+@@ -77591,6 +84920,58 @@
          }
        }
      },
@@ -10454,7 +10454,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Navigate back or close window" : {
        "localizations" : {
          "de" : {
-@@ -79079,6 +86460,58 @@
+@@ -79361,6 +86742,58 @@
          }
        }
      },
@@ -10513,7 +10513,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "No Disks to Eject" : {
        "localizations" : {
          "de" : {
-@@ -79443,6 +86876,58 @@
+@@ -79725,6 +87158,58 @@
          }
        }
      },
@@ -10572,7 +10572,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "No Raycast script commands were found in this folder." : {
        "localizations" : {
          "de" : {
-@@ -79963,6 +87448,58 @@
+@@ -80245,6 +87730,58 @@
          }
        }
      },
@@ -10631,7 +10631,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "No calculations yet" : {
        "localizations" : {
          "de" : {
-@@ -80691,6 +88228,58 @@
+@@ -80973,6 +88510,58 @@
          }
        }
      },
@@ -10690,7 +10690,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "No external providers ready" : {
        "localizations" : {
          "de" : {
-@@ -81055,6 +88644,58 @@
+@@ -81337,6 +88926,58 @@
          }
        }
      },
@@ -10749,7 +10749,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "No internet connection." : {
        "localizations" : {
          "de" : {
-@@ -82199,6 +89840,58 @@
+@@ -82481,6 +90122,58 @@
          }
        }
      },
@@ -10808,7 +10808,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "No plan limits to show" : {
        "localizations" : {
          "de" : {
-@@ -82511,6 +90204,58 @@
+@@ -82793,6 +90486,58 @@
          }
        }
      },
@@ -10867,7 +10867,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "No room to go back to" : {
        "localizations" : {
          "de" : {
-@@ -82719,6 +90464,58 @@
+@@ -83001,6 +90746,58 @@
          }
        }
      },
@@ -10926,7 +10926,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "No text found" : {
        "localizations" : {
          "de" : {
-@@ -83187,6 +90984,58 @@
+@@ -83469,6 +91266,58 @@
          }
        }
      },
@@ -10985,7 +10985,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "None" : {
        "comment" : "No Hyper key selected; also a window-cycle option and an empty value",
        "localizations" : {
-@@ -83240,6 +91089,58 @@
+@@ -83522,6 +91371,58 @@
          }
        }
      },
@@ -11044,7 +11044,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "None needed locally" : {
        "localizations" : {
          "de" : {
-@@ -84647,6 +92548,58 @@
+@@ -84929,6 +92830,58 @@
          }
        }
      },
@@ -11103,7 +11103,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Nothing here yet" : {
        "localizations" : {
          "de" : {
-@@ -84751,6 +92704,58 @@
+@@ -85033,6 +92986,58 @@
          }
        }
      },
@@ -11162,7 +11162,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Nothing is loaded or sent while it is off." : {
        "localizations" : {
          "de" : {
-@@ -84907,6 +92912,58 @@
+@@ -85189,6 +93194,58 @@
          }
        }
      },
@@ -11221,7 +11221,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Nothing on this Mac would open %@." : {
        "localizations" : {
          "de" : {
-@@ -85323,6 +93380,110 @@
+@@ -85605,6 +93662,110 @@
          }
        }
      },
@@ -11332,7 +11332,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Nothing to import from this file." : {
        "localizations" : {
          "de" : {
-@@ -85531,6 +93692,58 @@
+@@ -85813,6 +93974,58 @@
          }
        }
      },
@@ -11391,7 +11391,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Nothing to show yet." : {
        "localizations" : {
          "de" : {
-@@ -85791,6 +94004,58 @@
+@@ -86073,6 +94286,58 @@
          }
        }
      },
@@ -11450,7 +11450,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Notification Center did not allow a notification to be dismissed." : {
        "localizations" : {
          "de" : {
-@@ -86208,6 +94473,58 @@
+@@ -86490,6 +94755,58 @@
          }
        }
      },
@@ -11509,7 +11509,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Off" : {
        "comment" : "Hyper Key status",
        "localizations" : {
-@@ -86677,6 +94994,59 @@
+@@ -86959,6 +95276,59 @@
          }
        }
      },
@@ -11569,7 +11569,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "On This Mac" : {
        "localizations" : {
          "de" : {
-@@ -89331,6 +97701,58 @@
+@@ -89613,6 +97983,58 @@
          }
        }
      },
@@ -11628,7 +11628,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Open “%@” settings" : {
        "localizations" : {
          "de" : {
-@@ -89851,6 +98273,58 @@
+@@ -90133,6 +98555,58 @@
          }
        }
      },
@@ -11687,7 +11687,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Opens items in other applications" : {
        "localizations" : {
          "de" : {
-@@ -90945,6 +99419,58 @@
+@@ -91227,6 +99701,58 @@
          }
        }
      },
@@ -11746,7 +11746,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Page" : {
        "localizations" : {
          "de" : {
-@@ -92300,6 +100826,58 @@
+@@ -92582,6 +101108,58 @@
          }
        }
      },
@@ -11805,7 +11805,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Permissions" : {
        "localizations" : {
          "de" : {
-@@ -93237,6 +101815,58 @@
+@@ -93519,6 +102097,58 @@
          }
        }
      },
@@ -11864,7 +11864,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Pop to Root Search" : {
        "localizations" : {
          "de" : {
-@@ -94561,6 +103191,58 @@
+@@ -94843,6 +103473,58 @@
          }
        }
      },
@@ -11923,7 +11923,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Probably %@." : {
        "localizations" : {
          "de" : {
-@@ -96689,6 +105371,162 @@
+@@ -96971,6 +105653,162 @@
          }
        }
      },
@@ -12086,7 +12086,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Reading list" : {
        "localizations" : {
          "de" : {
-@@ -97419,6 +106257,58 @@
+@@ -97701,6 +106539,58 @@
          }
        }
      },
@@ -12145,7 +12145,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Reasonable Size" : {
        "localizations" : {
          "de" : {
-@@ -97837,6 +106727,236 @@
+@@ -98119,6 +107009,236 @@
          }
        }
      },
@@ -12382,7 +12382,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Recognized on this Mac while idle." : {
        "localizations" : {
          "de" : {
-@@ -98202,6 +107322,59 @@
+@@ -98484,6 +107604,59 @@
          }
        }
      },
@@ -12442,7 +12442,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Refresh to try again" : {
        "localizations" : {
          "de" : {
-@@ -98254,6 +107427,58 @@
+@@ -98536,6 +107709,58 @@
          }
        }
      },
@@ -12501,7 +12501,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Regenerate Response" : {
        "localizations" : {
          "de" : {
-@@ -98306,6 +107531,58 @@
+@@ -98588,6 +107813,58 @@
          }
        }
      },
@@ -12560,7 +12560,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Relaunch" : {
        "localizations" : {
          "de" : {
-@@ -99866,6 +109143,58 @@
+@@ -100148,6 +109425,58 @@
          }
        }
      },
@@ -12619,7 +12619,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Removes every entry except pinned ones." : {
        "localizations" : {
          "de" : {
-@@ -99970,6 +109299,58 @@
+@@ -100252,6 +109581,58 @@
          }
        }
      },
@@ -12678,7 +12678,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Remove…" : {
        "localizations" : {
          "de" : {
-@@ -100825,6 +110206,58 @@
+@@ -101107,6 +110488,58 @@
          }
        }
      },
@@ -12737,7 +12737,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Request Headers" : {
        "localizations" : {
          "de" : {
-@@ -101033,6 +110466,59 @@
+@@ -101315,6 +110748,59 @@
          }
        }
      },
@@ -12797,7 +12797,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Required. Shown in the library and launcher." : {
        "localizations" : {
          "de" : {
-@@ -103485,6 +112971,58 @@
+@@ -103767,6 +113253,58 @@
          }
        }
      },
@@ -12856,7 +12856,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Run in %@" : {
        "localizations" : {
          "de" : {
-@@ -105254,6 +114792,58 @@
+@@ -105536,6 +115074,58 @@
          }
        }
      },
@@ -12915,7 +12915,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Search Files" : {
        "localizations" : {
          "de" : {
-@@ -106398,6 +115988,110 @@
+@@ -106680,6 +116270,110 @@
          }
        }
      },
@@ -13026,7 +13026,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Search files and folders…" : {
        "localizations" : {
          "de" : {
-@@ -106502,6 +116196,58 @@
+@@ -106784,6 +116478,58 @@
          }
        }
      },
@@ -13085,7 +13085,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Search for apps and commands…" : {
        "localizations" : {
          "de" : {
-@@ -107074,6 +116820,58 @@
+@@ -107356,6 +117102,58 @@
          }
        }
      },
@@ -13144,7 +13144,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Search system actions…" : {
        "localizations" : {
          "de" : {
-@@ -107542,6 +117340,58 @@
+@@ -107824,6 +117622,58 @@
          }
        }
      },
@@ -13203,7 +13203,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Search…" : {
        "localizations" : {
          "de" : {
-@@ -108374,6 +118224,58 @@
+@@ -108656,6 +118506,58 @@
          }
        }
      },
@@ -13262,7 +13262,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Send" : {
        "comment" : "Quick AI primary action: send the message",
        "localizations" : {
-@@ -109832,6 +119734,58 @@
+@@ -110114,6 +120016,58 @@
          }
        }
      },
@@ -13321,7 +13321,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Shapes & Punctuation" : {
        "localizations" : {
          "de" : {
-@@ -112225,6 +122179,110 @@
+@@ -112507,6 +122461,110 @@
          }
        }
      },
@@ -13432,7 +13432,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Shown below every search as “Use … with”. Includes quicklinks with an {argument}." : {
        "localizations" : {
          "de" : {
-@@ -115308,6 +125366,58 @@
+@@ -115590,6 +125648,58 @@
          }
        }
      },
@@ -13491,7 +13491,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Start this chat from a preset" : {
        "localizations" : {
          "de" : {
-@@ -115412,6 +125522,58 @@
+@@ -115694,6 +125804,58 @@
          }
        }
      },
@@ -13550,7 +13550,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Status" : {
        "localizations" : {
          "de" : {
-@@ -116066,6 +126228,58 @@
+@@ -116348,6 +126510,58 @@
          }
        }
      },
@@ -13609,7 +13609,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Stored in Keychain" : {
        "localizations" : {
          "de" : {
-@@ -116274,6 +126488,58 @@
+@@ -116556,6 +126770,58 @@
          }
        }
      },
@@ -13668,7 +13668,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Suggested replies" : {
        "localizations" : {
          "de" : {
-@@ -118357,6 +128623,59 @@
+@@ -118639,6 +128905,59 @@
          }
        }
      },
@@ -13728,7 +13728,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Take Photo" : {
        "localizations" : {
          "de" : {
-@@ -118930,6 +129249,58 @@
+@@ -119212,6 +129531,58 @@
          }
        }
      },
@@ -13787,7 +13787,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Text Only" : {
        "localizations" : {
          "de" : {
-@@ -118982,6 +129353,111 @@
+@@ -119264,6 +129635,111 @@
          }
        }
      },
@@ -13899,7 +13899,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "That Mac stops using iCloud Sync until it's turned on there again. Its own data stays." : {
        "localizations" : {
          "de" : {
-@@ -119138,6 +129614,110 @@
+@@ -119420,6 +129896,110 @@
          }
        }
      },
@@ -14010,7 +14010,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "That file could not be read." : {
        "localizations" : {
          "de" : {
-@@ -119398,6 +129978,58 @@
+@@ -119680,6 +130260,58 @@
          }
        }
      },
@@ -14069,7 +14069,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "That selection is too long to work on." : {
        "localizations" : {
          "de" : {
-@@ -119502,6 +130134,184 @@
+@@ -119784,6 +130416,184 @@
          }
        }
      },
@@ -14254,7 +14254,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "The API key could not be read from Keychain." : {
        "localizations" : {
          "de" : {
-@@ -119814,6 +130624,58 @@
+@@ -120096,6 +130906,58 @@
          }
        }
      },
@@ -14313,7 +14313,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "The Raycast export could not be read." : {
        "localizations" : {
          "de" : {
-@@ -121172,6 +132034,110 @@
+@@ -121454,6 +132316,110 @@
          }
        }
      },
@@ -14424,7 +14424,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "The folder the command starts in. Leave empty for your home folder." : {
        "localizations" : {
          "de" : {
-@@ -121796,6 +132762,58 @@
+@@ -122078,6 +133044,58 @@
          }
        }
      },
@@ -14483,7 +14483,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "The microphone did not confirm the mute change. Try again." : {
        "localizations" : {
          "de" : {
-@@ -122212,6 +133230,58 @@
+@@ -122494,6 +133512,58 @@
          }
        }
      },
@@ -14542,7 +14542,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "The note file is outside the notes folder. (%@)" : {
        "localizations" : {
          "de" : {
-@@ -123460,6 +134530,58 @@
+@@ -123742,6 +134812,58 @@
          }
        }
      },
@@ -14601,7 +14601,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "The server could not be reached." : {
        "localizations" : {
          "de" : {
-@@ -126370,6 +137492,110 @@
+@@ -126652,6 +137774,110 @@
          }
        }
      },
@@ -14712,7 +14712,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "This command stopped." : {
        "localizations" : {
          "de" : {
-@@ -127150,6 +138376,58 @@
+@@ -127432,6 +138658,58 @@
          }
        }
      },
@@ -14771,7 +14771,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "This location no longer exists." : {
        "localizations" : {
          "de" : {
-@@ -127410,6 +138688,58 @@
+@@ -127692,6 +138970,58 @@
          }
        }
      },
@@ -14830,7 +14830,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "This model can't read PDFs. Switch model or paste the text." : {
        "localizations" : {
          "de" : {
-@@ -128088,6 +139418,59 @@
+@@ -128370,6 +139700,59 @@
          }
        }
      },
@@ -14890,7 +14890,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Tinycast %@" : {
        "localizations" : {
          "de" : {
-@@ -128406,6 +139789,58 @@
+@@ -128688,6 +140071,58 @@
          }
        }
      },
@@ -14949,7 +14949,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Tinycast can control only the apps you choose." : {
        "localizations" : {
          "de" : {
-@@ -130174,6 +141609,58 @@
+@@ -130456,6 +141891,58 @@
          }
        }
      },
@@ -15008,7 +15008,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Today" : {
        "comment" : "Show the next event any time today",
        "localizations" : {
-@@ -130748,6 +142235,58 @@
+@@ -131030,6 +142517,58 @@
          }
        }
      },
@@ -15067,7 +15067,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Tomorrow, %@" : {
        "comment" : "Day header followed by a short date",
        "localizations" : {
-@@ -131848,6 +143387,58 @@
+@@ -132130,6 +143669,58 @@
          }
        }
      },
@@ -15126,7 +15126,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Trash Emptied" : {
        "localizations" : {
          "de" : {
-@@ -133773,6 +145364,58 @@
+@@ -134055,6 +145646,58 @@
          }
        }
      },
@@ -15185,7 +15185,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Update Channel" : {
        "localizations" : {
          "de" : {
-@@ -134090,6 +145733,58 @@
+@@ -134372,6 +146015,58 @@
          }
        }
      },
@@ -15244,7 +15244,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Uninstall %@?" : {
        "localizations" : {
          "de" : {
-@@ -134194,6 +145889,58 @@
+@@ -134476,6 +146171,58 @@
          }
        }
      },
@@ -15303,7 +15303,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Uninstall “%@”?" : {
        "localizations" : {
          "de" : {
-@@ -135292,6 +147039,58 @@
+@@ -135574,6 +147321,58 @@
          }
        }
      },
@@ -15362,7 +15362,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Update failed" : {
        "localizations" : {
          "de" : {
-@@ -135553,6 +147352,58 @@
+@@ -135835,6 +147634,58 @@
          }
        }
      },
@@ -15421,7 +15421,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Upload" : {
        "localizations" : {
          "de" : {
-@@ -135919,6 +147770,58 @@
+@@ -136201,6 +148052,58 @@
          }
        }
      },
@@ -15480,7 +15480,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Use Tools" : {
        "localizations" : {
          "de" : {
-@@ -135971,6 +147874,58 @@
+@@ -136253,6 +148156,58 @@
          }
        }
      },
@@ -15539,7 +15539,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "Use one key to hold %@ together." : {
        "localizations" : {
          "de" : {
-@@ -138136,6 +150091,110 @@
+@@ -138418,6 +150373,110 @@
          }
        }
      },
@@ -15650,7 +15650,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "When finished" : {
        "localizations" : {
          "de" : {
-@@ -141081,542 +153140,839 @@
+@@ -141363,542 +153422,839 @@
          }
        }
      },
@@ -16587,7 +16587,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
        "localizations" : {
          "de" : {
            "stringUnit" : {
-@@ -141639,7 +153995,7 @@
+@@ -141921,7 +154277,7 @@
          "fr" : {
            "stringUnit" : {
              "state" : "translated",
@@ -16596,7 +16596,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
            }
          },
          "ja" : {
-@@ -141674,185 +154030,64 @@
+@@ -141956,185 +154312,64 @@
          }
        }
      },
@@ -16803,7 +16803,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
        "shouldTranslate" : false
      },
      "https://example.com" : {
-@@ -143486,6 +155721,58 @@
+@@ -143768,6 +156003,58 @@
          }
        }
      },
@@ -16862,7 +16862,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "reasoning-effort-high" : {
        "comment" : "Reasoning effort, not search sensitivity.",
        "localizations" : {
-@@ -144277,6 +156564,59 @@
+@@ -144559,6 +156846,59 @@
          }
        }
      },
@@ -16922,7 +16922,7 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "unknown" : {
        "comment" : "Fallback when a version number is unknown",
        "localizations" : {
-@@ -144493,6 +156833,64 @@
+@@ -144775,6 +157115,64 @@
          }
        }
      },
@@ -16987,6 +16987,13 @@ index c3fb5b2b5e09c66d30738a7cc0e45bab73b5262b..b3285532f878aaa45ec6c20c92788f9d
      "“%@” Failed" : {
        "localizations" : {
          "de" : {
+@@ -145616,4 +158014,4 @@
+     }
+   },
+   "version" : "1.0"
+-}
+\ No newline at end of file
++}
 diff --git a/Tinycast/Tinycast.entitlements b/Tinycast/Tinycast.entitlements
 index f5d4c705e92be71e93361ae41cfa79d3a88344b5..ed35d8f934ece12dc0e297d5739cccd91f53fe0a 100644
 --- a/Tinycast/Tinycast.entitlements
@@ -17141,7 +17148,7 @@ index cdd3edc551b789695856f41d1d76365d22d108dc..217d75de443279a853bc79a704c4d2cd
  [updates](features/updates.md) ·
  [support](features/support.md)
 diff --git a/docs/features/backup.md b/docs/features/backup.md
-index 1728912f2f3f1e6cd113316fc37401cc219e2374..a7d9eb336069af85badbe9329d8aaf4dd0afa35c 100644
+index ed5be992d31ab10cf1e2e15956e58fed405476f2..6eae97b42c0e8399941b1fc56fa16dba47e7530d 100644
 --- a/docs/features/backup.md
 +++ b/docs/features/backup.md
 @@ -19,8 +19,9 @@ forgotten.

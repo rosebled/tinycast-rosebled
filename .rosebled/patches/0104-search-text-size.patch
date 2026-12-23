@@ -166,10 +166,10 @@ index 87066ccde1331f46d9596981056491e924fb87e2..48ff03469b000feb45896bcf9551f656
              // Never branches on query — that tore down the field editor mid-keystroke once.
              .overlay {
 diff --git a/Tinycast/Resources/Localizable.xcstrings b/Tinycast/Resources/Localizable.xcstrings
-index 89f6fd01942b457343f35d8093edf545017f9ab9..bc91c1e324e44fb95cf56e9c729cf3278d93ce29 100644
+index e4560698b5031b649663d66b6574d4a622afc60e..3b0526a364497deac58b2ee8608a27ac220d89ff 100644
 --- a/Tinycast/Resources/Localizable.xcstrings
 +++ b/Tinycast/Resources/Localizable.xcstrings
-@@ -106762,6 +106762,58 @@
+@@ -107044,6 +107044,58 @@
          }
        }
      },
@@ -228,7 +228,7 @@ index 89f6fd01942b457343f35d8093edf545017f9ab9..bc91c1e324e44fb95cf56e9c729cf327
      "Search windows, or type an app to add…" : {
        "localizations" : {
          "de" : {
-@@ -113111,6 +113163,58 @@
+@@ -113393,6 +113445,58 @@
          }
        }
      },
@@ -287,7 +287,7 @@ index 89f6fd01942b457343f35d8093edf545017f9ab9..bc91c1e324e44fb95cf56e9c729cf327
      "Smaller and faster." : {
        "localizations" : {
          "de" : {
-@@ -123980,6 +124084,58 @@
+@@ -124262,6 +124366,58 @@
          }
        }
      },
