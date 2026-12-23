@@ -493,7 +493,7 @@ Duplicate resources and localization keys:
    *Done 2026-12-23 (stages a and b):* 0120 restores the runtime from `ba1faade` with the rename map
    above (snapshot SHA and map recorded in its README row); 0121 adds the hooks. Final upstream-file
    count for 0121, code only (`git diff --numstat` on upstream files, excluding the catalog, tests
-   and docs): **462 insertions and 90 deletions (552 lines) in 41 files**, plus 210 restored
+   and docs): **464 insertions and 90 deletions (554 lines) in 41 files**, plus 210 restored
    localization keys and 19 doc lines; biggest overruns are
    `RootPaletteView` (110+/9− vs 85) and `DialogView` (35+/18− vs 20, the header restructure), covered
    by shrinking `SettingsProcessController` (18+/2− vs 65), `SettingsSearchCatalog` (4+/2− vs 32),

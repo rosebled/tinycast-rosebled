@@ -12517,10 +12517,10 @@ index 0000000000000000000000000000000000000000..c3bec797dc42be3213bd126d0a904a70
 +}
 diff --git a/Tests/TinycastTests/Features/RaycastExtensions/RaycastFormStateTests.swift b/Tests/TinycastTests/Features/RaycastExtensions/RaycastFormStateTests.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..af427bed3ed2782febd978fad953b3651521b97c
+index 0000000000000000000000000000000000000000..434ee2826df11180fb70d63b4eeed443c2a7b7f0
 --- /dev/null
 +++ b/Tests/TinycastTests/Features/RaycastExtensions/RaycastFormStateTests.swift
-@@ -0,0 +1,41 @@
+@@ -0,0 +1,62 @@
 +import Foundation
 +import Testing
 +
@@ -12560,6 +12560,27 @@ index 0000000000000000000000000000000000000000..af427bed3ed2782febd978fad953b365
 +        palette.mode = .launcher
 +        palette.showsExtensionForm = true
 +        #expect(!palette.showsForm)
++    }
++
++    @MainActor @Test func syncLeavesTheNativeFormsFlagAlone() {
++        let palette = PaletteState()
++        // The native Form just set the flag; a late Raycast stop syncing `false` must not clear it.
++        palette.mode = .extensionCommand
++        palette.showsExtensionForm = true
++        RaycastExtensionCoordinator.syncFormFlag(on: palette, isForm: false)
++        #expect(palette.showsExtensionForm)
++
++        // In Raycast mode the sync owns the flag, in both directions.
++        palette.mode = .raycastExtensionCommand
++        RaycastExtensionCoordinator.syncFormFlag(on: palette, isForm: false)
++        #expect(!palette.showsExtensionForm)
++        RaycastExtensionCoordinator.syncFormFlag(on: palette, isForm: true)
++        #expect(palette.showsExtensionForm)
++
++        // Leaving to a non-extension mode still syncs, so a stale `true` never survives.
++        palette.mode = .launcher
++        RaycastExtensionCoordinator.syncFormFlag(on: palette, isForm: false)
++        #expect(!palette.showsExtensionForm)
 +    }
 +}
 diff --git a/Tests/TinycastTests/Features/RaycastExtensions/RaycastLauncherKindTests.swift b/Tests/TinycastTests/Features/RaycastExtensions/RaycastLauncherKindTests.swift
@@ -21875,10 +21896,10 @@ index 0000000000000000000000000000000000000000..b8012a16939b8e65f9eaa406dfe16b73
 +}
 diff --git a/Tinycast/Features/RaycastExtensions/Settings/RaycastExtensionsSettingsView.swift b/Tinycast/Features/RaycastExtensions/Settings/RaycastExtensionsSettingsView.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..8028bdcf66b30afd57093b7cb0ef056212712440
+index 0000000000000000000000000000000000000000..f7b258e26b1cf34c3d467c635d43b93eae680257
 --- /dev/null
 +++ b/Tinycast/Features/RaycastExtensions/Settings/RaycastExtensionsSettingsView.swift
-@@ -0,0 +1,1036 @@
+@@ -0,0 +1,1071 @@
 +import SwiftUI
 +
 +struct RaycastExtensionsSettingsView: View {
@@ -21911,10 +21932,129 @@ index 0000000000000000000000000000000000000000..8028bdcf66b30afd57093b7cb0ef0562
 +            keywords: ["clean up", "disk", "reclaim", "cache"])
 +    ]
 +
++    @State private var state = RaycastExtensionsSettingsState()
++
 +    var body: some View {
-+        Form { RaycastExtensionsSettingsSections() }
++        Form { RaycastExtensionsSettingsSections(state: state) }
 +            .formStyle(.grouped)
 +            .settingsScrollTarget(.extensions)
++            .modifier(RaycastExtensionsSettingsModifier(state: state))
++    }
++}
++
++/// The pane's panel and refresh state, shared by its sections and the modifier that presents
++/// for them, so each panel and task is registered once however the pane is embedded.
++@MainActor
++@Observable
++final class RaycastExtensionsSettingsState {
++    var expanded: String?
++    var filter = ""
++    var importCandidates: ImportCandidates?
++    var browsingStore = false
++    var storeInstall: ExtensionDeepLink.StoreInstall?
++    var installingFromGitHub = false
++    var error: String?
++    var updateError: String?
++    /// Extensions Raycast has built that aren't here yet, refreshed whenever the pane appears.
++    var pending: [RaycastImportCandidate] = []
++    /// What a bulk import is doing, so a thirty-item batch reports rather than going quiet.
++    var importProgress: (done: Int, total: Int)?
++    var importSummary: String?
++    /// What a cleanup would reclaim, rescanned whenever the installed set changes.
++    var reclaimable = ExtensionCleanup.Report()
++
++    /// Off-main: measuring walks a `node_modules`, which is tens of thousands of files.
++    func measureReclaimable(library: RaycastExtensionLibrary) async {
++        let installed = Set(library.installed.map(\.manifest.name))
++        let roots = ExtensionCleanup.defaultRoots()
++        reclaimable = await Task.detached(priority: .utility) {
++            ExtensionCleanup.reclaimable(installed: installed, in: roots)
++        }.value
++    }
++
++    func importAll(
++        _ chosen: [InstalledExtension], library: RaycastExtensionLibrary, core: AppCore
++    ) async {
++        error = nil
++        importSummary = nil
++        importProgress = (0, chosen.count)
++        let failed = await library.importAllFromRaycast(chosen) { done in
++            self.importProgress = (done, chosen.count)
++        }
++        importProgress = nil
++        await findPending(core: core, library: library)
++        let imported = chosen.count - failed.count
++        if failed.isEmpty {
++            importSummary = String(localized: "Imported \(imported) extensions.")
++        } else {
++            importSummary = String(localized: "Imported \(imported); \(failed.count) failed.")
++            error = String(localized: "Couldn't import \(failed.joined(separator: ", ")).")
++        }
++    }
++
++    func findPending(core: AppCore, library: RaycastExtensionLibrary) async {
++        guard core.settings.raycastExtensionsEnabled,
++            ExtensionCatalog.raycastExtensionsDirectory() != nil
++        else {
++            pending = []
++            return
++        }
++        pending = await library.raycastImportCandidates().filter { !$0.isInstalled }
++    }
++}
++
++/// The pane's panels, refresh tasks and focus handling, applied once to a single view
++/// (the Form, or the sections inside the native Form) rather than to every section.
++struct RaycastExtensionsSettingsModifier: ViewModifier {
++    @Bindable var state: RaycastExtensionsSettingsState
++    @Environment(AppCore.self) private var core
++    @Environment(RaycastExtensionLibrary.self) private var library
++    @Environment(SettingsNavigationState.self) private var navigation
++
++    func body(content: Content) -> some View {
++        content
++            .releasesFocusOnOutsideClick()
++            .onExitCommand { NSApp.keyWindow?.makeFirstResponder(nil) }
++            .onSubmit { NSApp.keyWindow?.makeFirstResponder(nil) }
++            // By item: `isPresented` builds the panel from a snapshot taken before the write.
++            .settingsEditorPanel(item: $state.importCandidates) { candidates in
++                ExtensionImportPanel(
++                    candidates: candidates.entries,
++                    onImport: { chosen in
++                        state.importCandidates = nil
++                        Task { await state.importAll(chosen, library: library, core: core) }
++                    },
++                    onCancel: { state.importCandidates = nil })
++            }
++            .settingsEditorPanel(isPresented: $state.browsingStore) {
++                ExtensionStorePanel(onClose: { state.browsingStore = false })
++            }
++            .settingsEditorPanel(item: $state.storeInstall) { install in
++                ExtensionStorePanel(storeInstall: install, onClose: { state.storeInstall = nil })
++            }
++            .settingsEditorPanel(isPresented: $state.installingFromGitHub) {
++                ExtensionGitHubPanel(onClose: { state.installingFromGitHub = false })
++            }
++            .onChange(of: navigation.scrollRequest, initial: true) {
++                if case .row(.extensionsInstalled, let name)? = navigation.scrollRequest?.target {
++                    (state.expanded, state.filter) = (name, "")
++                }
++            }
++            .onChange(of: core.pendingRaycastStoreInstall, initial: true) { _, request in
++                guard let request else { return }
++                state.storeInstall = request
++                core.pendingRaycastStoreInstall = nil
++            }
++            .onChange(of: library.installed.count) {
++                Task { await state.measureReclaimable(library: library) }
++            }
++            .onChange(of: library.catalogRevision) { Task { await library.rescan() } }
++            .task {
++                await library.refresh()
++                await state.measureReclaimable(library: library)
++                await state.findPending(core: core, library: library)
++                await library.checkForUpdates()
++            }
 +    }
 +}
 +
@@ -21922,22 +22062,7 @@ index 0000000000000000000000000000000000000000..8028bdcf66b30afd57093b7cb0ef0562
 +struct RaycastExtensionsSettingsSections: View {
 +    @Environment(AppCore.self) private var core
 +    @Environment(RaycastExtensionLibrary.self) private var library
-+    @Environment(SettingsNavigationState.self) private var navigation
-+    @State private var expanded: String?
-+    @State private var filter = ""
-+    @State private var importCandidates: ImportCandidates?
-+    @State private var browsingStore = false
-+    @State private var storeInstall: ExtensionDeepLink.StoreInstall?
-+    @State private var installingFromGitHub = false
-+    @State private var error: String?
-+    @State private var updateError: String?
-+    /// Extensions Raycast has built that aren't here yet, refreshed whenever the pane appears.
-+    @State private var pending: [RaycastImportCandidate] = []
-+    /// What a bulk import is doing, so a thirty-item batch reports rather than going quiet.
-+    @State private var importProgress: (done: Int, total: Int)?
-+    @State private var importSummary: String?
-+    /// What a cleanup would reclaim, rescanned whenever the installed set changes.
-+    @State private var reclaimable = ExtensionCleanup.Report()
++    @Bindable var state: RaycastExtensionsSettingsState
 +
 +    var body: some View {
 +        @Bindable var settings = core.settings
@@ -21966,46 +22091,6 @@ index 0000000000000000000000000000000000000000..8028bdcf66b30afd57093b7cb0ef0562
 +
 +            // Outside the enabled group: leftovers are on disk whether or not extensions are on.
 +            storage
-+        }
-+        .releasesFocusOnOutsideClick()
-+        .onExitCommand { NSApp.keyWindow?.makeFirstResponder(nil) }
-+        .onSubmit { NSApp.keyWindow?.makeFirstResponder(nil) }
-+        // By item: `isPresented` builds the panel from a snapshot taken before the write.
-+        .settingsEditorPanel(item: $importCandidates) { candidates in
-+            ExtensionImportPanel(
-+                candidates: candidates.entries,
-+                onImport: { chosen in
-+                    importCandidates = nil
-+                    Task { await importAll(chosen) }
-+                },
-+                onCancel: { importCandidates = nil })
-+        }
-+        .settingsEditorPanel(isPresented: $browsingStore) {
-+            ExtensionStorePanel(onClose: { browsingStore = false })
-+        }
-+        .settingsEditorPanel(item: $storeInstall) { install in
-+            ExtensionStorePanel(storeInstall: install, onClose: { storeInstall = nil })
-+        }
-+        .settingsEditorPanel(isPresented: $installingFromGitHub) {
-+            ExtensionGitHubPanel(onClose: { installingFromGitHub = false })
-+        }
-+        .onChange(of: navigation.scrollRequest, initial: true) {
-+            if case .row(.extensionsInstalled, let name)? = navigation.scrollRequest?.target {
-+                (expanded, filter) = (name, "")
-+            }
-+        }
-+        .onChange(of: core.pendingRaycastStoreInstall, initial: true) { _, request in
-+            guard let request else { return }
-+            storeInstall = request
-+            core.pendingRaycastStoreInstall = nil
-+        }
-+        .onChange(of: library.installed.count) { Task { await measureReclaimable() } }
-+        .onChange(of: library.catalogRevision) { Task { await library.rescan() } }
-+        .task {
-+            await library.refresh()
-+            await measureReclaimable()
-+            await findPending()
-+            await library.checkForUpdates()
 +        }
 +    }
 +
@@ -22052,10 +22137,10 @@ index 0000000000000000000000000000000000000000..8028bdcf66b30afd57093b7cb0ef0562
 +                    .foregroundStyle(.secondary)
 +            } else {
 +                if library.installed.count > 3 {
-+                    SettingsFilterField(prompt: "Filter extensions…", query: $filter)
++                    SettingsFilterField(prompt: "Filter extensions…", query: $state.filter)
 +                }
 +                if matching.isEmpty {
-+                    Text("No extension matches \u{201C}\(filter)\u{201D}.")
++                    Text("No extension matches \u{201C}\(state.filter)\u{201D}.")
 +                        .foregroundStyle(.secondary)
 +                        .frame(maxWidth: .infinity, alignment: .center)
 +                } else {
@@ -22063,9 +22148,9 @@ index 0000000000000000000000000000000000000000..8028bdcf66b30afd57093b7cb0ef0562
 +                        let name = installed.manifest.name
 +                        ExtensionDisclosure(
 +                            installed: installed,
-+                            isExpanded: expanded == name,
++                            isExpanded: state.expanded == name,
 +                            isUpdating: library.updating.contains(name),
-+                            onToggle: { expanded = expanded == name ? nil : name },
++                            onToggle: { state.expanded = state.expanded == name ? nil : name },
 +                            onUpdate: library.updates[name] == nil ? nil : { update([name]) },
 +                            onUninstall: { uninstall(installed) })
 +                    }
@@ -22079,7 +22164,7 @@ index 0000000000000000000000000000000000000000..8028bdcf66b30afd57093b7cb0ef0562
 +                        : "Installed (\(library.installed.count))")
 +            }
 +        } footer: {
-+            if let updateError {
++            if let updateError = state.updateError {
 +                Label(updateError, systemImage: "exclamationmark.triangle")
 +                    .font(.caption)
 +                    .foregroundStyle(.orange)
@@ -22112,21 +22197,21 @@ index 0000000000000000000000000000000000000000..8028bdcf66b30afd57093b7cb0ef0562
 +    }
 +
 +    private func update(_ names: [String]) {
-+        updateError = nil
++        state.updateError = nil
 +        Task {
 +            let failed = await library.update(names)
 +            if !failed.isEmpty {
-+                updateError = String(localized: "Couldn't update \(failed.joined(separator: ", ")).")
++                state.updateError = String(localized: "Couldn't update \(failed.joined(separator: ", ")).")
 +            }
 +        }
 +    }
 +
 +    private var matching: [InstalledExtension] {
-+        guard !filter.isEmpty else { return library.installed }
++        guard !state.filter.isEmpty else { return library.installed }
 +        return library.installed.filter { entry in
-+            entry.title.localizedCaseInsensitiveContains(filter)
++            entry.title.localizedCaseInsensitiveContains(state.filter)
 +                || entry.manifest.commands.contains {
-+                    $0.title.localizedCaseInsensitiveContains(filter)
++                    $0.title.localizedCaseInsensitiveContains(state.filter)
 +                }
 +        }
 +    }
@@ -22141,7 +22226,7 @@ index 0000000000000000000000000000000000000000..8028bdcf66b30afd57093b7cb0ef0562
 +            ) {
 +                ExtensionSettingsIcon(systemName: "magnifyingglass")
 +            } trailing: {
-+                Button("Search…") { browsingStore = true }
++                Button("Search…") { state.browsingStore = true }
 +            }
 +            SettingsRow(
 +                title: "Install from GitHub",
@@ -22150,7 +22235,7 @@ index 0000000000000000000000000000000000000000..8028bdcf66b30afd57093b7cb0ef0562
 +            ) {
 +                ExtensionSettingsIcon(systemName: "hammer")
 +            } trailing: {
-+                Button("Install…") { installingFromGitHub = true }
++                Button("Install…") { state.installingFromGitHub = true }
 +            }
 +            // A state of this row, not a card: the same job as the button beside it.
 +            SettingsRow(
@@ -22159,13 +22244,18 @@ index 0000000000000000000000000000000000000000..8028bdcf66b30afd57093b7cb0ef0562
 +            ) {
 +                ExtensionSettingsIcon(systemName: "arrow.down.doc")
 +            } trailing: {
-+                if importProgress != nil {
++                if state.importProgress != nil {
 +                    ProgressView().controlSize(.small)
 +                } else {
 +                    Button("Import…", action: openImport)
 +                        .disabled(!raycastAvailable)
-+                    if !pending.isEmpty {
-+                        Button("Import All") { Task { await importAll(pending.map(\.installed)) } }
++                    if !state.pending.isEmpty {
++                        Button("Import All") {
++                            Task {
++                                await state.importAll(
++                                    state.pending.map(\.installed), library: library, core: core)
++                            }
++                        }
 +                    }
 +                }
 +            }
@@ -22181,7 +22271,7 @@ index 0000000000000000000000000000000000000000..8028bdcf66b30afd57093b7cb0ef0562
 +        } header: {
 +            SettingsSectionHeader(.extensionsInstall)
 +        } footer: {
-+            if let error {
++            if let error = state.error {
 +                Label(error, systemImage: "exclamationmark.triangle")
 +                    .font(.caption)
 +                    .foregroundStyle(.orange)
@@ -22200,7 +22290,7 @@ index 0000000000000000000000000000000000000000..8028bdcf66b30afd57093b7cb0ef0562
 +            } trailing: {
 +                Button("Clean Up…") {
 +                    Task {
-+                        if await core.raycastExtensions.coordinator.confirmsCleanup(reclaimable) {
++                        if await core.raycastExtensions.coordinator.confirmsCleanup(state.reclaimable) {
 +                            let freed = await library.cleanUp()
 +                            core.showMessage(
 +                                freed.isEmpty
@@ -22209,10 +22299,10 @@ index 0000000000000000000000000000000000000000..8028bdcf66b30afd57093b7cb0ef0562
 +                                        localized:
 +                                            "Reclaimed \(ExtensionCleanup.formatted(bytes: freed.bytes))"))
 +                        }
-+                        await measureReclaimable()
++                        await state.measureReclaimable(library: library)
 +                    }
 +                }
-+                .disabled(reclaimable.isEmpty)
++                .disabled(state.reclaimable.isEmpty)
 +            }
 +        } header: {
 +            SettingsSectionHeader(.extensionsStorage)
@@ -22220,33 +22310,24 @@ index 0000000000000000000000000000000000000000..8028bdcf66b30afd57093b7cb0ef0562
 +    }
 +
 +    private var reclaimableSubtitle: String {
-+        guard !reclaimable.isEmpty else { return String(localized: "Nothing to clean up.") }
-+        let size = ExtensionCleanup.formatted(bytes: reclaimable.bytes)
-+        return String(localized: "Reclaims \(size) from \(reclaimable.items) items.")
-+    }
-+
-+    /// Off-main: measuring walks a `node_modules`, which is tens of thousands of files.
-+    private func measureReclaimable() async {
-+        let installed = Set(library.installed.map(\.manifest.name))
-+        let roots = ExtensionCleanup.defaultRoots()
-+        reclaimable = await Task.detached(priority: .utility) {
-+            ExtensionCleanup.reclaimable(installed: installed, in: roots)
-+        }.value
++        guard !state.reclaimable.isEmpty else { return String(localized: "Nothing to clean up.") }
++        let size = ExtensionCleanup.formatted(bytes: state.reclaimable.bytes)
++        return String(localized: "Reclaims \(size) from \(state.reclaimable.items) items.")
 +    }
 +
 +    private var importSubtitle: String {
-+        if let importProgress {
++        if let importProgress = state.importProgress {
 +            return String(localized: "Importing \(importProgress.done) of \(importProgress.total)…")
 +        }
-+        if let importSummary { return importSummary }
++        if let importSummary = state.importSummary { return importSummary }
 +        guard raycastAvailable else {
 +            return String(localized: "No Raycast install found in ~/.config.")
 +        }
-+        guard !pending.isEmpty else {
++        guard !state.pending.isEmpty else {
 +            return String(localized: "Copies what Raycast has already built.")
 +        }
-+        let names = listed(pending.map(\.installed.title))
-+        return String(localized: "\(pending.count) not here yet — \(names).")
++        let names = listed(state.pending.map(\.installed.title))
++        return String(localized: "\(state.pending.count) not here yet — \(names).")
 +    }
 +
 +    /// The first three in list order, then a count, so a long batch still fits one subtitle.
@@ -22266,7 +22347,7 @@ index 0000000000000000000000000000000000000000..8028bdcf66b30afd57093b7cb0ef0562
 +
 +    private func openImport() {
 +        Task {
-+            importCandidates = ImportCandidates(
++            state.importCandidates = ImportCandidates(
 +                entries: await library.raycastImportCandidates())
 +        }
 +    }
@@ -22279,42 +22360,17 @@ index 0000000000000000000000000000000000000000..8028bdcf66b30afd57093b7cb0ef0562
 +        panel.prompt = String(localized: "Add")
 +        guard panel.runModal() == .OK else { return }
 +        Task {
-+            error = nil
++            state.error = nil
 +            for url in panel.urls {
 +                do {
 +                    try await library.install(from: url)
 +                } catch {
-+                    self.error = error.localizedDescription
++                    state.error = error.localizedDescription
 +                }
 +            }
 +        }
 +    }
 +
-+    private func importAll(_ chosen: [InstalledExtension]) async {
-+        error = nil
-+        importSummary = nil
-+        importProgress = (0, chosen.count)
-+        let failed = await library.importAllFromRaycast(chosen) { done in
-+            importProgress = (done, chosen.count)
-+        }
-+        importProgress = nil
-+        await findPending()
-+        let imported = chosen.count - failed.count
-+        if failed.isEmpty {
-+            importSummary = String(localized: "Imported \(imported) extensions.")
-+        } else {
-+            importSummary = String(localized: "Imported \(imported); \(failed.count) failed.")
-+            error = String(localized: "Couldn't import \(failed.joined(separator: ", ")).")
-+        }
-+    }
-+
-+    private func findPending() async {
-+        guard core.settings.raycastExtensionsEnabled, raycastAvailable else {
-+            pending = []
-+            return
-+        }
-+        pending = await library.raycastImportCandidates().filter { !$0.isInstalled }
-+    }
 +}
 +
 +private struct ExtensionSettingsIcon: View {
@@ -22766,7 +22822,7 @@ index 0000000000000000000000000000000000000000..8028bdcf66b30afd57093b7cb0ef0562
 +    var id: String { installed.id }
 +}
 +
-+private struct ImportCandidates: Identifiable {
++struct ImportCandidates: Identifiable {
 +    let id = UUID()
 +    let entries: [RaycastImportCandidate]
 +}
@@ -26427,10 +26483,10 @@ index 0000000000000000000000000000000000000000..4231daa53c165b728f7a9e0644db486d
 +}
 diff --git a/Tinycast/Features/RaycastExtensions/UI/RaycastExtensionCoordinator.swift b/Tinycast/Features/RaycastExtensions/UI/RaycastExtensionCoordinator.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..6b43b11594c3390e92014d01bba2d663381e0225
+index 0000000000000000000000000000000000000000..cbd5a7c6bb700871f253727b4360cc615c3fc9e7
 --- /dev/null
 +++ b/Tinycast/Features/RaycastExtensions/UI/RaycastExtensionCoordinator.swift
-@@ -0,0 +1,355 @@
+@@ -0,0 +1,360 @@
 +import AppKit
 +
 +/// How a command meets the palette: launching, leaving, and the host callbacks it can make.
@@ -26675,9 +26731,14 @@ index 0000000000000000000000000000000000000000..6b43b11594c3390e92014d01bba2d663
 +        extensions.setMenuBarEnabled(enabled, reference: reference)
 +    }
 +
-+    /// Mirrors the native session: a rendered Form is a form to the palette, anything else is not.
++    /// The native host owns the flag in its mode, so a late Raycast stop must not clear its Form.
++    static func syncFormFlag(on palette: PaletteState, isForm: Bool) {
++        guard palette.mode != .extensionCommand else { return }
++        palette.showsExtensionForm = isForm
++    }
++
 +    func syncPaletteFormState() {
-+        palette.showsExtensionForm = extensions.state.isForm
++        Self.syncFormFlag(on: palette, isForm: extensions.state.isForm)
 +    }
 +
 +    /// ⌘↵ on a form submits its primary action; a field being edited owns the key instead.

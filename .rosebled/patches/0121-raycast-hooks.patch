@@ -182,10 +182,10 @@ index 6f3d465139d380cf036f0b63a30c19108c75308b..25d25f22477c021c392fd16dcebb6555
          }
      }
 diff --git a/Tinycast/Features/Extensions/Settings/ExtensionsSettingsView.swift b/Tinycast/Features/Extensions/Settings/ExtensionsSettingsView.swift
-index f78a7354af017ab2f2065cc4dc5029621f1b95d8..fcbe0fe13746049944d827c7afc17ecc97486503 100644
+index f78a7354af017ab2f2065cc4dc5029621f1b95d8..7fc18598ddcfac9c80d0f5e8a6dcc98686fcbe14 100644
 --- a/Tinycast/Features/Extensions/Settings/ExtensionsSettingsView.swift
 +++ b/Tinycast/Features/Extensions/Settings/ExtensionsSettingsView.swift
-@@ -2,7 +2,10 @@ import SwiftUI
+@@ -2,10 +2,14 @@ import SwiftUI
  
  #if DEBUG
      struct ExtensionsSettingsView: View {
@@ -197,16 +197,21 @@ index f78a7354af017ab2f2065cc4dc5029621f1b95d8..fcbe0fe13746049944d827c7afc17ecc
  
          @Environment(ExtensionCoordinator.self) private var coordinator
          @Environment(AppSettings.self) private var settings
-@@ -29,6 +32,8 @@ import SwiftUI
++        @State private var raycastState = RaycastExtensionsSettingsState()
+ 
+         var body: some View {
+             @Bindable var settings = settings
+@@ -29,6 +33,9 @@ import SwiftUI
                  }
  
                  ExtensionDeveloperModeSection()
 +
-+                RaycastExtensionsSettingsSections()
++                RaycastExtensionsSettingsSections(state: raycastState)
++                    .modifier(RaycastExtensionsSettingsModifier(state: raycastState))
              }
              .formStyle(.grouped)
              .settingsScrollTarget(.extensions)
-@@ -163,21 +168,7 @@ import SwiftUI
+@@ -163,21 +170,7 @@ import SwiftUI
          nonisolated static let searchRows: [SettingsSearchEntry] = []
  
          var body: some View {
