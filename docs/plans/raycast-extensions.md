@@ -171,29 +171,285 @@ The native host is Debug-only in upstream, but both must compile and run side by
 - **Architecture docs:** `AGENTS.md`/`docs/` say who owns `Features/Extensions`; add a short note
   (in `docs/features/extensions.md`, inside 0121) that `Features/RaycastExtensions` is the fork's
   legacy runtime and the native host owns `Features/Extensions`.
+- **Found during the inventory (2026-12-23, see Clash list):** the draft's clash list needs three
+  corrections. `ExtensionDetailView` as a type does not exist in the restored files (the type is
+  `ExtensionDetailBody`; only its filename clashes). `ExtensionGridCell` is private on both sides and does
+  not clash. `ExtensionMarkdownImage` does clash despite being private in the restored file (verified by
+  compile round 4). One more clash the draft missed: `ExtensionCall` (the Settings-process call enum)
+  against the native wire enum of the same name.
 
 ### Hook inventory (decides how big 0121 is)
 
-`git diff --name-status -M c5328552^ c5328552`, excluding `Tinycast/Features/Extensions`, `Tests`,
-`docs`, `website`, `Scripts`, gives **118** paths. Many are shared UI moves the native host needed,
-not runtime hooks. Classify each as:
+Done 2026-12-23 by diffing `c5328552^..c5328552` with the exclusions in the brief (`Features/Extensions`,
+`Tests`, `docs`, `website`, `Scripts`) and reading each hunk, then checking every path still exists at
+`847f0606` (only the 5 marked deleted do not; the four Markdown views moved into the native host folder).
+The diff command yields **121 paths**, not the 118 counted in the draft. Classes: **hook** 47, **shared** 63,
+**gone** 3, **skipped** 8 (7 CloudSync files plus the Cloud entitlement; this fork has no iCloud Sync).
+Lines are rough 0121 hunks in upstream files; adaptations inside our restored folder are not counted here.
+Stage e (themes) has almost no upstream-file hunks: the held 0011 pieces add about 5 lines in upstream files
+(theme preview modifier in the palette root view, theme command launch in AppCore, counted in those rows'
+totals as headroom) plus about 10 lines in restored or 0011 files.
 
-- **hook**: the runtime plugged in here (launcher results and ranking, favorites, aliases and hotkeys
-  for extension commands, deep links, menu bar extras, background refresh, Settings panes and search,
-  backup and `settings.json` import, `ProcessRole`, `TinycastApp`, `AppCore`);
-- **shared**: still exists upstream with a new shape the restored code must adapt to (design system,
-  scrolling, HUD, dialogs);
-- **gone**: deleted with nothing in its place; restore inside our folder, not in upstream's file;
-- **skipped**: CloudSync (7 files; this fork has no iCloud Sync).
+| Path at 847f0606 | Class | Our hook (or adaptation) | Beside native hook? | ~lines | Stage |
+| --- | --- | --- | --- | ---: | --- |
+| `.gitignore` | hook | Restore node_modules ignore for the restored runtime toolchain (Scripts/raycast-runtime) | no | 1 | a |
+| `.swiftlint.yml` | shared | Native generated-protocol lint exclusion; restored JS is not Swift, no change needed | — | 0 | — |
+| `.vscode/settings.json` | shared | Unrelated editor setting removed | — | 0 | — |
+| `AGENTS.md` | hook | Restore extensions-stay-inside invariant retargeted to Features/RaycastExtensions (plan also adds docs note) | no | 6 | b |
+| `Package.swift` | hook | Re-add copy resource for Resources/RaycastRuntime.generated.js | no | 1 | a |
+| `README.md` | shared | Marketing line removed; fork README rewritten by base-switch machinery | — | 0 | — |
+| `Sources/ProcessIO/PipeFraming.swift` | shared | readFrame with payloadBytes added for native host; restored code keeps using read | — | 0 | — |
+| `Tinycast/App/AppCore.swift` | hook | Facade beside native: raycastExtensions and raycastExtensionCoordinator lazy vars, start plus applyEnabled wiring, extensionsShowInLauncher tracking, raycast hotkey and onDidUninstall callbacks, raycast:// and tinycast://extensions routing beside DeepLinkCoordinator, pending store-install field, name lookup for the raycast kind, isRunningExtension feed, backup-notice launch call | yes | 55 | a |
+| `Tinycast/App/ProcessRole.swift` | shared | colorSampler role added for native host; runtime needs no role (in-process JSC, Settings uses existing settings role) | — | 0 | — |
+| `Tinycast/App/TinycastApp.swift` | shared | colorSampler dispatch and switch simplification only; no runtime code removed here (notice call site counted in AppCore) | — | 0 | — |
+| `Tinycast/DesignSystem/BarButton.swift` | shared | PopoverMenuIcon gained image and custom cases for native host; restored menus use own panel types | — | 0 | — |
+| `Tinycast/DesignSystem/FormRow.swift` | shared | Verbatim-title init added for native extension titles; restored forms may use it, adapt in our folder | — | 0 | — |
+| `Tinycast/DesignSystem/InlineArgumentFields.swift` | shared | InlineArgument gained isSecure, prompt, help, optionsMenu; space now opens choices. Restored accessories adapt in our folder | — | 0 | — |
+| `Tinycast/DesignSystem/InterfaceMetrics.swift` | shared | menuShortcut removed: adapt restored field chrome to callout in our folder. New extension metrics belong to native host | — | 0 | — |
+| `Tinycast/DesignSystem/PopoverMenu.swift` | shared | PopoverMenuItem gained isCurrent and submenu, new icon cases, Sendable. Init gains defaults so restored callsites compile; adapt in our folder where needed | — | 0 | — |
+| `Tinycast/DesignSystem/Scrolling/ScrollIntent.swift` | shared | restoreRow kind added for native lists | — | 0 | — |
+| `Tinycast/DesignSystem/Scrolling/SelectionFollowing.swift` | shared | restoredRow parameter added with nil default | — | 0 | — |
+| `Tinycast/DesignSystem/SymbolImage.swift` | shared | fitsBounds option added | — | 0 | — |
+| `Tinycast/DesignSystem/Theme.swift` | shared | menuShortcut token removed (adapt in our folder); extension size tokens added for native host, plus two more in #2163 | — | 0 | — |
+| `Tinycast/Features/AI/Chat/Model/AIPreamble.swift` | shared | One sentence about running Raycast extensions deleted; text only, functionally no hook (skip, or restore 1 line cosmetically) | — | 0 | — |
+| `Tinycast/Features/AI/Chat/UI/AIChatDetailView.swift` | shared | Exhaustive PopoverMenuIcon switch only | — | 0 | — |
+| `Tinycast/Features/AI/Markdown/Model/MarkdownBlock.swift` | shared | sourcePositions parameter (default false); #2163 later expanded the parser. Restored detail view uses own markdown view, not this type | — | 0 | — |
+| `Tinycast/Features/AI/Markdown/UI/MarkdownCodeView.swift (deleted in #2143)` | shared | Deleted here; copy now lives with native host under Features/Extensions/UI/Markdown at 847f0606. Restored runtime does not use it | — | 0 | — |
+| `Tinycast/Features/AI/Markdown/UI/MarkdownInline.swift (deleted in #2143)` | shared | Deleted here; same move as the code view above. Restored runtime does not use it | — | 0 | — |
+| `Tinycast/Features/AI/Markdown/UI/MarkdownTableView.swift (deleted in #2143)` | shared | Deleted here; same move as above. Restored runtime does not use it | — | 0 | — |
+| `Tinycast/Features/AI/Markdown/UI/MarkdownView.swift (deleted in #2143)` | shared | Deleted here; same move as above (AI chat now uses its own renderer types). Restored runtime does not use it | — | 0 | — |
+| `Tinycast/Features/AI/Providers/Installed/Service/InstalledAIEnvironmentKeychain.swift` | shared | KeychainSecretStore accounts changed UUID to String; restored code has no callsites here | — | 0 | — |
+| `Tinycast/Features/AI/Providers/Service/AIProviderFactory.swift` | shared | uuidString callsite updates for the keychain reshaping | — | 0 | — |
+| `Tinycast/Features/AI/Settings/AIConnectionEditorPanel.swift` | shared | uuidString callsite update | — | 0 | — |
+| `Tinycast/Features/AI/Settings/AIProvidersPanel.swift` | shared | uuidString callsite updates and icon-switch case | — | 0 | — |
+| `Tinycast/Features/Backup/Model/BackupExclusion.swift` | hook | Restore extensions exclusion case (title, icon, tint, reason in four switches) | no native case | 8 | c |
+| `Tinycast/Features/Backup/Model/SettingsBackup.swift` | hook | Restore extensionsShowInLauncher field. extensionsEnabled field is now upstream's (native consent policy, see Found note) | yes | 2 | c |
+| `Tinycast/Features/Backup/Model/SettingsBackupCoverage.swift` | hook | Restore extensionsShowInLauncher mapping and deliberatelyExcluded entries for extensionPackageManager and extensionCustomSearchPaths | yes | 10 | c |
+| `Tinycast/Features/Backup/Service/SettingsBackup+Stores.swift` | hook | Restore save and apply of extensionsShowInLauncher (two hunks); #2165 later added widget fields beside them | yes | 8 | c |
+| `Tinycast/Features/Clipboard/Service/Paster.swift` | shared | canSendCommand made internal for native paste; restored code may call it | — | 0 | — |
+| `Tinycast/Features/CloudSync/Model/SyncCategory.swift` | skipped | extensions category removed; fork has no iCloud Sync | — | 0 | — |
+| `Tinycast/Features/CloudSync/Model/SyncEntryKey.swift` | skipped | Native shortcut prefixes added; sync skipped in fork | — | 0 | — |
+| `Tinycast/Features/CloudSync/Model/SyncExclusion.swift` | skipped | Wording change; sync skipped | — | 0 | — |
+| `Tinycast/Features/CloudSync/Model/SyncLedger.swift` | skipped | Tolerant decoding for unknown categories; sync skipped | — | 0 | — |
+| `Tinycast/Features/CloudSync/Model/SyncSettingScope.swift` | skipped | extensionsEnabled scope change; sync skipped | — | 0 | — |
+| `Tinycast/Features/CloudSync/Model/SyncSourceID.swift` | skipped | extensions source removed; sync skipped | — | 0 | — |
+| `Tinycast/Features/CloudSync/UI/CloudSyncCoordinator.swift` | skipped | Extension sync source unregistered. Restored code references the deleted category in two spots: drop them in our folder, no hook here | — | 0 | — |
+| `Tinycast/Features/DeepLinks/Model/DeepLink.swift` | hook | Restore extensionsHost and its parse exclusion so tinycast://extensions links reach the restored router; native entry-link validation stays | yes | 4 | d |
+| `Tinycast/Features/DeepLinks/Model/DeepLinkConsentPolicy.swift` | shared | Case reorder only; native extensionCommand case remains | — | 0 | — |
+| `Tinycast/Features/DeepLinks/Model/DeepLinkInput.swift` | shared | arguments(for:) added against the upstream generated manifest type; restored manifest gets its own equivalent in our folder | — | 0 | — |
+| `Tinycast/Features/DeepLinks/UI/DeepLinkCoordinator.swift` | hook | handles() must again exclude the extensions host (about 2 lines); native extension-command runner and consent reshaping stay | yes | 3 | d |
+| `Tinycast/Features/Emoji/Model/EmojiGridGeometry.swift` | shared | Struct replaced by caret helper enum; navigation geometry generalized upstream. Restored grid uses own geometry type | — | 0 | — |
+| `Tinycast/Features/Emoji/UI/EmojiGridView.swift` | shared | Row pointer handling extracted to shared gridRowInteraction modifier; restored lists may adopt in our folder | — | 0 | — |
+| `Tinycast/Features/Emoji/UI/EmojiScreen.swift` | shared | Now uses the generalized palette grid geometry | — | 0 | — |
+| `Tinycast/Features/HotKeys/Model/HotKeyAction+EntryID.swift` | hook | Add raycast case mapping in both directions (extension: prefix); native parser claims extension-command: only, no collision | yes | 8 | a |
+| `Tinycast/Features/HotKeys/Model/HotKeyAction.swift` | hook | New raycastExtensionCommand(entryID:) case beside native case, reproducing legacy defaultsKey formula. See Shared enums | yes | 10 | a |
+| `Tinycast/Features/HotKeys/Service/HotKeyManager.swift` | hook | Restore raycast run callback, indexing and perform branch; bound list must also read legacy key boundExtensionCommandEntryIDs (upstream renamed its key) | yes | 18 | a |
+| `Tinycast/Features/Launcher/Model/EntryNaming.swift` | shared | Comments only | — | 0 | — |
+| `Tinycast/Features/Launcher/Model/LauncherSuggestions.swift` | shared | Comments only | — | 0 | — |
+| `Tinycast/Features/Launcher/Service/AppIndex.swift` | hook | New Kind case raycastExtensionCommand keeping rawValue extensionCommand (native case gets a distinct rawValue, 1 line); restore AppEntry backgroundRefresh and ownerName fields with search, label and icon wiring; separate raycast entry storage beside native storage and publish merge; hotKeyAction for raycast kind | yes | 25 | a |
+| `Tinycast/Features/Launcher/Service/AppLauncher.swift` | shared | Native host helpers added (new-instance open, finder selection, waitForExit); restored code unaffected | — | 0 | — |
+| `Tinycast/Features/Launcher/Service/EntryShortcutSyncSource.swift` | hook | Restore extension: content-shortcut handling for raycast entry IDs beside native prefixes (parsing only; sync itself stays skipped) | yes | 6 | a |
+| `Tinycast/Features/Launcher/Service/RunningAppsMonitor.swift` | shared | onBundleIDsChange added for native power scheduler | — | 0 | — |
+| `Tinycast/Features/Launcher/Service/VisibilityStore.swift` | shared | Reorder only. hiddenLauncherKinds persists Kind rawValue strings; handled by the AppIndex rawValue choice, plus 1 line in its kind-enabled switch (counted in Shared enums fallout) | — | 0 | — |
+| `Tinycast/Features/Launcher/UI/AppActionsMenu.swift` | hook | Restore extension-command items gated on raycast kind: background refresh toggle, Refresh Now, Configure Extension, Uninstall Extension | no native items | 36 | b |
+| `Tinycast/Features/Launcher/UI/AppIconView.swift` | shared | Comment only | — | 0 | — |
+| `Tinycast/Features/Launcher/UI/LauncherCoordinator.swift` | hook | Raycast branches beside native ones: run before palette hides, argument values from commandArguments, deep link via raycast coordinator (about 8 of these lines are stage d work), category-query suppression for view commands | yes | 28 | b |
+| `Tinycast/Features/Launcher/UI/LauncherList.swift` | hook | Restore background-refresh indicator dot for raycast entries (field restored in AppIndex) | no | 5 | b |
+| `Tinycast/Features/Launcher/UI/LauncherScreen.swift` | hook | Pinned argument-entry lookup for raycast entries plus restored arguments-accessory branch beside the native accessory branch | yes | 15 | b |
+| `Tinycast/Features/Launcher/UI/SectionHeader.swift` | shared | Optional title plus subtitle added for native headers; existing callsites compile | — | 0 | — |
+| `Tinycast/Features/MCP/Service/MCPOAuthHTTP.swift` | shared | Timeout error mapping, unrelated to extensions | — | 0 | — |
+| `Tinycast/Features/MCP/Service/MCPSecretStore.swift` | shared | uuidString keychain reshaping | — | 0 | — |
+| `Tinycast/Features/Quicklinks/UI/QuicklinkArgumentsAccessory.swift` | shared | Options menu moved into InlineArgument helper; restored accessory adapts the same way in our folder | — | 0 | — |
+| `Tinycast/Features/Settings/AppSettings.swift` | hook | Restore extensionsShowInLauncher, extensionPackageManager and extensionCustomSearchPaths with defaults loading and adopt cases. extensionsEnabled stays upstream's shared key | yes | 32 | a |
+| `Tinycast/Features/Settings/AppSettingsKey.swift` | hook | Restore the three key cases (extensionsEnabled key case is now upstream's) | yes | 3 | a |
+| `Tinycast/Features/Settings/Model/SettingsFileKey.swift` | hook | Restore extensions.showInLauncher key case (extensions.enabled is now upstream's, shared) | yes | 1 | c |
+| `Tinycast/Features/Settings/Service/MainAppLink.swift` | hook | Restore progress-carrying call plumbing as raycast variant: lazy raycast library, call with event callback over new wire case, progress receiver. Typed native call stays | yes | 35 | b |
+| `Tinycast/Features/Settings/Service/MainAppStatus.swift` | hook | Restore nested status struct as MainAppStatus.RaycastExtensions with its own field beside the native records field | yes | 12 | b |
+| `Tinycast/Features/Settings/Service/SettingsAction.swift` | hook | Restore four action cases renamed setRaycastExtensionAppearance, setRaycastExtensionBackground, setRaycastExtensionMenuBar, setRaycastExtensionPreference | no native cases | 5 | b |
+| `Tinycast/Features/Settings/Service/SettingsProcessController.swift` | hook | Restore four action handlers, progress reporting, the perform switch for raycast calls (about 45 lines before removal) routed to the raycast facade, and raycast status in makeStatus | yes | 65 | b |
+| `Tinycast/Features/Settings/Service/SettingsWire.swift` | hook | Restore progress message plus Call and Reply raycast cases carrying the renamed call and result types | yes | 5 | b |
+| `Tinycast/Features/Settings/SettingsAnchor.swift` | hook | Restore compatibility, install and storage anchors beside native anchors; reuse upstream installed anchor (plain title) for the shared section | yes | 8 | b |
+| `Tinycast/Features/Settings/SettingsCoordinator.swift` | shared | ProcessRole if and else for the new colorSampler case | — | 0 | — |
+| `Tinycast/Features/Settings/SettingsDetailView.swift` | shared | extensions case retained, now bound to native pane. Pane swap happens inside the native settings file (excluded folder, about 10 lines stage b, not counted in this table) | — | 0 | — |
+| `Tinycast/Features/Settings/SettingsEditorPresenter.swift` | hook | Restore environment injection of the raycast library beside native coordinator injection | yes | 2 | b |
+| `Tinycast/Features/Settings/SettingsFileSchema.swift` | hook | Restore extensionsShowInLauncher binding (exhaustive switch fails build without it); extensionsEnabled binding is upstream's now | yes | 1 | c |
+| `Tinycast/Features/Settings/SettingsRequest.swift` | hook | Restore installFromStore handoff case beside native editExtension case | yes | 2 | b |
+| `Tinycast/Features/Settings/SettingsSearchCatalog.swift` | hook | Restore raycast search rows (9 entries: raycast, javascript, store, GitHub, import, folder, compatibility, storage keywords) beside native rows; restore extensions keyword in all-settings row | yes | 32 | b |
+| `Tinycast/Features/Settings/SettingsTab.swift` | shared | Reorder only; extensions tab retained for native pane | — | 0 | — |
+| `Tinycast/Features/Settings/SettingsWindowController.swift` | hook | Restore installFromStore handoff handling into the renamed AppCore pending field, beside editExtension | yes | 2 | b |
+| `Tinycast/Features/Snippets/UI/SnippetArgumentFields.swift` | shared | Option list extracted into shared Dialog list; restored pickers may adopt in our folder | — | 0 | — |
+| `Tinycast/Features/Uninstall/UI/UninstallScreen.swift` | shared | New PaletteScreen requirement shipped with a default; restored screens conform through defaults | — | 0 | — |
+| `Tinycast/Features/Updates/Model/UpdateReadiness.swift` | hook | Restore isRunningExtension field and runningExtension precedence, fed from the raycast manager via AppCore | no native equivalent | 6 | a |
+| `Tinycast/Info.plist` | hook | Restore raycast and com.raycast URL schemes and scheme name. Reminders usage wording is now native-phrased; keep upstream wording (covers both) | yes (tinycast scheme) | 3 | d |
+| `Tinycast/Palette/EmptyResults.swift` | shared | Generic icon parameter with compatibility initializer | — | 0 | — |
+| `Tinycast/Palette/PaletteCoordinator.swift` | shared | Native draft branch keyed on native kind; raycast kind falls through to commandArguments unchanged. dismissForPaste gained destination parameter | — | 0 | — |
+| `Tinycast/Palette/PaletteEnvironment.swift` | hook | Restore environment injection of raycast manager beside native coordinator injection | yes | 1 | b |
+| `Tinycast/Palette/PaletteEscapeAction.swift` | hook | Restore exitExtensionScreen case and resolve handling for raycast mode; native uses pop and back paths instead | yes | 6 | b |
+| `Tinycast/Palette/PaletteFilterAction.swift` | hook | Restore extensionAccessory case and resolve input for the raycast search-accessory dropdown beside native extensionFilter | yes | 8 | b |
+| `Tinycast/Palette/PaletteGridGeometry.swift` | shared | New file: emoji geometry generalized into palette. Restored lists may adopt | — | 0 | — |
+| `Tinycast/Palette/PaletteGridRow.swift` | shared | New file: shared grid row pointer handling extracted from emoji grid | — | 0 | — |
+| `Tinycast/Palette/PaletteMode.swift` | hook | Add raycastExtensionCommand case beside native extensionCommand. Mode is in-memory only, so no persisted rawValue constraint; exhaustive switches elsewhere must handle the case (counted in their hooks) | yes | 5 | b |
+| `Tinycast/Palette/PalettePanel.swift` | shared | isNativeEditor renamed to showsForm; restored screen code adapts in our folder | — | 0 | — |
+| `Tinycast/Palette/PaletteScreen.swift` | shared | New defaulted requirements (submenuID, destructive primary); tabTarget and menuContent removed, so restored screen overrides become dead code to adapt in our folder. Behavior returns via RootPaletteView hook | — | 0 | — |
+| `Tinycast/Palette/PaletteState.swift` | hook | Restore control-list state and note and dismiss API beside native form and draft additions (restored date and picker fields call it) | yes | 15 | b |
+| `Tinycast/Palette/PaletteWindowController.swift` | hook | Raycast branches beside native ones: sign-in hold in pop-to-root scheduling and preserved-state consumption, escape handling, shortcut-monitor eligibility for raycast mode | yes | 20 | b |
+| `Tinycast/Palette/RootPaletteView.swift` | hook | Parallel raycast wiring beside native screen: screen case to restored command screen, manager environment, form command-return, search-text handler dispatch, selection forwarder, stop-on-leave, control-list guards, shortcut-keys modifier, search-accessory button and menu, backup pill (two sites), toast slot, back step from raycast navigation depth | yes | 85 | b |
+| `Tinycast/Platform/Compression/Zlib.swift` | gone | gzip, deflate, inflate, deflateRaw, inflateRaw, crc32 and adler32 deleted (gunzip only remains). Restored node shims call all of them: restore implementations in our folder in 0120 (about 85 lines there, zero upstream lines) | no | 0 | — |
+| `Tinycast/Platform/Files/FolderPicker.swift` | shared | Panel construction extracted for native file access; restored install flows may use it | — | 0 | — |
+| `Tinycast/Platform/Images/IconCache.swift` | shared | EntryIcon artwork case replaced by image path and stamp; artwork load family deleted. Restored icon cache and image loading adapt in our folder, restoring fitted artwork and dark-variant lookup there (0120), zero upstream lines | — | 0 | — |
+| `Tinycast/Platform/Input/ASCIIKeyboardLayout.swift` | shared | shiftedCharacter helper added for native shortcuts | — | 0 | — |
+| `Tinycast/Platform/KeychainSecretStore.swift` | shared | Accounts changed UUID to String, scoped stores and native extensionSecrets added. Restored code has no direct callsites (verified by grep) | — | 0 | — |
+| `Tinycast/Platform/Localization/AppDisplayName.swift` | gone | Bundle installedAppName deleted; restored manifest and host bridge call it (2 sites). Restore the computed property in our folder in 0120, zero upstream lines | no | 0 | — |
+| `Tinycast/Platform/Processes/LaunchedExecutable.swift` | shared | Identity gained Sendable | — | 0 | — |
+| `Tinycast/Platform/Processes/ProcessLink.swift` | shared | onReceive gained payloadBytes, spawn options and terminate for native host processes. Restored Settings hooks adapt to two-argument onReceive (counted in MainAppLink and SettingsProcessController hooks) | — | 0 | — |
+| `Tinycast/Resources/InfoPlist.xcstrings` | shared | Reminders string reworded in eight languages to match Info.plist; scheme restoration needs no new keys here | — | 0 | — |
+| `Tinycast/Resources/Localizable.xcstrings` | hook | Restore ba1faade entries (with translations) for keys absent at 847f0606 that restored literals use; see Localization keys. Native keys added since stay | yes | 173 keys | b |
+| `Tinycast/Resources/RaycastRuntime.generated.js (deleted in #2143)` | gone | Deleted with runtime. Restored in 0120 as committed generated file; manifest copy hook counted in the package manifest row | no | 0 | — |
+| `Tinycast/Tinycast.entitlements` | hook | Restore allow-jit for JavaScriptCore under hardened runtime | no native equivalent | 3 | a |
+| `Tinycast/TinycastCloud.entitlements` | skipped | CloudKit variant entitlement; fork ships no CloudKit build (Sync hidden by 0116) | — | 0 | — |
+| `Tinycast/Windows/Dialog/DialogController.swift` | hook | Restore raycastBackup width case for backup notice. Callback-based present reshaping and native confirmation helpers stay; restored notice calls async present compatibly | yes | 3 | b |
+| `Tinycast/Windows/Dialog/DialogRequest.swift` | hook | Restore raycastBackup accessory case beside native applications case | yes | 3 | b |
+| `Tinycast/Windows/Dialog/DialogView.swift` | hook | Restore raycastBackup header, GotIt button and focus branches (four sites) beside native option list | yes | 20 | b |
+| `Tinycast/Windows/HUD/HUDPresenter.swift` | shared | Presentation, dwell and action-selected dismissal added for native toasts; restored HUD callsites stay compatible | — | 0 | — |
+| `Tinycast/Windows/HUD/MessageHUDController.swift` | shared | Native-typed toast entry point added; restored bridge keeps using message and toast APIs in our folder and may adopt the action button | — | 0 | — |
+| `Tinycast/Windows/HUD/MessageHUDView.swift` | shared | Optional action button added | — | 0 | — |
 
-Where upstream now has a native-host hook at the same spot (launcher rows, favorites, Settings
-Extensions pane), add our entries beside it rather than replacing it, so the native host keeps working
-in Debug and our patch never fights upstream's lines.
+**Totals.** Stage a (model and service): 168 lines in 12 files. Stage b (launcher and Settings): 424 lines
+in 25 files, plus the 173 localization keys below and about 10 lines for the pane swap inside the native
+settings file (excluded folder, see SettingsDetailView row). Stage c (backup and settings file): 30 lines
+in 6 files. Stage d (deep links and menu bar): 10 lines in 3 files; menu bar extras need no upstream-file
+hunks beyond AppIndex entries and the AppCore wiring, since the menu-bar host lives in restored files.
+Stage e (themes): about 5 upstream-file lines. **0121 total: about 632 counted lines, roughly 640 with
+stage e headroom**, in 46 upstream files. Biggest hunks: palette root view (85), Settings process
+controller (65), AppCore (55), AppActionsMenu (36), MainAppLink (35), AppSettings (32), Settings search
+catalog (32).
 
-Directories by count: Palette 11, Settings 11 (+5 service, +1 model), AI 11, DesignSystem 7 (+2
-scrolling), Launcher 6 UI + 5 service + 2 model, CloudSync 7 (skipped), Emoji 3, HUD 3, Dialog 3,
-DeepLinks 4, Backup 4, App 3, HotKeys 3, MCP 2, Processes 2, plus single files. Decide during the
-inventory whether extension AI tools and MCP exposure are worth their hooks.
+**Extension AI tools: no.** #2143 removed no AI-folder hook except one preamble sentence. The restored
+bridge's AI surface, if exercised, lives in restored files; the only AI-side reshaping is the keychain
+account type (UUID to String), adapted in our folder. The preamble sentence is cosmetic; skip it.
+
+**MCP exposure: no.** Before #2143 the MCP folder contained zero extension references, and MCP is
+client-side (Tinycast consumes servers' tools for AI chat). Nothing was removed, so nothing is restored;
+offering Raycast commands as MCP tools would be new feature work, not restoration.
+
+**Later upstream commits touching these spots (`c5328552..847f0606`).** #2146 (palette search text) reshaped
+the palette root view, palette state, panel, popover menu and argument fields; our stage-b hunks are
+written against that shape. #2148 added the backup-notice dialog accessory and TinycastApp call, then
+#2160 removed both, so at 847f0606 there is no trace to conflict with; the hooks re-add fresh. #2162 added
+native extension lists to the widget row and touched AppCore, the palette root view and launcher screen;
+#2164 changed empty-widget prompts (widgets only); #2165 (compact widgets) touched the palette, launcher
+list and screen, backup and Settings files; stage-b and stage-c hunks sit beside those. #2163 touched only
+the shared Markdown parser model and two Theme tokens among these 121 paths; restored code does not use
+that parser. #2144 and #2160 are already covered above.
+
+Found during the inventory (2026-12-23):
+
+- **Backup consent conflict (stage c decision).** Upstream now carries `extensionsEnabled` in backups and
+  settings.json (safe for signature-checked native bundles; its deliberately-excluded list dropped the old
+  entries). The same key is the old runtime's JavaScript consent, which must never ride an import. Keeping
+  upstream behavior lets an import enable the JS runtime; restoring exclusion breaks the native intent for
+  the shared key. The estimate above restores `extensionsShowInLauncher` and the package-manager
+  exclusions but does not flip `extensionsEnabled` policy. Decide at stage c.
+- **Bound-hotkey list key renamed upstream** (`boundExtensionCommandEntryIDs` to `boundExtensionCommandIDs`).
+  Old Raycast bindings sit under the old key; stage a must read both (counted in HotKeyManager).
+- **Native hotkey defaults key differs from legacy.** Native: `hotkey.extensionCommand.` + command path.
+  Legacy: same prefix + full entry ID (`extension:name/command`). The raycast case must reproduce the
+  legacy formula exactly or stored bindings orphan.
+
+### Clash list
+
+Method (2026-12-23): throwaway worktree of `e05b34f0` (fully generated tree) at
+`scratchpad/clash` under the session scratchpad; copied the 80 Swift files from `ba1faade`
+`Tinycast/Features/Extensions/**` unchanged into `Tinycast/Features/RaycastExtensions/`; built Debug with
+`xcodebuild -project Tinycast.xcodeproj -scheme Tinycast -configuration Debug -derivedDataPath <scratch>/dd CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- build`, later rounds adding
+`OTHER_SWIFT_FLAGS="-continue-building-after-errors"`. Rounds: (1) unchanged copy: 9 unique
+"Multiple commands produce …​.stringsdata" errors, build stopped before Swift compilation (filename
+clashes below). (2) Renamed the 9 files only: 5 unique diagnostics (ambiguous coordinator in Widgets,
+cascading errors in widget settings and sample views). (3) Word-boundary renamed the 10 clashing types:
+34 unique diagnostics, all in restored Settings, manager and field-chrome files. (4) Throwaway stubs for
+four deleted symbols (bundle app name, four compression functions, menuShortcut font, control-list API):
+new layer surfaced (markdown image redeclaration, icon artwork family, sync category references, dialog
+accessory). (5) Full rebuild with objects cleared: **17 unique diagnostics, 38 error lines**; union across
+rounds is about 45 unique diagnostics. Stopped there: the next layer is the 0121 hooks themselves.
+Static greps covered files in batches the compiler never reached. Worktree removed after the inventory.
+
+Duplicate declarations (old name, proposed name, kind, restored file):
+
+| Old name | New name | Kind | Restored file |
+| --- | --- | --- | --- |
+| ExtensionManager | RaycastExtensionManager | class (file also renamed) | Service/RaycastExtensionManager.swift |
+| ExtensionCoordinator | RaycastExtensionCoordinator | class (file also renamed) | UI/RaycastExtensionCoordinator.swift |
+| ExtensionLibrary | RaycastExtensionLibrary | class (file also renamed) | Settings/RaycastExtensionLibrary.swift |
+| ExtensionsSettingsView | RaycastExtensionsSettingsView | struct (file also renamed) | Settings/RaycastExtensionsSettingsView.swift |
+| ExtensionManifest | RaycastExtensionManifest | struct (upstream is public generated; file name can stay) | Model/ExtensionManifest.swift |
+| ExtensionScreen | RaycastExtensionScreen | struct (file also renamed) | UI/RaycastExtensionScreen.swift |
+| ExtensionListView | RaycastExtensionListView | struct (file also renamed) | UI/RaycastExtensionListView.swift |
+| ExtensionFormView | RaycastExtensionFormView | struct (file also renamed) | UI/RaycastExtensionFormView.swift |
+| ExtensionArgumentsAccessory | RaycastExtensionArgumentsAccessory | enum (file also renamed) | UI/RaycastExtensionArgumentsAccessory.swift |
+| ExtensionCall | RaycastExtensionCall | enum (not in draft list; found by compiling) | Settings/RaycastExtensionLibrary.swift |
+| ExtensionMarkdownImage | RaycastExtensionMarkdownImage | private struct (still redeclares against upstream internal type, compile-verified) | UI/RaycastExtensionDetailView.swift |
+| ExtensionDetailView (filename only) | RaycastExtensionDetailView.swift | file rename only; type inside is ExtensionDetailBody, no type clash | UI/RaycastExtensionDetailView.swift |
+
+Verified non-clashes: ExtensionDetailView as a type does not exist in the restored files (draft list
+correction); ExtensionGridCell is private on both sides; ArgumentField is private on both sides;
+ExtensionCallResult, ExtensionCallEvent and ExtensionCallError have no upstream counterparts. No global
+functions in restored files. Extensions on shared types (View, String, Array, NSImage, EnvironmentValues,
+Bundle) produced no conflicting-member errors; member names are feature-specific.
+
+Deleted or reshaped dependencies (restored code side):
+
+| Symbol | Disposition |
+| --- | --- |
+| IconCache artwork family and EntryIcon artwork case | Restore in our folder in 0120 (fitted artwork plus dark-variant lookup); manager switches to restored entry icon or native image case per 0014 note |
+| Zlib gzip, deflate, inflate, deflateRaw, inflateRaw, crc32, adler32 | Restore implementations in our folder in 0120; compile-verified for inflateRaw, others by grep (node shims) |
+| Bundle installedAppName | Restore in our folder in 0120 (2 callsites) |
+| DialogAccessory raycastBackup case | 0121 stage b hook (counted above); compile-verified |
+| AppSettings show-in-launcher, package manager, custom search paths | 0121 stage a hooks; compile-verified |
+| SettingsAction setExtension cases (4) | 0121 stage b hooks, renamed; compile-verified |
+| MainAppLink generic call with progress, mainApp extensions library, MainAppStatus nested Extensions | 0121 stage b hooks; adapt to typed call beside native callExtensions; compile-verified |
+| SettingsAnchor extensionsCompatibility, extensionsInstall, extensionsStorage | 0121 stage b hooks; reuse upstream installed anchor; compile-verified |
+| AppCore pendingExtensionStoreInstall; old extensions and extensionCoordinator property types | 0121 stage a facade; compile-verified |
+| PaletteState control-list API | 0121 stage b restore; compile-verified |
+| InterfaceMetrics and Theme menuShortcut | Adapt in our folder (callout); compile-verified |
+| AppEntry backgroundRefresh and ownerName | 0121 stage a restore fields; compile-verified (extra-argument errors) |
+| HotKeyAction extensionCommand(entryID:) | 0121 stage a new case; compile-verified |
+| SyncCategory extensions, SyncSourceID extensions | Drop in our folder (sync skipped); compile-verified |
+| PaletteScreen tabTarget and menuContent | Adapt in our folder; overrides become dead, behavior returns via palette root hook (static) |
+| KeychainSecretStore UUID accounts | Nothing: restored code has no callsites (static) |
+| ProcessLink two-argument onReceive | Adapt inside 0121 stage b Settings hooks (from #2143 diff) |
+| PopoverMenuItem and InlineArgument new fields | Adapt in our folder; no compile errors observed (static) |
+| Shared Markdown views (AI folder) | Nothing: restored detail view has its own markdown view (static) |
+
+Shared enums needing a separate Raycast case reading the same persisted keys:
+
+- **HotKeyAction.extensionCommand(ExtensionCommandID)** — confirmed. New case
+  `raycastExtensionCommand(entryID: String)`: defaultsKey must keep legacy formula
+  `hotkey.extensionCommand.` + entryID; entry-ID parser uses legacy `extension:` prefix (native uses
+  `extension-command:`, so no collision). Fallout: FeatureSetup owner switch gains one line (stage a).
+  Note: synthesized Codable case name changes, so any persisted action JSON needs a decode alias; bindings
+  themselves key by defaultsKey and survive.
+- **AppEntry.Kind.extensionCommand** — confirmed. New case keeps rawValue `extensionCommand`; native case
+  gets a distinct rawValue (1 line in AppIndex, counted). `hiddenLauncherKinds` persists Kind rawValue
+  strings (VisibilityStore) and backups carry the same strings, so a hidden Extensions category stays
+  hidden. Fallout: kind-enabled switch in VisibilityStore gains one line.
+- **PaletteMode.extensionCommand** — confirmed as a case, with a correction: the mode enum is in-memory
+  only (no persisted rawValue found in code), so the new case's rawValue is unconstrained. Exhaustive
+  switches are counted in their files' hooks.
+- **LauncherWidget.extensionCommand(ExtensionCommandID)** — found additionally. Added by #2162 to the
+  native host, not by #2143. A raycast case belongs with the held widget patches (0130-0134), not 0121 core.
+
+Duplicate resources and localization keys:
+
+- Resources/RaycastRuntime.generated.js: deleted in #2143. Restore in 0120; manifest copy hook in stage a.
+  The runtime build scripts (Scripts/raycast-runtime, excluded from the diff) also restore in 0120.
+- Nine restored filenames collided with native filenames (stringsdata build errors, round 1); rename list
+  is in the table above. No other resource clashes (emoji keyword resources untouched).
+- Localization: comparing catalogs, 341 keys in ba1faade's Localizable.xcstrings are absent at 847f0606,
+  but many are unrelated removals (unit converter and similar). **173 missing keys are matched by literals
+  in restored files** (interpolation normalized to %@ and %lld; includes some generic-word false
+  positives), plus about 5 hook-only keys (backup exclusion reason, search keywords are not keys). Restore
+  those entries with ba1faade translations in stage b, then run sync-strings.sh; lint checks the catalog.
+  InfoPlist.xcstrings needs no new keys for the restored schemes.
 
 ### Tests and checks
 
@@ -225,7 +481,7 @@ inventory whether extension AI tools and MCP exposure are worth their hooks.
    The refresh rebuild is stable (a second run changes no patch); Debug builds without warnings, and
    the unit suite passes except one `FileSearchTests` case (`.jsx` preview kind) that also fails on
    pristine upstream.
-3. Hook inventory and clash list, written into this file.
+3. Hook inventory and clash list, written into this file. *Done 2026-12-23:* 121 paths classified (47 hook, 63 shared, 3 gone, 8 skipped); 0121 estimated at about 640 upstream-file lines plus 173 localization keys; clash list built by compiling, rounds recorded under Clash list.
 4. 0120, then 0121 in steps that each build: model and service, launcher and Settings, backup, deep
    links and menu bar, themes; then the widget patches 0130–0134.
 5. Upgrade tests, then two reviewers.
