@@ -2841,7 +2841,7 @@ index fe828462921eadd1557d6f30d2edff1547c7c57d..90e46872ede586806c2a73e3c78d3d54
  
      /// Split from `body`: one chain of this length is past what the type-checker will infer.
 diff --git a/Tinycast/Resources/Localizable.xcstrings b/Tinycast/Resources/Localizable.xcstrings
-index 113fb9f30596a8f565dc650f701863f6c385bd4a..b6f4d423dc22e672e79efbda7fbf05d0169cb354 100644
+index 113fb9f30596a8f565dc650f701863f6c385bd4a..494f242cedc4f263d71832c8f360ab4a7ecc56b6 100644
 --- a/Tinycast/Resources/Localizable.xcstrings
 +++ b/Tinycast/Resources/Localizable.xcstrings
 @@ -19108,6 +19108,58 @@
@@ -2903,49 +2903,6 @@ index 113fb9f30596a8f565dc650f701863f6c385bd4a..b6f4d423dc22e672e79efbda7fbf05d0
      "AI" : {
        "comment" : "Speaker heading in exported Markdown; also the feature name",
        "localizations" : {
-@@ -94558,13 +94610,13 @@
-         "es" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "En reproducción"
-+            "value" : "Reproduciendo"
-           }
-         },
-         "fr" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "À l’écoute"
-+            "value" : "Lecture en cours"
-           }
-         },
-         "ja" : {
-@@ -94582,7 +94634,7 @@
-         "pt" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Reproduzindo"
-+            "value" : "Reproduzindo agora"
-           }
-         },
-         "ru" : {
-@@ -101072,7 +101124,7 @@
-         "fr" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Mettre en pause"
-+            "value" : "Pause"
-           }
-         },
-         "ja" : {
-@@ -101906,7 +101958,7 @@
-         "fr" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Lire"
-+            "value" : "Lecture"
-           }
-         },
-         "ja" : {
 @@ -103317,6 +103369,58 @@
          }
        }

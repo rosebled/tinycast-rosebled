@@ -548,12 +548,12 @@ running extensions, ⌘K and Escape, form dropdown Escape and ⌘↵, the Settin
    window grows by `WidgetStrip.height(metrics:)`). 0115's helper is ported to the native project
    as the `NowPlayingBridge` dynamic-library target (`Helpers/NowPlayingBridge/`), embedded and
    signed into `Contents/Helpers` and verified in the Release bundle. Final upstream-file counts
-   per patch, code only (`git diff --numstat` on files upstream has, excluding the catalog, tests
-   and docs; catalog insertions in brackets): **0130: 0 lines** (208 catalog insertions, everything
-   else in fork-owned folders); **0131: 112+/50− in 10 files** (317 catalog insertions);
-   **0132: 135+/15− in 18 files** plus 128 `project.pbxproj` lines for the helper target (2,108
-   catalog insertions); **0133: 0 lines** (fork-owned runtime files only); **0134: 31+/25− in 6
-   files** (572 catalog insertions). A test pinning Cole's saved `widget-row.json` (Now Playing,
+   per patch, code only (`git diff --numstat` on upstream's `Tinycast/` and `Packages/` files,
+   excluding the catalog, tests and docs; catalog insertions in brackets): **0130: 0 lines** (208
+   catalog insertions, everything else in fork-owned folders); **0131: 112+/50− in 10 files** (312
+   catalog insertions); **0132: 97+/17− in 19 files** plus 128 `project.pbxproj` lines for the
+   helper target (2,144 catalog insertions); **0133: 0 lines** (fork-owned runtime files only);
+   **0134: 31+/25− in 6 files** (572 catalog insertions). A test pinning Cole's saved `widget-row.json` (Now Playing,
    Weather, Schedule, span 4 each) decodes into its three placements.
 5. Upgrade tests, then two reviewers.
 6. **Staged rollout:** push and enable sync only. Give `rosebled-beta.yml` a manual *candidate* mode

@@ -74,10 +74,10 @@ index 0000000000000000000000000000000000000000..09e5dc0283914101482e1fd736cfe119
 +    }
 +}
 diff --git a/Tests/TinycastTests/Features/Widgets/WidgetSourceDecodingTests.swift b/Tests/TinycastTests/Features/Widgets/WidgetSourceDecodingTests.swift
-index d8fc54f020d95c900be6d880c0c08863d451bc45..cff1060d0ef12d6588a9e84ad2ce3eb69dab06a3 100644
+index d8fc54f020d95c900be6d880c0c08863d451bc45..77c8702b2680575ea2c769c4ace17ebd3b21ff1c 100644
 --- a/Tests/TinycastTests/Features/Widgets/WidgetSourceDecodingTests.swift
 +++ b/Tests/TinycastTests/Features/Widgets/WidgetSourceDecodingTests.swift
-@@ -27,7 +27,28 @@ struct WidgetSourceDecodingTests {
+@@ -27,7 +27,30 @@ struct WidgetSourceDecodingTests {
  
      @Test func everyBuiltInCardHasItsOwnStableName() {
          let names = BuiltInWidget.allCases.map(\.rawValue)
@@ -94,15 +94,17 @@ index d8fc54f020d95c900be6d880c0c08863d451bc45..cff1060d0ef12d6588a9e84ad2ce3eb6
 +        let scratch = try ScratchDirectory("widget-row-saved")
 +        let file = scratch.url.appending(path: "widget-row.json")
 +        let json = """
-+            {"placements":[{"span":4,"id":"F5F2564C-E0FD-46DC-9BCF-CAC2C6C20438","source":{"builtIn":{"_0":"nowPlaying"}}},
-+            {"span":4,"id":"254D8D6D-60CB-4CBD-A19E-2BD0991729F3","source":{"builtIn":{"_0":"weather"}}},
-+            {"span":4,"id":"FB334160-58A8-4CF6-A372-C766AAF3EF9C","source":{"builtIn":{"_0":"schedule"}}}],"isHidden":false}
++            {"placements":[{"span":4,"id":"F5F2564C-E0FD-46DC-9BCF-CAC2C6C20438","source":{"builtIn":{"_0":"nowPlaying"}}},{"span":4,"id":"254D8D6D-60CB-4CBD-A19E-2BD0991729F3","source":{"builtIn":{"_0":"weather"}}},{"span":4,"id":"FB334160-58A8-4CF6-A372-C766AAF3EF9C","source":{"builtIn":{"_0":"schedule"}}}],"isHidden":false}
 +            """
 +        try Data(json.utf8).write(to: file)
 +        let store = WidgetRowStore(fileURL: file)
 +        #expect(store.placements.map(\.source) == [
 +            .builtIn(.nowPlaying), .builtIn(.weather), .builtIn(.schedule)])
 +        #expect(store.placements.map(\.span) == [4, 4, 4])
++        #expect(store.placements.map { $0.id.uuidString } == [
++            "F5F2564C-E0FD-46DC-9BCF-CAC2C6C20438", "254D8D6D-60CB-4CBD-A19E-2BD0991729F3",
++            "FB334160-58A8-4CF6-A372-C766AAF3EF9C",
++        ])
 +        #expect(store.isHidden == false)
      }
  
@@ -2196,7 +2198,7 @@ index 4b7c8d30cd6ca023f72cfe624bb971d58fe8b349..3d57abcce1426e9e3ff6625b40b777a6
                  return moveHorizontally(boundary == .leading ? -1 : 1, modifiers: [])
              }
 diff --git a/Tinycast/Resources/Localizable.xcstrings b/Tinycast/Resources/Localizable.xcstrings
-index 0dd6c9ac1399a791f2214e1c60d42664babd9f02..1824a4570e0dc47b0c47ea6d100cc666d8478049 100644
+index cb6ce6e0d1fba113a3a291423cf7f454460b2e22..fcc88764c8c720946aada3c918c9e224d9da0f2a 100644
 --- a/Tinycast/Resources/Localizable.xcstrings
 +++ b/Tinycast/Resources/Localizable.xcstrings
 @@ -54823,6 +54823,58 @@
@@ -2828,7 +2830,7 @@ index 0dd6c9ac1399a791f2214e1c60d42664babd9f02..1824a4570e0dc47b0c47ea6d100cc666
        "localizations" : {
          "de" : {
 diff --git a/docs/features/palette.md b/docs/features/palette.md
-index 9f6d51009a57d4f8f4135cf1aab9d2ae9fe783ce..25df9a2628f1d666f0117d2a6d9859e3c69b633a 100644
+index c2b6c3da3fea7c99292e408114f8124071f9bc4e..439360b47c33b1bc166e8afd1f83d53207ae4262 100644
 --- a/docs/features/palette.md
 +++ b/docs/features/palette.md
 @@ -359,9 +359,20 @@ does every screen but the launcher.
@@ -2876,16 +2878,16 @@ index 9f6d51009a57d4f8f4135cf1aab9d2ae9fe783ce..25df9a2628f1d666f0117d2a6d9859e3
    `NowPlayingStore`. `AppCore.synchronizeWidgetFeed()` tracks the palette, the row and the Extensions
    switch, not the strip, so swapping the compact strip for the expanded one never stops a feed; every
 diff --git a/docs/features/widgets.md b/docs/features/widgets.md
-index 24c03441f0e3a820f6cb91e4ac92031c9ae2893a..6b508fc0de48d4b2dbda3cb4de57f36444bcef52 100644
+index 24c03441f0e3a820f6cb91e4ac92031c9ae2893a..2385666f7fd05b20756a66241c183ae2b058f201 100644
 --- a/docs/features/widgets.md
 +++ b/docs/features/widgets.md
-@@ -1,4 +1,8 @@
--# Launcher widgets
-+># Launcher widgets
-+
+@@ -1,5 +1,9 @@
+ # Launcher widgets
+ 
 +> **tinycast-rosebled:** this fork draws its own widget row instead (see
 +> [palette.md](palette.md#widget-strip)). Upstream's row, Settings pane and gallery never show, and its
 +> layout is kept empty; its sources and seven of its cards are reused there.
- 
++
  ## Invariants
  
+ - Widgets occupy one row when the query is empty. Compact mode can show the same row under Search.

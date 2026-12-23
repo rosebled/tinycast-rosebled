@@ -179,7 +179,7 @@ index 0000000000000000000000000000000000000000..b5a7f8b3e8d18702425916157bc096a0
 +    write("ok")
 +}
 diff --git a/NOTICE.md b/NOTICE.md
-index 7a61019637c7edbe49801048b61a26e1056dba48..6feab488fac47277754e1bb0a446175a9802bc31 100644
+index 7a61019637c7edbe49801048b61a26e1056dba48..c7c05f50d3b656b62844f1e68162fb4a366eb014 100644
 --- a/NOTICE.md
 +++ b/NOTICE.md
 @@ -391,3 +391,42 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
@@ -189,7 +189,7 @@ index 7a61019637c7edbe49801048b61a26e1056dba48..6feab488fac47277754e1bb0a446175a
 +
 +## Now Playing: the MediaRemote bridge
 +
-+`NowPlayingBridge` (`Tinycast/Features/Widgets/Helper/NowPlayingBridge.swift`) is Tinycast's own code,
++`NowPlayingBridge` (`Helpers/NowPlayingBridge/NowPlayingBridge.swift`) is Tinycast's own code,
 +but its approach, loading a helper library into `/usr/bin/perl` so macOS lets it read Now Playing,
 +comes from ungive/mediaremote-adapter, under the BSD 3-Clause licence below.
 +
@@ -225,6 +225,28 @@ index 7a61019637c7edbe49801048b61a26e1056dba48..6feab488fac47277754e1bb0a446175a
 +OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 +OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 +```
+diff --git a/Packages/CalculatorEngine/Sources/CalculatorEngine/Currency/CurrencyFeed.swift b/Packages/CalculatorEngine/Sources/CalculatorEngine/Currency/CurrencyFeed.swift
+index 95f4238827b60006c0c7610cedd15c717d6e75ea..0c602084fd015d996c316a1757e1802cfbdbe884 100644
+--- a/Packages/CalculatorEngine/Sources/CalculatorEngine/Currency/CurrencyFeed.swift
++++ b/Packages/CalculatorEngine/Sources/CalculatorEngine/Currency/CurrencyFeed.swift
+@@ -10,7 +10,7 @@ public enum CurrencyFeed: String, Codable, CodingKeyRepresentable, Sendable {
+     }
+ 
+     public struct Snapshot: Codable, Equatable, Sendable {
+-        let base: String
++        public let base: String
+         let rates: [String: Double]
+         public let fetchedAt: Date
+ 
+@@ -18,7 +18,7 @@ public enum CurrencyFeed: String, Codable, CodingKeyRepresentable, Sendable {
+             CurrencyFeed.cryptoCodes.contains { rates[$0] != nil }
+         }
+ 
+-        func rate(for code: String) -> Double? {
++        public func rate(for code: String) -> Double? {
+             if code == base { return 1 }
+             guard let rate = rates[code], rate > 0, rate.isFinite else { return nil }
+             return rate
 diff --git a/Tests/TinycastTests/Features/Settings/SettingsFileTests.swift b/Tests/TinycastTests/Features/Settings/SettingsFileTests.swift
 index bd9435c56639e236eab80db481fe7de302e5b26f..0aa993ffd6c8f2ca92a3a961c709810be2c65705 100644
 --- a/Tests/TinycastTests/Features/Settings/SettingsFileTests.swift
@@ -240,10 +262,10 @@ index bd9435c56639e236eab80db481fe7de302e5b26f..0aa993ffd6c8f2ca92a3a961c709810b
  
 diff --git a/Tests/TinycastTests/Features/Widgets/CurrencyQuotesTests.swift b/Tests/TinycastTests/Features/Widgets/CurrencyQuotesTests.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..b78b211a765fed612b4f2c9fda9f97a479a94e0b
+index 0000000000000000000000000000000000000000..0121905f87165a56e4294c1f7480ed3f8ce4d989
 --- /dev/null
 +++ b/Tests/TinycastTests/Features/Widgets/CurrencyQuotesTests.swift
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,70 @@
 +import CalculatorEngine
 +import Foundation
 +import Testing
@@ -276,7 +298,9 @@ index 0000000000000000000000000000000000000000..b78b211a765fed612b4f2c9fda9f97a4
 +        let quotes = CurrencyQuotes.pick(rates: try Self.makeRates(), base: "EUR", limit: 5)
 +        #expect(quotes.rows.map(\.code) == ["USD", "GBP", "JPY", "BTC"])
 +        let dollar = quotes.rows.first
-+        #expect(dollar.map { abs($0.value - 1 / 0.92) < 0.01 } == true)
++        #expect(dollar.map { abs($0.value - 1 / 0.92) < 0.0001 } == true)
++        let pound = quotes.rows.first { $0.code == "GBP" }
++        #expect(pound.map { abs($0.value - 0.79 / 0.92) < 0.0001 } == true)
 +    }
 +
 +    @Test func theCardShowsAsManyRowsAsItsSpanAllows() throws {
@@ -1643,10 +1667,10 @@ index 0000000000000000000000000000000000000000..993d34e0b7a42b6eda074984c2c9d894
 +}
 diff --git a/Tinycast/Features/Widgets/Model/CurrencyQuotes.swift b/Tinycast/Features/Widgets/Model/CurrencyQuotes.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..c0d106432b6887c4808096aeda08c8035cc3061f
+index 0000000000000000000000000000000000000000..9e4d21e489011868879e37ddd31390a206b7e4f3
 --- /dev/null
 +++ b/Tinycast/Features/Widgets/Model/CurrencyQuotes.swift
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,67 @@
 +import CalculatorEngine
 +import Foundation
 +
@@ -1675,8 +1699,6 @@ index 0000000000000000000000000000000000000000..c0d106432b6887c4808096aeda08c803
 +    static let limit = 2
 +
 +    /// Every quote is worth one unit of the base, so the rows read the same way in any currency.
-+    /// The engine is the only public reader of its snapshots, so a quote is its conversion
-+    /// of one unit (carrying the engine's currency rounding, as the calculator shows it).
 +    static func pick(rates: CurrencyRates, base: String, limit: Int) -> Self {
 +        guard limit > 0 else { return Self(base: base, rows: []) }
 +        let rows = quoted.filter { $0 != base }.compactMap { code in
@@ -1686,12 +1708,24 @@ index 0000000000000000000000000000000000000000..c0d106432b6887c4808096aeda08c803
 +    }
 +
 +    private static func quote(rates: CurrencyRates, base: String, code: String) -> Double? {
-+        let result = CalcEngine.evaluate(
-+            "1 \(base) to \(code)", now: Date(), calendar: Calendar.current, rates: rates)
-+        guard case .value(_, let copyText) = result?.payload else { return nil }
-+        let number = copyText.split(separator: " ").first.flatMap { Double($0) }
-+        guard let number, number.isFinite, number > 0 else { return nil }
-+        return number
++        func snapshot(_ feed: CurrencyFeed) -> CurrencyFeed.Snapshot? {
++            feed == .crypto ? rates.crypto : rates.fiat
++        }
++        let sourceFeed: CurrencyFeed = CurrencyFeed.cryptoCodes.contains(base) ? .crypto : .fiat
++        let targetFeed: CurrencyFeed = CurrencyFeed.cryptoCodes.contains(code) ? .crypto : .fiat
++        var source = snapshot(sourceFeed)
++        var target = snapshot(targetFeed)
++        if sourceFeed != targetFeed {
++            // The crypto feed quotes its own base directly; read whichever side that is from it.
++            let cryptoBase = rates.crypto?.base ?? "USD"
++            if base == cryptoBase { source = rates.crypto }
++            if code == cryptoBase { target = rates.crypto }
++        }
++        guard let source, let target, source.base == target.base,
++            let sourceRate = source.rate(for: base), let targetRate = target.rate(for: code)
++        else { return nil }
++        let value = targetRate / sourceRate
++        return value.isFinite && value > 0 ? value : nil
 +    }
 +
 +    /// Whole yen, cents for most, and three significant digits below one so BTC never reads 0.
@@ -2060,7 +2094,7 @@ index 0000000000000000000000000000000000000000..27252f2c794ee3582ef9f3690fd46b4a
 +}
 diff --git a/Tinycast/Features/Widgets/Model/WeatherCode.swift b/Tinycast/Features/Widgets/Model/WeatherCode.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..bcf738e4bccb2616384dc23fe7ec2ce15dc69a38
+index 0000000000000000000000000000000000000000..d28d805b69981f801cbc25efde04e6d5e5eb596e
 --- /dev/null
 +++ b/Tinycast/Features/Widgets/Model/WeatherCode.swift
 @@ -0,0 +1,37 @@
@@ -2087,7 +2121,7 @@ index 0000000000000000000000000000000000000000..bcf738e4bccb2616384dc23fe7ec2ce1
 +
 +    static func condition(for code: Int) -> LocalizedStringResource {
 +        switch code {
-+        case 0: "Clear"
++        case 0: LocalizedStringResource("weather-clear", defaultValue: "Clear")
 +        case 1: "Mostly Clear"
 +        case 2: "Partly Cloudy"
 +        case 45, 48: "Fog"
@@ -4851,7 +4885,7 @@ index 90e46872ede586806c2a73e3c78d3d54caa9f410..4b7c8d30cd6ca023f72cfe624bb971d5
 +    }
 +}
 diff --git a/Tinycast/Resources/Localizable.xcstrings b/Tinycast/Resources/Localizable.xcstrings
-index b6f4d423dc22e672e79efbda7fbf05d0169cb354..0dd6c9ac1399a791f2214e1c60d42664babd9f02 100644
+index 494f242cedc4f263d71832c8f360ab4a7ecc56b6..cb6ce6e0d1fba113a3a291423cf7f454460b2e22 100644
 --- a/Tinycast/Resources/Localizable.xcstrings
 +++ b/Tinycast/Resources/Localizable.xcstrings
 @@ -19160,6 +19160,110 @@
@@ -5253,103 +5287,6 @@ index b6f4d423dc22e672e79efbda7fbf05d0169cb354..0dd6c9ac1399a791f2214e1c60d42664
      "Couldn't open %@" : {
        "localizations" : {
          "de" : {
-@@ -32865,19 +33229,19 @@
-         "de" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Kalender ist deaktiviert"
-+            "value" : "Kalender ist aus"
-           }
-         },
-         "es" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Calendario desactivado"
-+            "value" : "El calendario está desactivado"
-           }
-         },
-         "fr" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Calendrier désactivé"
-+            "value" : "Le calendrier est désactivé"
-           }
-         },
-         "ja" : {
-@@ -32889,13 +33253,13 @@
-         "ko" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "캘린더 꺼짐"
-+            "value" : "캘린더가 꺼져 있습니다"
-           }
-         },
-         "pt" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Calendário desativado"
-+            "value" : "O calendário está desativado"
-           }
-         },
-         "ru" : {
-@@ -38606,49 +38970,49 @@
-         "de" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Löschen"
-+            "value" : "Klar"
-           }
-         },
-         "es" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Borrar"
-+            "value" : "Despejado"
-           }
-         },
-         "fr" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Effacer"
-+            "value" : "Dégagé"
-           }
-         },
-         "ja" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "クリア"
-+            "value" : "晴れ"
-           }
-         },
-         "ko" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "지우기"
-+            "value" : "맑음"
-           }
-         },
-         "pt" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Limpar"
-+            "value" : "Limpo"
-           }
-         },
-         "ru" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Очистить"
-+            "value" : "Ясно"
-           }
-         },
-         "zh-Hans" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "清除"
-+            "value" : "晴"
-           }
-         }
-       }
 @@ -53990,6 +54354,58 @@
          }
        }
@@ -6286,64 +6223,6 @@ index b6f4d423dc22e672e79efbda7fbf05d0169cb354..0dd6c9ac1399a791f2214e1c60d42664
      "Notes Folder" : {
        "localizations" : {
          "de" : {
-@@ -93459,49 +94661,49 @@
-         "de" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Keine Wiedergabe"
-+            "value" : "Nichts wird abgespielt"
-           }
-         },
-         "es" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Nada en reproducción"
-+            "value" : "No se está reproduciendo nada"
-           }
-         },
-         "fr" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Aucune lecture en cours"
-+            "value" : "Rien n’est en lecture"
-           }
-         },
-         "ja" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "再生していません"
-+            "value" : "再生中の曲はありません"
-           }
-         },
-         "ko" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "재생 중인 항목 없음"
-+            "value" : "재생 중인 곡이 없습니다"
-           }
-         },
-         "pt" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Nada em reprodução"
-+            "value" : "Nada sendo reproduzido"
-           }
-         },
-         "ru" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "Ничего не играет"
-+            "value" : "Ничего не воспроизводится"
-           }
-         },
-         "zh-Hans" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "未在播放"
-+            "value" : "没有正在播放的内容"
-           }
-         }
-       }
 @@ -100013,6 +101215,58 @@
          }
        }
@@ -6639,15 +6518,6 @@ index b6f4d423dc22e672e79efbda7fbf05d0169cb354..0dd6c9ac1399a791f2214e1c60d42664
      "Scheduled" : {
        "localizations" : {
          "de" : {
-@@ -121710,7 +123172,7 @@
-         "ko" : {
-           "stringUnit" : {
-             "state" : "translated",
--            "value" : "위젯 보기"
-+            "value" : "위젯 표시"
-           }
-         },
-         "pt" : {
 @@ -122721,6 +124183,58 @@
          }
        }
@@ -7349,6 +7219,71 @@ index b6f4d423dc22e672e79efbda7fbf05d0169cb354..0dd6c9ac1399a791f2214e1c60d42664
      "Your system language isn't supported" : {
        "localizations" : {
          "de" : {
+@@ -157524,6 +159610,64 @@
+         }
+       }
+     },
++    "weather-clear" : {
++      "localizations" : {
++        "de" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Klar"
++          }
++        },
++        "en" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Clear"
++          }
++        },
++        "es" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Despejado"
++          }
++        },
++        "fr" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Dégagé"
++          }
++        },
++        "ja" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "晴れ"
++          }
++        },
++        "ko" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "맑음"
++          }
++        },
++        "pt" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Limpo"
++          }
++        },
++        "ru" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "Ясно"
++          }
++        },
++        "zh-Hans" : {
++          "stringUnit" : {
++            "state" : "translated",
++            "value" : "晴"
++          }
++        }
++      }
++    },
+     "window-position-center" : {
+       "comment" : "Window anchor position",
+       "localizations" : {
 diff --git a/docs/architecture.md b/docs/architecture.md
 index 426c262b6d9655ac3feecfc4e92dc8045f8b4a8c..ebbcd057b23de33f03ec671bbbc04f4d38546271 100644
 --- a/docs/architecture.md
@@ -7362,10 +7297,10 @@ index 426c262b6d9655ac3feecfc4e92dc8045f8b4a8c..ebbcd057b23de33f03ec671bbbc04f4d
  | An extension          | one installed extension's commands, never a `ProcessRole`           | until `stop` or the idle delay         |
  
 diff --git a/docs/features/extensions.md b/docs/features/extensions.md
-index 2fb972cf491f5ae516fcc7f36358dc04b19d2dbc..3d9e86a3317dc37c5e0a3090e3cbc042fee1ff4e 100644
+index 2fb972cf491f5ae516fcc7f36358dc04b19d2dbc..b9397d40b14fb1976d29832240023d4fed301932 100644
 --- a/docs/features/extensions.md
 +++ b/docs/features/extensions.md
-@@ -25,11 +25,13 @@ lists installed Raycast themes and switches slots through `tinycast://theme` lin
+@@ -25,11 +25,14 @@ lists installed Raycast themes and switches slots through `tinycast://theme` lin
  
  ## Widgets
  
@@ -7376,16 +7311,17 @@ index 2fb972cf491f5ae516fcc7f36358dc04b19d2dbc..3d9e86a3317dc37c5e0a3090e3cbc042
 -come next; the row is added to from an extension's own settings page (see [palette.md](palette.md#widget-strip)).
 +A widget is a card drawn above root search: either one an extension supplies — one of Raycast's fixed
 +templates, refreshing on a schedule of its own — or one of Tinycast's own built-in cards, which live
-+in `Features/Widgets/` and are no extension's business. **This half runs and draws the extension
-+ones** — manifest, install, the JS components, the content model, the host lifecycle and the cards a
-+palette strip lays out. The card's host menu (refresh, resize, move, remove, Hide All Widgets, Manage
-+Widgets), the Manage Widgets command and its Settings pane come next; an extension's widget is added
-+to the row from that extension's own settings page (see [palette.md](palette.md#widget-strip)).
++in `Features/Widgets/` and are no extension's business. The extension half runs and draws its cards —
++manifest, install, the JS components, the content model, the host lifecycle and the cards the palette
++strip lays out, with the card's host menu (refresh, resize, move, remove, Hide All Widgets, Manage
++Widgets), the Manage Widgets window and command, and the Settings › Widgets pane. An extension's
++widget is added to the row from the Manage Widgets window or that extension's own settings page
++(see [palette.md](palette.md#widget-strip)).
  
  A manifest carries a top-level `widgets` array beside `commands`, and an extension with widgets but no
  commands is a valid extension (`RaycastExtensionManifest` still refuses one with neither). Each entry is
 diff --git a/docs/features/palette.md b/docs/features/palette.md
-index d5d09448cf8e79874244e38bcf33cc32801aa2d5..9f6d51009a57d4f8f4135cf1aab9d2ae9fe783ce 100644
+index d5d09448cf8e79874244e38bcf33cc32801aa2d5..c2b6c3da3fea7c99292e408114f8124071f9bc4e 100644
 --- a/docs/features/palette.md
 +++ b/docs/features/palette.md
 @@ -329,31 +329,127 @@ layer would fill it. See [ui.md](../ui.md#panel-structure) for the shapes and th
@@ -7442,7 +7378,7 @@ index d5d09448cf8e79874244e38bcf33cc32801aa2d5..9f6d51009a57d4f8f4135cf1aab9d2ae
 +  built-in card never starts a JavaScript session. With Extensions off, `WidgetStrip.shown(_:)` drops
 +  the extension cards and keeps the built-ins, and the strip hides only when nothing is left. **The two kinds share the row's geometry and
 +  no view code**: a built-in card duplicates the surface it draws instead of reaching into
-+  `Features/Extensions/`.
++  `Features/RaycastExtensions/`.
 +- **The five built-in cards**, each fixed at `WidgetStrip.cardHeight(metrics:)` and adapting its
 +  content to its span (3, 4, 6, 8, 9 or 12 of twelve columns; narrow shows one fact, wide shows more):
 +  - **Calendar** (`BuiltInWidget.schedule`) reads `CalendarStore` while `calendarEnabled`. `ScheduleAgenda`
@@ -7523,7 +7459,7 @@ index d5d09448cf8e79874244e38bcf33cc32801aa2d5..9f6d51009a57d4f8f4135cf1aab9d2ae
 +  the two commands, *Manage Widgets* and *Toggle Widget Visibility*, with alias and hotkey. Extensions
 +  keep their widgets' Add/Remove on their own page. Settings changes the row only through
 +  `SettingsAction.setWidgetInRow` and `.changeWidgetRow` (`WidgetRowChange`, applied by
-+  `WidgetRowStore.apply`) and reads it from `MainAppStatus.Extensions.widgetPlacements`.
++  `WidgetRowStore.apply`) and reads it from `MainAppStatus.RaycastExtensions.widgetPlacements`.
  
  ## Window placement
  
