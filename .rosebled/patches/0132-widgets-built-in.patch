@@ -379,10 +379,10 @@ index 0000000000000000000000000000000000000000..984469f4977c2a8168640f568064f2bd
 +}
 diff --git a/Tests/TinycastTests/Features/Widgets/NowPlayingSystemReadingTests.swift b/Tests/TinycastTests/Features/Widgets/NowPlayingSystemReadingTests.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..f601e053d3ac3a552639ed3a16c577bb3c5e76f0
+index 0000000000000000000000000000000000000000..a3e838675ecfdca8aa70b5bbc679e41aa74e36b5
 --- /dev/null
 +++ b/Tests/TinycastTests/Features/Widgets/NowPlayingSystemReadingTests.swift
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,106 @@
 +import Foundation
 +import Testing
 +
@@ -444,6 +444,49 @@ index 0000000000000000000000000000000000000000..f601e053d3ac3a552639ed3a16c577bb
 +        }
 +        #expect(!track.isPlaying)
 +        #expect(track.position == 42)
++    }
++}
++
++@Suite struct NowPlayingPendingToggleTests {
++    private static let clicked = ContinuousClock.Instant.now
++    private static let until = clicked + .milliseconds(2500)
++    private static let playing = NowPlayingTrack(
++        source: .system, title: "Song", artist: "Band", duration: 200, position: 10, isPlaying: true)
++
++    private var pending: NowPlayingPendingToggle {
++        NowPlayingPendingToggle(after: Self.playing, until: Self.until)
++    }
++
++    @Test func aClickWantsTheOtherState() {
++        #expect(!pending.isPlaying)
++        #expect(Self.playing.playing(false).position == 10)
++    }
++
++    @Test func aReadStillInTheOldStateKeepsTheClickedOne() {
++        let resolved = pending.resolve(Self.playing, at: Self.clicked + .milliseconds(100))
++        #expect(resolved.track?.isPlaying == false)
++        #expect(resolved.isPending)
++    }
++
++    @Test func aReadThatAgreesEndsTheHold() {
++        let resolved = pending.resolve(Self.playing.playing(false), at: Self.clicked)
++        #expect(resolved.track?.isPlaying == false)
++        #expect(!resolved.isPending)
++    }
++
++    @Test func theHoldRunsOut() {
++        let resolved = pending.resolve(Self.playing, at: Self.until)
++        #expect(resolved.track?.isPlaying == true)
++        #expect(!resolved.isPending)
++    }
++
++    @Test func anotherTrackOrNothingEndsTheHold() {
++        let other = NowPlayingTrack(
++            source: .system, title: "Next", artist: "Band", duration: 180, position: 0, isPlaying: true)
++        let resolved = pending.resolve(other, at: Self.clicked)
++        #expect(resolved.track == other)
++        #expect(!resolved.isPending)
++        #expect(pending.resolve(nil, at: Self.clicked).isPending == false)
 +    }
 +}
 diff --git a/Tests/TinycastTests/Features/Widgets/PageFlipGestureTests.swift b/Tests/TinycastTests/Features/Widgets/PageFlipGestureTests.swift
@@ -1826,10 +1869,10 @@ index 0000000000000000000000000000000000000000..ddb8a5b7b5660526cbed5ad1bda38816
 +}
 diff --git a/Tinycast/Features/Widgets/Model/NowPlayingTrack.swift b/Tinycast/Features/Widgets/Model/NowPlayingTrack.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..b48c3151eeb1c691800ad94082cddd6f2fd3ce53
+index 0000000000000000000000000000000000000000..4fee9e1cbb6f88b0a0db676b634f4b5286c12ef9
 --- /dev/null
 +++ b/Tinycast/Features/Widgets/Model/NowPlayingTrack.swift
-@@ -0,0 +1,98 @@
+@@ -0,0 +1,134 @@
 +import Foundation
 +
 +/// What the now-playing card draws, as macOS's Now Playing or one scripted media app reports it.
@@ -1926,6 +1969,42 @@ index 0000000000000000000000000000000000000000..b48c3151eeb1c691800ad94082cddd6f
 +                duration: duration, position: duration > 0 ? min(duration, position) : position,
 +                isPlaying: reportsPlaying && !stalled, artworkData: artwork,
 +                appBundleIdentifier: payload["bundleIdentifier"] as? String))
++    }
++}
++
++extension NowPlayingTrack {
++    /// The same track in the other play state, drawn the moment the card's button is clicked.
++    func playing(_ isPlaying: Bool) -> NowPlayingTrack {
++        NowPlayingTrack(
++            source: source, title: title, artist: artist, duration: duration, position: position,
++            isPlaying: isPlaying, artworkURL: artworkURL, artworkData: artworkData,
++            appBundleIdentifier: appBundleIdentifier)
++    }
++}
++
++/// A play/pause click the card already shows. Apps report their new state a moment after they
++/// act, so reads of the same track still in the old state are overridden until `until`.
++struct NowPlayingPendingToggle: Equatable, Sendable {
++    let title: String
++    let artist: String
++    let isPlaying: Bool
++    let until: ContinuousClock.Instant
++
++    init(after track: NowPlayingTrack, until: ContinuousClock.Instant) {
++        title = track.title
++        artist = track.artist
++        isPlaying = !track.isPlaying
++        self.until = until
++    }
++
++    /// What to draw for `read`, and whether the click is still waiting for a read to agree.
++    func resolve(
++        _ read: NowPlayingTrack?, at now: ContinuousClock.Instant
++    ) -> (track: NowPlayingTrack?, isPending: Bool) {
++        guard now < until, let read, read.title == title, read.artist == artist,
++            read.isPlaying != isPlaying
++        else { return (read, false) }
++        return (read.playing(isPlaying), true)
 +    }
 +}
 diff --git a/Tinycast/Features/Widgets/Model/PageFlipGesture.swift b/Tinycast/Features/Widgets/Model/PageFlipGesture.swift
@@ -2478,10 +2557,10 @@ index 0000000000000000000000000000000000000000..99dcca1777245ab15eb9283a3334a8d7
 +}
 diff --git a/Tinycast/Features/Widgets/Service/NowPlayingStore.swift b/Tinycast/Features/Widgets/Service/NowPlayingStore.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..5099fbcf9bbe8e6e768c6955efdcdae83d320d8d
+index 0000000000000000000000000000000000000000..e42a9b79ab536b3ca89f0442fa42fe9eada054ef
 --- /dev/null
 +++ b/Tinycast/Features/Widgets/Service/NowPlayingStore.swift
-@@ -0,0 +1,277 @@
+@@ -0,0 +1,303 @@
 +import AppKit
 +import Foundation
 +
@@ -2503,8 +2582,13 @@ index 0000000000000000000000000000000000000000..5099fbcf9bbe8e6e768c6955efdcdae8
 +    @ObservationIgnored private var isReading = false
 +    @ObservationIgnored private var needsReread = false
 +    @ObservationIgnored private var isActive = false
++    @ObservationIgnored private var pendingToggle: NowPlayingPendingToggle?
 +
 +    private static let pollInterval: Duration = .seconds(2)
++    /// How long a clicked play/pause state outlasts reads that still report the old one.
++    private static let toggleHold: Duration = .milliseconds(2500)
++    /// Extra reads after a control, since apps report their new state a moment after acting.
++    private static let controlRereads: [Duration] = [.milliseconds(300), .milliseconds(700)]
 +
 +    func start() {
 +        guard !isActive else { return }
@@ -2529,6 +2613,7 @@ index 0000000000000000000000000000000000000000..5099fbcf9bbe8e6e768c6955efdcdae8
 +        artworkTask?.cancel()
 +        artworkTask = nil
 +        artworkKey = nil
++        pendingToggle = nil
 +    }
 +
 +    /// A read asked for mid-read runs once that one lands, so a control's reread is never lost.
@@ -2547,12 +2632,20 @@ index 0000000000000000000000000000000000000000..5099fbcf9bbe8e6e768c6955efdcdae8
 +            let preferred = await readTrack(generation: generation)
 +            // A stop and restart mid-read leaves a reread pending, which the loop still honours.
 +            guard isActive, generation == readGeneration else { continue }
-+            track = preferred
-+            loadArtwork(for: preferred)
++            let shown = resolvePendingToggle(preferred)
++            track = shown
++            loadArtwork(for: shown)
 +        } while needsReread && isActive
 +    }
 +
 +    func togglePlayPause() {
++        if isActive, let current = track {
++            // A read begun before the click can't confirm it: a double click would match its old state.
++            readGeneration &+= 1
++            pendingToggle = NowPlayingPendingToggle(
++                after: current, until: .now + Self.toggleHold)
++            track = current.playing(!current.isPlaying)
++        }
 +        control(.togglePlayPause, script: "playpause")
 +    }
 +
@@ -2597,7 +2690,19 @@ index 0000000000000000000000000000000000000000..5099fbcf9bbe8e6e768c6955efdcdae8
 +            }
 +            guard !Task.isCancelled else { return }
 +            await self?.refresh()
++            for delay in Self.controlRereads {
++                try? await Task.sleep(for: delay)
++                guard !Task.isCancelled else { return }
++                await self?.refresh()
++            }
 +        }
++    }
++
++    private func resolvePendingToggle(_ read: NowPlayingTrack?) -> NowPlayingTrack? {
++        guard let pending = pendingToggle else { return read }
++        let resolved = pending.resolve(read, at: .now)
++        if !resolved.isPending { pendingToggle = nil }
++        return resolved.track
 +    }
 +
 +    /// Settings writes it from its own process; the next poll picks it up.
@@ -7321,10 +7426,10 @@ index 2fb972cf491f5ae516fcc7f36358dc04b19d2dbc..b9397d40b14fb1976d29832240023d4f
  A manifest carries a top-level `widgets` array beside `commands`, and an extension with widgets but no
  commands is a valid extension (`RaycastExtensionManifest` still refuses one with neither). Each entry is
 diff --git a/docs/features/palette.md b/docs/features/palette.md
-index d5d09448cf8e79874244e38bcf33cc32801aa2d5..c2b6c3da3fea7c99292e408114f8124071f9bc4e 100644
+index d5d09448cf8e79874244e38bcf33cc32801aa2d5..962c14c1ba8963d2742f606e76b8c3e561cbe5a8 100644
 --- a/docs/features/palette.md
 +++ b/docs/features/palette.md
-@@ -329,31 +329,127 @@ layer would fill it. See [ui.md](../ui.md#panel-structure) for the shapes and th
+@@ -329,31 +329,130 @@ layer would fill it. See [ui.md](../ui.md#panel-structure) for the shapes and th
  
  ## Widget strip
  
@@ -7417,7 +7522,10 @@ index d5d09448cf8e79874244e38bcf33cc32801aa2d5..c2b6c3da3fea7c99292e408114f81240
 +    approach of ungive/mediaremote-adapter, credited in NOTICE.md). A track that reports playing long
 +    past its end counts as paused. When the bridge cannot answer, or answers nothing while Spotify or
 +    Music runs, the card falls back to those two over AppleScript, preferring a playing app, and says
-+    "Nothing playing" when neither is.
++    "Nothing playing" when neither is. Players report a new state a moment after acting, so a click on
++    play/pause flips the button at once (`NowPlayingPendingToggle`) and holds it for up to 2.5 s against
++    reads of the same track still in the old state; every control rereads right away and again after
++    0.3 s and 1 s, ahead of the next poll.
 +- **One owner feeds them.** `WidgetFeedCoordinator` on `AppCore` holds `WeatherStore` and
 +  `NowPlayingStore`. `AppCore.synchronizeWidgetFeed()` tracks the palette, the row and the Extensions
 +  switch, not the strip, so swapping the compact strip for the expanded one never stops a feed; every

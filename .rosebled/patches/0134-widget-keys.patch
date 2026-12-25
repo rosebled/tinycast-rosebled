@@ -2829,7 +2829,7 @@ index cb6ce6e0d1fba113a3a291423cf7f454460b2e22..fcc88764c8c720946aada3c918c9e224
        "localizations" : {
          "de" : {
 diff --git a/docs/features/palette.md b/docs/features/palette.md
-index c2b6c3da3fea7c99292e408114f8124071f9bc4e..439360b47c33b1bc166e8afd1f83d53207ae4262 100644
+index 962c14c1ba8963d2742f606e76b8c3e561cbe5a8..d839ec1589b71d89ef95446ee166332e23c88ea4 100644
 --- a/docs/features/palette.md
 +++ b/docs/features/palette.md
 @@ -359,9 +359,20 @@ does every screen but the launcher.
@@ -2856,10 +2856,10 @@ index c2b6c3da3fea7c99292e408114f8124071f9bc4e..439360b47c33b1bc166e8afd1f83d532
  - **A card is Tinycast's own or an extension's.** `WidgetSource` is `.builtIn(BuiltInWidget)` or
    `.extensionWidget(name:widget:)`. The strip draws the first from `Features/Widgets/UI/BuiltIn/` and
    hands the second to `ExtensionWidgetManager`, so only extension placements reach the manager and a
-@@ -408,6 +419,19 @@ does every screen but the launcher.
-     past its end counts as paused. When the bridge cannot answer, or answers nothing while Spotify or
-     Music runs, the card falls back to those two over AppleScript, preferring a playing app, and says
-     "Nothing playing" when neither is.
+@@ -411,6 +422,19 @@ does every screen but the launcher.
+     play/pause flips the button at once (`NowPlayingPendingToggle`) and holds it for up to 2.5 s against
+     reads of the same track still in the old state; every control rereads right away and again after
+     0.3 s and 1 s, ahead of the next poll.
 +- **Upstream's cards join the row** as `BuiltInWidget` cases with a `launcherWidget`: World Clocks,
 +  Flight Tracker, AI Usage, AI Chat Sessions, CPU, Memory and Network, drawn in this row's style
 +  (`UpstreamWidgetCard`) from upstream's services on `WidgetCoordinator` (clock zones and title
