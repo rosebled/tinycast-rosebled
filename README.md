@@ -77,8 +77,7 @@ way, so betas share your settings and data; expect the occasional rough edge.
 
 ---
 
-> Everything below is Space Edition's README, kept as it is apart from its Releases and Issues links,
-> which point here.
+> Below is the relevant information from Space Edition's README
 
 # ✨ Tinycast Space Edition
 
@@ -136,6 +135,8 @@ explains how the fork is built.
 
 The fork never publishes a version number of its own, so it can't get ahead of, or conflict with,
 upstream's releases.
+
+
 
 ## Install
 
