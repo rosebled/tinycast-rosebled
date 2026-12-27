@@ -10,31 +10,29 @@ cd "$(git rev-parse --show-toplevel)"
 
 if [ "${CANDIDATE:-}" = true ]; then
   BASE="$(git show "$SHA:.rosebled/BASE" | tr -d '\n')"
-  echo "Candidate beta of [Tinycast Rosebled Edition](https://github.com/$REPO#what-rosebled-adds): this fork's"
-  echo "\`main\` on upstream [\`${BASE:0:7}\`](https://github.com/$UPSTREAM_REPO/commit/$BASE), with no upstream beta"
-  echo "behind it. The Beta channel keeps it until a higher version comes out."
-  echo
-  echo "<!-- tinycast:install -->"
-  echo
-  echo "**Channel:** beta · **Version:** $VERSION · **Bundle ID:** \`com.tinycast.app\`"
-  echo "Built from $SHA."
-  exit 0
+  HEADER="Candidate beta of [Tinycast Rosebled Edition](https://github.com/$REPO#what-rosebled-adds): this fork's
+\`main\` on upstream [\`${BASE:0:7}\`](https://github.com/$UPSTREAM_REPO/commit/$BASE), with no upstream beta
+behind it. The Beta channel keeps it until a higher version comes out."
+  BODY=""
+else
+  HEADER="Beta of [Tinycast Rosebled Edition](https://github.com/$REPO#what-rosebled-adds): this fork's \`main\`,
+which already carries upstream [Tinycast Beta $VERSION](https://github.com/$UPSTREAM_REPO/releases/tag/$TAG),
+with [\`.space/patches\`](https://github.com/$REPO/tree/main/.space/patches) (from [sermelipharo/tinycast-space](https://github.com/sermelipharo/tinycast-space))
+and this fork's [\`.rosebled/patches\`](https://github.com/$REPO/tree/main/.rosebled/patches) on top."
+  # Bare #123 would resolve against this repository, so it points at upstream, as notes.sh does.
+  BODY="$(gh release view "$TAG" -R "$UPSTREAM_REPO" --json body -q .body |
+    perl -pe 's{(^|[\s(])#(\d+)\b}{$1\[#$2\](https://github.com/abue-ammar/tinycast/pull/$2)}g')"
+  # This fork's builds are self-signed, so upstream's Developer ID / notarization entries would mislead.
+  BODY="$(sed '/<!-- tinycast:install -->/,$d' <<< "$BODY" | { grep -viE '^\s*[-*].*(developer id|notari[sz])' || true; })"
 fi
 
-# Bare #123 would resolve against this repository, so it points at upstream, as notes.sh does.
-BODY="$(gh release view "$TAG" -R "$UPSTREAM_REPO" --json body -q .body |
-  perl -pe 's{(^|[\s(])#(\d+)\b}{$1\[#$2\](https://github.com/abue-ammar/tinycast/pull/$2)}g')"
-# This fork's builds are self-signed, so upstream's Developer ID / notarization entries would mislead.
-BODY="$(sed '/<!-- tinycast:install -->/,$d' <<< "$BODY" | { grep -viE '^\s*[-*].*(developer id|notari[sz])' || true; })"
-
 {
-  echo "Beta of [Tinycast Rosebled Edition](https://github.com/$REPO#what-rosebled-adds): this fork's \`main\`,"
-  echo "which already carries upstream [Tinycast Beta $VERSION](https://github.com/$UPSTREAM_REPO/releases/tag/$TAG),"
-  echo "with [\`.space/patches\`](https://github.com/$REPO/tree/main/.space/patches) (from [sermelipharo/tinycast-space](https://github.com/sermelipharo/tinycast-space))"
-  echo "and this fork's [\`.rosebled/patches\`](https://github.com/$REPO/tree/main/.rosebled/patches) on top."
+  echo "$HEADER"
   echo
-  echo "$BODY"
-  echo
+  if [ -n "$BODY" ]; then
+    echo "$BODY"
+    echo
+  fi
   echo "<!-- tinycast:install -->"
   echo
   echo "**Channel:** beta · **Version:** $VERSION · **Bundle ID:** \`com.tinycast.app\`"

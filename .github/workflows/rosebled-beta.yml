@@ -58,22 +58,31 @@ jobs:
           [ "$EVENT" != schedule ] || [ "$SCHEDULE" = on ] ||
             skip "scheduled betas are off; set the repository variable ROSEBLED_BETA_SCHEDULE to on"
           generated_main() {
-            HEAD=$(gh api "repos/$REPO/commits/main" -q .sha)
-            MSG=$(gh api "repos/$REPO/commits/main" -q .commit.message | head -n1)
+            # One request, so the subject checked is the commit's own even if main moves meanwhile.
+            local line
+            line=$(gh api "repos/$REPO/commits/main" -q '.sha + " " + (.commit.message | split("\n")[0])')
+            HEAD="${line%% *}" MSG="${line#* }"
             [[ "$MSG" == "$SUBJECT_PREFIX"* ]] || skip "main ${HEAD:0:7} is not a generated build yet; the sync will make one"
           }
           if [ "$CANDIDATE" = true ]; then
             generated_main
+            # Each listing on its own line, so a failed one stops the run instead of picking a used tag.
+            UPSTREAM_TAGS=$(gh release list -R "$UPSTREAM_REPO" -L 100 --exclude-drafts --json tagName -q '.[].tagName')
+            [ -n "$UPSTREAM_TAGS" ] || { echo "upstream lists no releases" >&2; exit 1; }
+            FORK_TAGS=$(gh release list -R "$REPO" -L 100 --exclude-drafts --json tagName -q '.[].tagName')
+            TAG_SHAS=$(gh api --paginate "repos/$REPO/tags" -q '.[] | .name + " " + .commit.sha')
+            CANDIDATES=$(grep -vxF -f <(printf '%s\n' "$UPSTREAM_TAGS") <<< "$FORK_TAGS" |
+              grep -E '^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]{1,2}$' || true)
+            for t in $CANDIDATES; do
+              ! grep -qxF "$t $HEAD" <<< "$TAG_SHAS" || skip "main ${HEAD:0:7} is already candidate $t"
+            done
             # Sort key per tag: stable outranks every beta of its triple, as AppVersion orders them.
-            TOP=$( { gh release list -R "$UPSTREAM_REPO" -L 100 --exclude-drafts --json tagName -q '.[].tagName'
-                     gh release list -R "$REPO" -L 100 --exclude-drafts --json tagName -q '.[].tagName'; } |
+            TOP=$(printf '%s\n%s\n' "$UPSTREAM_TAGS" "$FORK_TAGS" |
               perl -ne 'print sprintf("%06d%06d%06d%07d %s\n", $1, $2, $3, defined $4 ? $4 : 9999999, $&)
                 if /^v(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$/' | sort | tail -n1 | cut -d' ' -f2)
             [[ "$TOP" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)(-beta\.([0-9]+))?$ ]] || { echo "no release tags found" >&2; exit 1; }
-            N="${BASH_REMATCH[5]}"
-            if [ -n "$N" ] && [ "$N" -lt 100 ] && ! gh release view "$TOP" -R "$UPSTREAM_REPO" > /dev/null 2>&1; then
-              [ "$(gh api "repos/$REPO/commits/$TOP" -q .sha)" != "$HEAD" ] || skip "main ${HEAD:0:7} is already candidate $TOP"
-              TAG="v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}-beta.$((N + 1))"
+            if grep -qxF "$TOP" <<< "$CANDIDATES"; then
+              TAG="v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}-beta.$((BASH_REMATCH[5] + 1))"
             else
               TAG="v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.$((BASH_REMATCH[3] + 1))-beta.1"
             fi
