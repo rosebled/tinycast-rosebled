@@ -1,0 +1,39 @@
+diff --git a/Tests/TinycastTests/Features/Updates/UpdatesTests.swift b/Tests/TinycastTests/Features/Updates/UpdatesTests.swift
+index 4a33d3911d2d78ff6d576964f5fdd568b5b1172a..ee154283bd7713884483743bd8bccb2b82211d10 100644
+--- a/Tests/TinycastTests/Features/Updates/UpdatesTests.swift
++++ b/Tests/TinycastTests/Features/Updates/UpdatesTests.swift
+@@ -67,6 +67,7 @@ extension UpdatesSuite {
+ 
+         @Test(arguments: [
+             (String?.some("com.abueammar.tinycast"), ReleaseChannel.stable, true),
++            ("com.tinycast.app", .stable, true),  // tinycast-rosebled: the fork's release bundle
+             ("com.abueammar.tinycast.beta", .beta, true),
+             ("com.abueammar.tinycast.dev", .development, false),
+             (String?.none, .development, false)
+diff --git a/Tinycast/Features/Updates/Model/ReleaseChannel.swift b/Tinycast/Features/Updates/Model/ReleaseChannel.swift
+index fb06c317ec3b4938b442e3731603a4e79f460db8..4dcc7fe401d157663cef50d3affb46928821a831 100644
+--- a/Tinycast/Features/Updates/Model/ReleaseChannel.swift
++++ b/Tinycast/Features/Updates/Model/ReleaseChannel.swift
+@@ -9,7 +9,7 @@ enum ReleaseChannel: Sendable {
+ 
+     init(bundleID: String?) {
+         switch bundleID {
+-        case "com.abueammar.tinycast": self = .stable
++        case "com.abueammar.tinycast", "com.tinycast.app": self = .stable
+         case "com.abueammar.tinycast.beta": self = .beta
+         default: self = .development
+         }
+diff --git a/docs/features/updates.md b/docs/features/updates.md
+index c435185fcefb5e14b429b5b40be189930a7ca56a..57488616706e8f7d2da74fd2cf14b84a6c850a01 100644
+--- a/docs/features/updates.md
++++ b/docs/features/updates.md
+@@ -81,6 +81,9 @@ the header row.
+ | `com.abueammar.tinycast.beta` | `.beta`        | prereleases |
+ | anything else                 | `.development` | nothing     |
+ 
++Rosebled releases retain `com.tinycast.app` and use the regular release zip, with the same bundle-id
++and signature checks as every other stable build. Development and unknown bundle ids never update.
++
+ `AppVersion` parses `MAJOR.MINOR.PATCH` and `MAJOR.MINOR.PATCH-beta.N` with semver precedence: a
+ prerelease sorts below the release it leads to, and `beta.10` above `beta.9`. Everything else parses
+ to nil, so an off-shape tag can never be offered as an update. A release whose tag disagrees with

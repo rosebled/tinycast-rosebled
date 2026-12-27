@@ -48,7 +48,7 @@ struct AboutView: View {
                 Text(Bundle.main.appDisplayName)
                     .font(.title.weight(.bold))
                 // tinycast-space: the edition chip, styled like the version chip in the accent colour.
-                Text("✨ Space Edition")
+                Text("🌹 Rosebled Edition")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Color.accentColor)
                     .padding(.horizontal, Theme.Spacing.md)
@@ -188,8 +188,8 @@ private struct AboutLink: Identifiable {
             url: URL(string: "https://tinycast.dev/")!),
         AboutLink(
             id: "github", glyph: .brand("BrandGitHub"), title: "GitHub",
-            detail: "Tinycast Space Edition",
-            url: URL(string: "https://github.com/sermelipharo/tinycast-space")!),
+            detail: "Tinycast Rosebled Edition",
+            url: URL(string: "https://github.com/rosebled/tinycast-rosebled")!),
         AboutLink(
             id: "discord", glyph: .brand("BrandDiscord"), title: "Discord",
             detail: String(localized: "Join the Tinycast community"),

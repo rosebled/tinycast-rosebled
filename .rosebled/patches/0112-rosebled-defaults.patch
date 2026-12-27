@@ -1,0 +1,125 @@
+diff --git a/Tests/TinycastTests/Migrations/RosebledDefaultsMigrationTests.swift b/Tests/TinycastTests/Migrations/RosebledDefaultsMigrationTests.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..d75bfe87385587b42fc24cb143683dfd24fb3b98
+--- /dev/null
++++ b/Tests/TinycastTests/Migrations/RosebledDefaultsMigrationTests.swift
+@@ -0,0 +1,53 @@
++import Foundation
++import Testing
++
++@testable import Tinycast
++
++struct RosebledDefaultsMigrationTests {
++    private let scratch: ScratchDefaults
++    private var defaults: UserDefaults { scratch.defaults }
++
++    init() throws {
++        scratch = try ScratchDefaults("rosebled-migration")
++    }
++
++    @Test func oldKeysMoveIntoUnsetNewOnesWithTheirType() {
++        defaults.set("ghostty", forKey: "rosebludFallbackTerminal")
++        defaults.set(17, forKey: "rosebludSearchTextSize")
++        RosebledDefaultsMigration.run(in: defaults)
++        #expect(defaults.string(forKey: "rosebledFallbackTerminal") == "ghostty")
++        #expect(defaults.integer(forKey: "rosebledSearchTextSize") == 17)
++        #expect(defaults.object(forKey: "rosebludFallbackTerminal") == nil)
++    }
++
++    @Test func aNewValueWinsOverAnOldOne() {
++        defaults.set("iterm", forKey: "rosebludFallbackTerminal")
++        defaults.set("ghostty", forKey: "rosebledFallbackTerminal")
++        RosebledDefaultsMigration.run(in: defaults)
++        #expect(defaults.string(forKey: "rosebledFallbackTerminal") == "ghostty")
++        #expect(defaults.object(forKey: "rosebludFallbackTerminal") == nil)
++    }
++
++    @Test func aLoneOldKeyMovesAndAnUnwrittenOneStaysAbsent() {
++        defaults.set("beta", forKey: "rosebludUpdateChannel")
++        defaults.set(true, forKey: "rosebledDictationLiveTranscript")
++        RosebledDefaultsMigration.run(in: defaults)
++        #expect(defaults.string(forKey: "rosebledUpdateChannel") == "beta")
++        #expect(defaults.object(forKey: "rosebludDictationLiveTranscript") == nil)
++    }
++
++    @Test func onlyTheListedKeysMove() {
++        defaults.set("x", forKey: "unrelatedKey")
++        defaults.set("y", forKey: "rosebludLookalike")
++        RosebledDefaultsMigration.run(in: defaults)
++        #expect(defaults.string(forKey: "unrelatedKey") == "x")
++        #expect(defaults.string(forKey: "rosebludLookalike") == "y")
++    }
++
++    @Test func aSecondRunChangesNothing() {
++        defaults.set("emoji", forKey: "rosebludSearchBarIcon")
++        RosebledDefaultsMigration.run(in: defaults)
++        RosebledDefaultsMigration.run(in: defaults)
++        #expect(defaults.string(forKey: "rosebledSearchBarIcon") == "emoji")
++    }
++}
+diff --git a/Tinycast/App/TinycastApp.swift b/Tinycast/App/TinycastApp.swift
+index abe8f588417158d745ee6afa84db3be011c87f96..82d8f17017d52ec59b8864282a1da2948bc6e849 100644
+--- a/Tinycast/App/TinycastApp.swift
++++ b/Tinycast/App/TinycastApp.swift
+@@ -13,6 +13,7 @@ enum TinycastLaunch {
+         }
+         LaunchedExecutable.pin()
+         AppSettings.pinLanguage()
++        RosebledDefaultsMigration.run()  // tinycast-rosebled: before either role builds AppCore
+         if ProcessRole.current == .settings {
+             SettingsApp.main()
+         } else {
+diff --git a/Tinycast/Migrations/RosebledDefaultsMigration.swift b/Tinycast/Migrations/RosebledDefaultsMigration.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..7fb35fd42ca192a9d674ce51cc29ac3b422280ea
+--- /dev/null
++++ b/Tinycast/Migrations/RosebledDefaultsMigration.swift
+@@ -0,0 +1,26 @@
++import Foundation
++
++/// tinycast-rosebled: the fork's `roseblud*` defaults, moved to `rosebled*` on the first launch after
++/// the rename, so a user's picks survive it.
++enum RosebledDefaultsMigration {
++    /// New key ← the key builds before the rename wrote.
++    private static let renamed: [String: String] = [
++        "rosebledDictationEngine": "rosebludDictationEngine",
++        "rosebledDictationLiveTranscript": "rosebludDictationLiveTranscript",
++        "rosebledFallbackTerminal": "rosebludFallbackTerminal",
++        "rosebledSearchBarEmoji": "rosebludSearchBarEmoji",
++        "rosebledSearchBarIcon": "rosebludSearchBarIcon",
++        "rosebledSearchTextSize": "rosebludSearchTextSize",
++        "rosebledUpdateChannel": "rosebludUpdateChannel",
++    ]
++
++    /// An old value fills only an unset new key, so a `rosebled*` value already written wins.
++    static func run(in defaults: UserDefaults = .standard) {
++        for (new, old) in renamed {
++            if defaults.object(forKey: new) == nil, let value = defaults.object(forKey: old) {
++                defaults.set(value, forKey: new)
++            }
++            defaults.removeObject(forKey: old)
++        }
++    }
++}
+diff --git a/docs/migrations.md b/docs/migrations.md
+index eea3bf19b4680ec84668c4faf6c6c5b62b5337ff..0c7ad5ed166c39c7e0249051820fc49bd9ddbbcc 100644
+--- a/docs/migrations.md
++++ b/docs/migrations.md
+@@ -31,6 +31,17 @@ commits, so cite its pull request rather than a branch commit.
+ | Keep                | The per-feed cache, file path, retry times and rate conversion tests.                                                                                                                                                                                                                                                                               |
+ | Verify              | Search for `pricesCoins` and `existingDownloadsKeepWorkingOffline`. Run `CurrencyRateStoreTests` and `CurrencyTests` with the normal full checks.                                                                                                                                                                                                   |
+ 
++### Rosebled defaults (tinycast-rosebled)
++
++| Field               | Details |
++| ------------------- | ------- |
++| Added               | tinycast-rosebled patch `0112-rosebled-defaults` |
++| Purpose             | At launch, before either role builds `AppCore`, rename the fork's `roseblud*` `UserDefaults` keys to `rosebled*`. |
++| Safe to remove when | Every install has launched a build carrying it; one that skips it falls back to the defaults for those settings. |
++| Remove              | `Tinycast/Migrations/RosebledDefaultsMigration.swift`, its `main()` call in `Tinycast/App/TinycastApp.swift`, and `Tests/TinycastTests/Migrations/RosebledDefaultsMigrationTests.swift`. |
++| Keep                | The `rosebled*` keys themselves. |
++| Verify              | Search for `roseblud` and `RosebledDefaultsMigration`. |
++
+ ## Removed migrations
+ 
+ | Migration                       | Added                     | Removed                                                              |
