@@ -121,9 +121,9 @@ export function createHarness({ onRender, onFail, verbose = false, stubs = {} } 
     boot(config) {
       return runInContext(`__tinycast.boot(${JSON.stringify(JSON.stringify(config))})`, context);
     },
-    start(sessionId, code, filename, dirname, mode, ctx) {
+    start(sessionId, code, filename, dirname, mode, ctx, root = dirname) {
       return runInContext(
-        `__tinycast.start(${JSON.stringify(sessionId)}, ${JSON.stringify(code)}, ${JSON.stringify(filename)}, ${JSON.stringify(dirname)}, ${JSON.stringify(mode)}, ${JSON.stringify(JSON.stringify(ctx))})`,
+        `__tinycast.start(${JSON.stringify(sessionId)}, ${JSON.stringify(code)}, ${JSON.stringify(filename)}, ${JSON.stringify(dirname)}, ${JSON.stringify(mode)}, ${JSON.stringify(JSON.stringify(ctx))}, ${JSON.stringify(root)})`,
         context,
       );
     },

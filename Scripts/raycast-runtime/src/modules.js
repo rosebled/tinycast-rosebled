@@ -177,11 +177,12 @@ nodeModules["module"].createRequire = () => nodeRequire;
 
 /// Evaluate one CJS bundle. `filename`/`dirname` matter: extensions resolve bundled assets relative
 /// to `__dirname`, and `environment.assetsPath` points at the same directory.
-export function evaluateCommonJS(code, filename, dirname) {
+/// `root` is the extension's folder: a widget's bundle sits a level below it, its packages do not.
+export function evaluateCommonJS(code, filename, dirname, root = dirname) {
   const module = { exports: {}, id: filename, filename, loaded: false, children: [], paths: [] };
   const factory = globalThis.__tinycastCompile(code, filename);
-  // The command's folder is the extension root; packages above it belong to the user, not to it.
-  factory(module.exports, (request) => requireFrom(request, dirname, dirname), module, filename, dirname);
+  // Packages above the extension root belong to the user, not to it.
+  factory(module.exports, (request) => requireFrom(request, dirname, root), module, filename, dirname);
   module.loaded = true;
   return module.exports;
 }
