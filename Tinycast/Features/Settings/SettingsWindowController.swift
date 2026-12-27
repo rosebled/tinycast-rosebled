@@ -27,6 +27,7 @@ final class SettingsWindowController {
         case .backupReport(let report): navigation.importReport = report
         case .editWindowLayout(let edit): core.pendingWindowLayoutEdit = edit
         case .editExtension(let id): core.pendingExtensionEdit = id
+        case .installFromStore(let install): core.pendingRaycastStoreInstall = install
         case nil: break
         }
         if let tab = request.tab { navigation.select(tab, revealing: request.target) }

@@ -19,8 +19,9 @@ forgotten.
 - **`snippetsEnabled` is excluded, and that is a security control.** It doubles as consent to keystroke
   listening, so an imported file must not be able to grant it. A `Mirror` or a macro is the wrong
   answer: neither can be read to check what is covered.
-- **A backup cannot grant a capability.** `SettingsBackupCoverage` excludes `snippetsEnabled` and
-  `extensionsEnabled`. `FallbackStore` keeps its order and checkboxes on separate `UserDefaults`
+- **A backup cannot grant a capability.** `SettingsBackupCoverage` excludes `snippetsEnabled`,
+  `extensionsEnabled` and the Raycast runtime's own `raycastExtensionsEnabled`; of the extension
+  settings only `extensionsShowInLauncher` travels, and the extensions and their data stay put. `FallbackStore` keeps its order and checkboxes on separate `UserDefaults`
   keys outside `AppSettings`, so an import cannot enable **Run Shell Command** in the launcher.
 - **A ticked category applies only its own fields.** Import reads every JSON file back through
   `slice(for:)`, so a crafted `settings.json` that also names custom commands cannot restore them

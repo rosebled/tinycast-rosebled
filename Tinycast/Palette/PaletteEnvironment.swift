@@ -35,6 +35,7 @@ extension View {
             .environment(core.runningApps)
             .environment(core.hotKeys)
             .environment(core.uninstall)
+            .environment(core.raycastExtensions.manager)
             .environment(core.quicklinks)
             .environment(core.snippetsStore)
             .environment(core.calendarStore)

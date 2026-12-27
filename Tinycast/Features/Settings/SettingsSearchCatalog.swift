@@ -378,8 +378,10 @@ enum SettingsSearchCatalog {
 
     private static let extensions: [SettingsSearchEntry] =
         [
-            .init(pane: .extensions, keywords: ["plugins", "add-ons", "store"])
-        ] + ExtensionsSettingsView.searchRows
+            .init(
+                pane: .extensions,
+                keywords: ["extensions", "raycast", "plugins", "add-ons", "store", "javascript"])
+        ] + ExtensionsSettingsView.searchRows + RaycastExtensionsSettingsView.searchRows
 
     static let extensionRows: [SettingsSearchEntry] = [
         .init(.extensionsExtensions, "Enable Extensions", keywords: ["plugins", "add-ons"]),

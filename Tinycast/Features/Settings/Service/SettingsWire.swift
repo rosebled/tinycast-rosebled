@@ -5,6 +5,7 @@ enum SettingsWire {
     enum ToSettings: Codable, Sendable {
         case show(UUID, SettingsRequest)
         case changed(SharedChange)
+        case raycastProgress(UUID, ExtensionCallEvent)
         case status(MainAppStatus)
         case reply(UUID, Reply)
         case readyToClose
@@ -28,6 +29,7 @@ enum SettingsWire {
         case mcp(MCPSettingsCall)
         case backup(BackupSettingsCall)
         case extensions(ExtensionCall)
+        case raycastExtensions(RaycastExtensionCall)
         #if DEBUG
             case extensionLog(String)
         #endif
@@ -38,6 +40,7 @@ enum SettingsWire {
         case backupPreview(BackupPreview)
         case backupReport(BackupReport)
         case extensions
+        case raycastExtensions(ExtensionCallResult)
         #if DEBUG
             case extensionLog(ExtensionDeveloperLog?)
         #endif

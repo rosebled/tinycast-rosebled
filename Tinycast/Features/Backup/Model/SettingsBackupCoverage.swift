@@ -75,7 +75,8 @@ enum SettingsBackupCoverage {
         "menuBarLinkedEventsOnly": .menuBarLinkedEventsOnly,
         "calendarMenuBarHidesWhenEmpty": .calendarMenuBarHidesWhenEmpty,
         "hideCurrentEvent": .hideCurrentEvent,
-        "supportReminders": .supportReminders
+        "supportReminders": .supportReminders,
+        "extensionsShowInLauncher": .extensionsShowInLauncher
     ]
 
     /// The `SettingsData` fields no `AppSettings` key stands behind, and what they read instead.
@@ -95,6 +96,12 @@ enum SettingsBackupCoverage {
 
     private static let shippedExclusions: [String: String] = [
         AppSettingsKey.extensionsEnabled.rawValue: "Running extensions requires local consent.",
+        AppSettingsKey.raycastExtensionsEnabled.rawValue:
+            "Consent to run third-party JavaScript; an import must not switch it on.",
+        AppSettingsKey.extensionPackageManager.rawValue:
+            "Names a tool on this Mac; the machine a backup lands on may not have it.",
+        AppSettingsKey.extensionCustomSearchPaths.rawValue:
+            "Machine-local toolchain paths; the Mac a backup lands on may not have them.",
         AppSettingsKey.dictationEnabled.rawValue:
             "Microphone capture is an opt-in capability on this Mac; a backup must not enable it.",
         AppSettingsKey.dictationMode.rawValue: "Dictation preferences stay local until backup supports them.",

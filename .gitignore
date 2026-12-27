@@ -69,3 +69,6 @@ website/media/
 
 # A signer's own build settings: identity, team, iCloud entitlements, profile.
 Config/Local.xcconfig
+
+# Extension runtime toolchain (Scripts/raycast-runtime)
+Scripts/raycast-runtime/node_modules/

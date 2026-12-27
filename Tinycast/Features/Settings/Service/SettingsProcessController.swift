@@ -220,6 +220,15 @@ final class SettingsProcessController {
             core.stopSettingsFile()
         case .setSettingsFile(.start(let importing)):
             core.startSettingsFile(importing: importing)
+        case .setRaycastExtensionAppearance(let name, let appearance):
+            core.raycastExtensions.setAppearance(appearance, for: name)
+        case .setRaycastExtensionBackground(let reference, let enabled):
+            core.raycastExtensions.setBackgroundEnabled(
+                enabled, extension: reference.extensionName, command: reference.commandName)
+        case .setRaycastExtensionMenuBar(let reference, let enabled):
+            core.raycastExtensions.coordinator.setMenuBarEnabled(enabled, reference: reference)
+        case .setRaycastExtensionPreference(let name, let key, let value):
+            core.raycastExtensions.setPreference(extension: name, key: key, value: value)
         case .discardBackup(let id):
             if stagedBackup?.preview.id == id { discardStagedBackup() }
         case .checkForUpdates:
@@ -235,6 +244,9 @@ final class SettingsProcessController {
 
     private func start(_ call: SettingsWire.Call, id: UUID) {
         guard let link, !isClosing, calls[id] == nil else { return }
+        let report: @MainActor @Sendable (ExtensionCallEvent) -> Void = { [weak link] event in
+            link?.send(.raycastProgress(id, event))
+        }
         calls[id] = Task { [weak self, weak link] in
             guard let self, let link else { return }
             let reply: SettingsWire.Reply
@@ -244,6 +256,9 @@ final class SettingsProcessController {
                 case .mcp(let call): reply = try await performMCP(call)
                 case .backup(let call): reply = try await performBackup(call, id: id)
                 case .extensions(let call): reply = try performExtensions(call)
+                case .raycastExtensions(let call):
+                    reply = .raycastExtensions(
+                        try await core.raycastExtensions.perform(call, report: report))
                 #if DEBUG
                     case .extensionLog(let extensionID):
                         reply = .extensionLog(core.extensions.developerLog(for: extensionID))
@@ -258,7 +273,7 @@ final class SettingsProcessController {
             guard self.link === link, !isClosing else { return }
             mirror?.flush()
             switch call {
-            case .mcp, .extensions: send(makeStatus())
+            case .mcp, .extensions, .raycastExtensions: send(makeStatus())
             case .backup: break
             #if DEBUG
                 case .extensionLog: break
@@ -399,7 +414,8 @@ final class SettingsProcessController {
                 updatesItself: updates.updatesItself, isChecking: updates.isChecking,
                 lastCheckedAt: updates.lastCheckedAt, availableVersion: updates.availableVersion?.description,
                 track: core.updateChecker.track),
-            extensions: core.installedExtensions.records
+            extensions: core.installedExtensions.records,
+            raycastExtensions: core.raycastExtensions.status()
         )
     }
 }

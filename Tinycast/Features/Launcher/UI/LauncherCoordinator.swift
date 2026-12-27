@@ -74,6 +74,7 @@ final class LauncherCoordinator {
                 {
                     return nil
                 }
+                if core.raycastExtensions.coordinator.isViewCommand(app) { return nil }
                 return AppEntry.Kind.matching(by: LauncherOrder.CategoryQuery(query)).contains(app.kind)
                     ? nil : query
             }
@@ -147,6 +148,10 @@ final class LauncherCoordinator {
             core.appleShortcutCoordinator.run(id: id)
             return
         }
+        if app.kind == .raycastExtensionCommand {
+            core.raycastExtensions.coordinator.runExtensionCommand(app, arguments: arguments)
+            return
+        }
         // Before the palette hides: a view command opens its screen over this one.
         if app.kind == .extensionCommand {
             guard let id = extensionCommand else { return }
@@ -167,7 +172,8 @@ final class LauncherCoordinator {
             guard let snippetID = StoredSnippet.id(fromEntryID: app.id) else { return }
             snippetCoordinator.expandSnippet(id: snippetID, target: previous)
         case .command, .quickAction, .customCommand, .systemAction, .windowCommand, .windowLayout,
-            .windowRoom, .quicklink, .appleShortcut, .extensionCommand, .meeting:
+            .windowRoom, .quicklink, .appleShortcut, .extensionCommand, .raycastExtensionCommand,
+            .meeting:
             break  // handled above
         }
     }
@@ -319,7 +325,12 @@ final class LauncherCoordinator {
             guard let command = core.customCommands.command(entryID: entry.id) else { return [:] }
             return CustomCommandArgumentsAccessory.values(for: command, vm: palette)
         default:
-            return [:]
+            var values: [String: String] = [:]
+            for argument in core.raycastExtensions.coordinator.commandArguments(for: entry) ?? [] {
+                let typed = palette.commandArguments[PaletteState.argumentKey(entry.id, argument.name)]
+                if let typed, !typed.isEmpty { values[argument.name] = typed }
+            }
+            return values
         }
     }
 
@@ -331,11 +342,18 @@ final class LauncherCoordinator {
             return core.deepLinkCoordinator.url(
                 forEntryID: app.id, values: command.linkArguments(in: draft.values))
         }
+        guard app.kind != .raycastExtensionCommand else {
+            return core.raycastExtensions.coordinator.deepLink(
+                forEntryID: app.id, arguments: argumentValues(for: app))
+        }
         return core.deepLinkCoordinator.url(forEntryID: app.id, values: argumentValues(for: app))
     }
 
     func deepLink(for action: HotKeyAction) -> URL? {
-        action.entryID.flatMap { core.deepLinkCoordinator.url(forEntryID: $0) }
+        if case .raycastExtensionCommand(let entryID) = action {
+            return core.raycastExtensions.coordinator.deepLink(forEntryID: entryID, arguments: [:])
+        }
+        return action.entryID.flatMap { core.deepLinkCoordinator.url(forEntryID: $0) }
     }
 
     func copyDeepLink(_ url: URL) {

@@ -37,6 +37,7 @@ struct DialogRequest {
 
 /// A dialog carries at most one control, so the cases are exclusive by construction.
 enum DialogAccessory {
+    case raycastBackup(screenHeight: CGFloat)
     case volume(VolumeState)
     case applications(ApplicationChoice)
     case snippetArguments(SnippetArgumentsState)
@@ -46,7 +47,7 @@ enum DialogAccessory {
     var claimsArrowKeys: Bool {
         switch self {
         case .volume, .applications: true
-        case .snippetArguments, .clipboardText: false
+        case .snippetArguments, .clipboardText, .raycastBackup: false
         }
     }
 
