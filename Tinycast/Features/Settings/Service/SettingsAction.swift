@@ -43,6 +43,8 @@ enum SettingsAction: Codable, Sendable {
     case setRaycastExtensionMenuBar(ExtensionCommandRef, Bool)
     case setRaycastExtensionPreference(String, key: String, ExtensionPreferenceValue?)
     case setWidgetInRow(WidgetSource, isInRow: Bool)
+    case changeWidgetRow(WidgetRowChange)
+    case showWidgetManager
     case discardBackup(UUID)
     case checkForUpdates
     case setUpdateTrack(UpdateTrack)  // tinycast-rosebled

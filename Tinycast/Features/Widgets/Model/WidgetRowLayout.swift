@@ -40,6 +40,25 @@ enum WidgetRowLayout {
         step(spans, index: index, wider: false)
     }
 
+    /// Every width card `index` may take in a row of this size, narrowest first.
+    static func widths(_ spans: [Int], index: Int) -> [Int] {
+        let current = normalised(spans)
+        guard current.indices.contains(index) else { return [] }
+        return Array(Set(arrangements(for: current.count).map { $0[index] })).sorted()
+    }
+
+    /// The arrangement giving card `index` exactly `span` columns, the others moving least; nil if none does.
+    static func resized(_ spans: [Int], index: Int, to span: Int) -> [Int]? {
+        let current = normalised(spans)
+        guard current.indices.contains(index) else { return nil }
+        let candidates = arrangements(for: current.count).filter { $0[index] == span }
+        return candidates.min { distance($0, current) < distance($1, current) }
+    }
+
+    private static func distance(_ lhs: [Int], _ rhs: [Int]) -> Int {
+        zip(lhs, rhs).reduce(0) { $0 + abs($1.0 - $1.1) }
+    }
+
     /// Nearest first: a card grows one step at a time across the sheet.
     private static func step(_ spans: [Int], index: Int, wider: Bool) -> [Int]? {
         let current = normalised(spans)

@@ -15,7 +15,7 @@ struct SettingsDetailView: View {
             case .commands: CommandsSettingsView()
             case .quicklinks: QuicklinksSettingsView()
             case .appleShortcuts: AppleShortcutsSettingsView()
-            case .widgets: WidgetsSettingsView()
+            case .widgets: RosebledWidgetsSettingsView()  // tinycast-rosebled
             case .fallbacks: FallbacksSettingsView()
             case .ai: AISettingsView()
             case .quickActions: QuickActionsSettingsView()
