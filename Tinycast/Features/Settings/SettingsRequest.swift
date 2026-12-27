@@ -13,4 +13,5 @@ enum SettingsHandoff: Codable, Sendable {
     case backupReport(BackupReport)
     case editWindowLayout(WindowLayoutEditRequest)
     case editExtension(id: String)
+    case installFromStore(ExtensionDeepLink.StoreInstall)
 }

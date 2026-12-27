@@ -38,6 +38,10 @@ enum SettingsAction: Codable, Sendable {
     case installedAILaunchChanged(InstalledAIKind)
     case discardUnsavedMCPServer(UUID)
     case setSettingsFile(SettingsFileChange)
+    case setRaycastExtensionAppearance(String, ExtensionAppearance?)
+    case setRaycastExtensionBackground(ExtensionCommandRef, Bool)
+    case setRaycastExtensionMenuBar(ExtensionCommandRef, Bool)
+    case setRaycastExtensionPreference(String, key: String, ExtensionPreferenceValue?)
     case discardBackup(UUID)
     case checkForUpdates
     case setUpdateTrack(UpdateTrack)  // tinycast-rosebled

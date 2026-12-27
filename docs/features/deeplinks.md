@@ -77,6 +77,27 @@ Settings shortcut field; only the Settings window sets it.
 | `tinycast://note/<file name>`               | Opens that note                                                 |
 | `tinycast://chat/<uuid>`                    | Opens that saved chat in the AI Chat window                     |
 | `tinycast://settings/<tab>`                 | Opens Settings on a tab (`SettingsTab.slug`)                    |
+| `raycast://extensions/<extension>/<command>` | Runs an installed Raycast extension command (see below)        |
+| `raycast://theme?...`                       | Offers a Raycast theme: asks first, or applies with `apply=1`   |
+| `raycast://confetti`                        | Fires the confetti burst                                        |
+
+The app also registers `com.raycast://`, the scheme Raycast's own links
+(`com.raycast:/extensions/…`) and OAuth callbacks arrive on.
+
+## Raycast links
+
+`raycast://extensions/…` — and the same path on the channel's own scheme, as
+`tinycast://extensions/…` — is not a built-in link: `DeepLink` refuses the `extensions` host and
+`DeepLinkCoordinator` never claims it, so `AppCore.handleOpenURL` hands it to the Raycast runtime,
+which resolves the extension by slug (an owner-scoped `owner/extension/command` wins over a bare
+name) and runs the command with its `arguments`, `fallbackText` and launch type. A
+`…?source=webstore` link opens Settings at the Store install instead. A claimed link naming no
+command opens the launcher. The runtime is gated by its own consent: with
+`raycastExtensionsEnabled` off, a command link reports that extensions are disabled in a HUD.
+
+A theme link asks before it changes anything (*Use Theme* / *Just Add* / *Cancel*), except the
+*Theme* command's own, which carry `apply=1` and switch at once. Inside an extension, opening a
+theme or confetti link lands in the same handlers an outside `open` reaches.
 
 A row's path is its `AppEntry.id` with the first `:` turned into `/`: `command:clipboard-history`
 becomes `tinycast://command/clipboard-history`. Built-in commands use their `CommandID` slug. Quick

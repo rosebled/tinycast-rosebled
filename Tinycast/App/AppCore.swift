@@ -89,6 +89,8 @@ final class AppCore {
     var pendingWindowLayoutEdit: WindowLayoutEditRequest?
     /// The extension whose page should open with Settings; the pane consumes it.
     var pendingExtensionEdit: String?
+    /// A Raycast store install handed over by a deep link; the pane consumes it.
+    var pendingRaycastStoreInstall: ExtensionDeepLink.StoreInstall?
 
     @ObservationIgnored private(set) lazy var snippetCoordinator = SnippetCoordinator(
         store: snippetsStore, listener: snippetListener, injector: textInjector,
@@ -376,6 +378,8 @@ final class AppCore {
         settings: settings, appIndex: appIndex, palette: palette,
         paletteCoordinator: paletteCoordinator, files: extensionFiles, quickLook: windowController.quickLook,
         core: self)
+    /// The Raycast runtime beside the native host; both publish into the launcher.
+    @ObservationIgnored private(set) lazy var raycastExtensions = RaycastExtensions(core: self)
 
     @ObservationIgnored private lazy var windowController = PaletteWindowController(core: self)
     /// Every pill shares this panel, so a later one replaces the earlier rather than stacking.
@@ -438,6 +442,7 @@ final class AppCore {
             }
 
             clipboardCoordinator.applyEnabled()
+            raycastExtensions.start()
             fileSearchCoordinator.applyEnabled()
             windowSwitchCoordinator.applyEnabled()
             menuSearchCoordinator.applyEnabled()
@@ -530,6 +535,9 @@ final class AppCore {
                 self?.appleShortcutCoordinator.run(id: id)
             }
             hotKeys.onRunExtensionCommand = { [weak self] id in self?.extensionCoordinator.run(id) }
+            hotKeys.onRunRaycastExtensionCommand = { [weak self] entryID in
+                self?.raycastExtensions.coordinator.runExtensionCommand(entryID: entryID)
+            }
             hotKeys.onExpandSnippet = { [weak self] id in
                 self?.snippetCoordinator.expandSnippetFromHotKey(id: id)
             }
@@ -688,8 +696,11 @@ final class AppCore {
         }
         // tinycast-space: a theme link — ray.so, Raycast's Theme Studio, or the Theme command.
         if SpaceTheme.handle(url, in: self) { return }
-        guard deepLinkCoordinator.handles(url) else { return }
-        deepLinkCoordinator.open(url)
+        if deepLinkCoordinator.handles(url) {
+            deepLinkCoordinator.open(url)
+            return
+        }
+        raycastExtensions.handleDeepLink(url)
     }
 
     func allowsHotKeyAction(_ action: HotKeyAction) -> Bool {
@@ -710,6 +721,7 @@ final class AppCore {
             return settings.quicklinksEnabled && quicklinks.quicklink(id: id)?.isEnabled == true
         case .appleShortcut: return settings.appleShortcutsEnabled
         case .extensionCommand: return settings.extensionsEnabled
+        case .raycastExtensionCommand: return settings.raycastExtensionsEnabled
         case .togglePalette, .app, .settingsPane, .systemAction: return true
         }
     }
@@ -738,6 +750,10 @@ final class AppCore {
             return appleShortcutCoordinator.name(of: id)
         case .extensionCommand(let id):
             return extensionCoordinator.name(of: id)
+        case .raycastExtensionCommand(let entryID):
+            return appIndex.apps.first {
+                $0.kind == .raycastExtensionCommand && $0.id == entryID
+            }?.name
         case .snippet(let id):
             return snippetsStore.record(id: id)?.snippet.name
         case .togglePalette, .dictation, .command, .systemAction, .windowCommand:
@@ -993,6 +1009,12 @@ final class AppCore {
                 _ = $0.fileSearchRemovedDefaultPatterns
             }, reproject: { $0.fileSearchCoordinator.applyPolicy() })
         track({ _ = $0.snippetsEnabled }, reproject: { $0.snippetCoordinator.applySnippetsEnabled() })
+        track(
+            { _ = $0.raycastExtensionsEnabled }, reproject: { $0.raycastExtensions.applyEnabled() })
+        track(
+            { _ = $0.extensionsShowInLauncher },
+            reproject: { $0.raycastExtensions.applyLauncherPresence() })
+        track({ _ = $0.appearance }, reproject: { $0.raycastExtensions.publishEntries() })
         // Not a feature switch, but the same re-projection: a combo has the chord's ⇧ bit baked in.
         track({ _ = $0.hyperKeyIncludesShift }, reproject: { $0.applyHyperChord() })
         track(
@@ -1205,6 +1227,7 @@ final class AppCore {
     var currentActivity: UpdateActivity {
         UpdateActivity(
             isExpandingSnippet: textInjector.isDelivering,
+            isRunningExtension: raycastExtensions.isRunning,
 
             isUninstalling: uninstall.isTrashing,
             isRecordingHotKey: hotKeys.recordingAction != nil,
@@ -1215,6 +1238,8 @@ final class AppCore {
     var canInterruptUser: Bool { UpdateReadiness.evaluate(currentActivity) == nil }
 
     // MARK: - Dialogs, routed here so `dialogs` stays the single owner
+
+    func presentDialog(_ request: DialogRequest) async -> Int { await dialogs.present(request) }
 
     func showNotice(title: String, message: String, symbol: String, tone: DialogTone) async {
         await dialogs.notice(title: title, message: message, symbol: symbol, tone: tone)

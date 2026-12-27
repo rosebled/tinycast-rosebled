@@ -5,6 +5,7 @@ import AppKit
 @Observable
 final class MainAppLink {
     private(set) var status = MainAppStatus()
+    @ObservationIgnored private(set) lazy var raycastLibrary = RaycastExtensionLibrary(mainApp: self)
 
     @ObservationIgnored private let link: ProcessLink<SettingsWire.ToMainApp, SettingsWire.ToSettings>
     @ObservationIgnored private let mirror: SharedStateMirror
@@ -15,7 +16,12 @@ final class MainAppLink {
         case ready
     }
 
-    @ObservationIgnored private var calls: [UUID: CheckedContinuation<SettingsWire.Reply, Error>] = [:]
+    private struct PendingCall {
+        let reply: CheckedContinuation<SettingsWire.Reply, Error>
+        let onProgress: (ExtensionCallEvent) -> Void
+    }
+
+    @ObservationIgnored private var calls: [UUID: PendingCall] = [:]
     @ObservationIgnored private var closeTimeout: Task<Void, Never>?
     @ObservationIgnored private var closeState = CloseState.open
 
@@ -92,14 +98,16 @@ final class MainAppLink {
         return message
     }
 
-    private func request(_ call: SettingsWire.Call) async throws -> SettingsWire.Reply {
+    func request(
+        _ call: SettingsWire.Call, onProgress: @escaping (ExtensionCallEvent) -> Void = { _ in }
+    ) async throws -> SettingsWire.Reply {
         try Task.checkCancellation()
         guard acceptsRequests else { throw SettingsWire.Failure.disconnected }
         mirror.flush()
         let id = UUID()
         let reply = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                calls[id] = continuation
+                calls[id] = PendingCall(reply: continuation, onProgress: onProgress)
                 link.send(.call(id, call))
             }
         } onCancel: {
@@ -115,13 +123,13 @@ final class MainAppLink {
 
     private func cancel(_ id: UUID) {
         link.send(.cancelCall(id))
-        calls.removeValue(forKey: id)?.resume(throwing: CancellationError())
+        calls.removeValue(forKey: id)?.reply.resume(throwing: CancellationError())
     }
 
     private func didClose() {
         let pending = calls.values
         calls.removeAll()
-        for call in pending { call.resume(throwing: SettingsWire.Failure.disconnected) }
+        for call in pending { call.reply.resume(throwing: SettingsWire.Failure.disconnected) }
         if case .open = closeState {
             core.terminate()
         } else {
@@ -168,8 +176,10 @@ final class MainAppLink {
             link.send(.activate(id))
         case .changed(let change):
             mirror.apply(change)
+        case .raycastProgress(let id, let event):
+            calls[id]?.onProgress(event)
         case .reply(let id, let reply):
-            calls.removeValue(forKey: id)?.resume(returning: reply)
+            calls.removeValue(forKey: id)?.reply.resume(returning: reply)
         case .readyToClose:
             finishClosing()
         case .status(let status):

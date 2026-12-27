@@ -11,6 +11,8 @@ enum DeepLink: Equatable, Sendable {
     case chat(id: UUID)
     case windowSize(CustomWindowSize)
 
+    /// Extension links own this host, so built-in parsing must never claim it.
+    static let extensionsHost = "extensions"
     static let searchHost = "search"
     static let windowSizeHost = "window-size"
     private static let noteHost = "note"
@@ -32,9 +34,10 @@ enum DeepLink: Equatable, Sendable {
 
     /// Nil for a row no link can run, so a copied link always resolves.
     static func url(forEntryID entryID: String, scheme: String, input: DeepLinkInput = .none) -> URL? {
-        guard HotKeyAction(entryID: entryID) != nil,
-            let colon = entryID.firstIndex(of: ":")
-        else { return nil }
+        guard let action = HotKeyAction(entryID: entryID) else { return nil }
+        // A Raycast row's link is its `extensions` host link, never a built-in one.
+        if case .raycastExtensionCommand = action { return nil }
+        guard let colon = entryID.firstIndex(of: ":") else { return nil }
         return url(
             scheme: scheme, host: String(entryID[..<colon]),
             path: String(entryID[entryID.index(after: colon)...]), input: input)
@@ -76,6 +79,8 @@ enum DeepLink: Equatable, Sendable {
         case (windowSizeHost, true):
             guard case .named(let fields)? = input.arguments else { return nil }
             return CustomWindowSize(linkFields: fields).map { .windowSize($0) }
+        case (extensionsHost, _):
+            return nil
         case (_, true):
             return nil
         default:

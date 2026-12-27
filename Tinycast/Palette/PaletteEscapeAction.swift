@@ -6,13 +6,15 @@ enum PaletteEscapeAction: Equatable {
     case closeMenu
     case leaveArgumentField
     case clearQuery
+    case exitExtensionScreen
     case goBack
     case collapsePalette
     case hidePalette
 
     static func resolve(
-        menuOpen: Bool, menuQuery: String, argumentFocused: Bool, query: String, canGoBack: Bool,
-        behavior: EscapeKeyBehavior, compactRootExpanded: Bool = false
+        menuOpen: Bool, menuQuery: String, argumentFocused: Bool, query: String,
+        mode: PaletteMode = .launcher,
+        canGoBack: Bool, behavior: EscapeKeyBehavior, compactRootExpanded: Bool = false
     ) -> Self {
         if menuOpen { return menu(query: menuQuery) }
         // An argument field is a step deeper than the query, so it is left before anything clears.
@@ -21,6 +23,8 @@ enum PaletteEscapeAction: Equatable {
         if compactRootExpanded { return .collapsePalette }
         if !query.isEmpty { return .clearQuery }
         guard behavior == .navigateBackOrClose else { return .hidePalette }
+        // A Raycast extension pops its own navigation stack before the command is left.
+        if mode == .raycastExtensionCommand { return .exitExtensionScreen }
         return canGoBack ? .goBack : .hidePalette
     }
 

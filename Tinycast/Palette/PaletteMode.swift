@@ -28,6 +28,8 @@ enum PaletteMode: String, CaseIterable, Identifiable {
     case dictionary
     /// A running extension's view command.
     case extensionCommand
+    /// A running Raycast extension command.
+    case raycastExtensionCommand
 
     var id: String { rawValue }
 
@@ -59,6 +61,7 @@ enum PaletteMode: String, CaseIterable, Identifiable {
         case .snippets, .snippetEditor: return "curlybraces"
         case .dictionary: return "book.closed"
         case .extensionCommand: return "puzzlepiece.extension"
+        case .raycastExtensionCommand: return "puzzlepiece.extension"
         }
     }
     var placeholder: String {
@@ -89,6 +92,7 @@ enum PaletteMode: String, CaseIterable, Identifiable {
         case .dictionary: return String(localized: "Look up a word…")
         // The tree's own placeholder replaces this once it renders.
         case .extensionCommand: return String(localized: "Search…")
+        case .raycastExtensionCommand: return String(localized: "Search…")
         }
     }
 }

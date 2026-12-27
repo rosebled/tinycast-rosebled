@@ -270,7 +270,10 @@ extension PaletteSuite {
             state.mode = mode
             #expect(state.showsForm == mode.isNativeEditor)
             state.showsExtensionForm = true
-            #expect(state.showsForm == (mode.isNativeEditor || mode == .extensionCommand))
+            #expect(
+                state.showsForm
+                    == (mode.isNativeEditor || mode == .extensionCommand
+                        || mode == .raycastExtensionCommand))
         }
 
         @Test func leavingAnEventEditorRestoresTheLauncherQueryAndRow() {
