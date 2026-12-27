@@ -4,10 +4,11 @@ struct PaletteSearchField: View {
     @Environment(PaletteState.self) private var palette
     @Environment(\.metrics) private var metrics
     let prompt: String
+    var font: NSFont? = nil  // tinycast-rosebled: the Search Text Size setting
 
     var body: some View {
         @Bindable var palette = palette
-        let font = metrics.typography.searchFieldNSFont
+        let font = self.font ?? metrics.typography.searchFieldNSFont
         Input(text: $palette.query, font: font, mode: palette.mode, prompt: prompt)
             .pointerStyle(.horizontalText)
             .frame(maxHeight: .infinity)
