@@ -25,7 +25,7 @@ struct SettingsSidebarView: View {
         List(selection: selection) {
             ForEach(SettingsSection.allCases) { section in
                 Section(section.title) {
-                    ForEach(section.tabs) { tab in
+                    ForEach(section.availableTabs) { tab in
                         Label {
                             Text(tab.title)
                         } icon: {
