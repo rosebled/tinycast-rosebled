@@ -228,7 +228,18 @@ final class SettingsProcessController {
         case .setRaycastExtensionMenuBar(let reference, let enabled):
             core.raycastExtensions.coordinator.setMenuBarEnabled(enabled, reference: reference)
         case .setRaycastExtensionPreference(let name, let key, let value):
+            let storage = core.raycastExtensions.manager.storage
+            // A settings row re-saves its value on appear, which must not rerun every widget.
+            guard storage.preference(extension: name, key: key) != value else { break }
             core.raycastExtensions.setPreference(extension: name, key: key, value: value)
+            core.raycastExtensions.manager.widgets?.refresh(extensionName: name)
+        case .setWidgetInRow(let source, let isInRow):
+            if isInRow {
+                core.widgetRow.add(source)
+            } else if let placement = core.widgetRow.placements.first(where: { $0.source == source }) {
+                core.widgetRow.remove(placement.id)
+            }
+            send(makeStatus())
         case .discardBackup(let id):
             if stagedBackup?.preview.id == id { discardStagedBackup() }
         case .checkForUpdates:

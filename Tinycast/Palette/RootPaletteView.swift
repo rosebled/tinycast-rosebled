@@ -58,6 +58,9 @@ struct RootPaletteView: View {
         }
     }
 
+    /// The compact window grows by the strip, so the view and the controller read one rule.
+    private var showsWidgetStrip: Bool { WidgetStrip.shows(core) }
+
     private var screen: any PaletteScreen {
         switch vm.mode {
         case .launcher:
@@ -369,7 +372,11 @@ struct RootPaletteView: View {
             stateObservers(
                 Group {
                     if bareWindow {
-                        Color.clear
+                        if showsWidgetStrip {
+                            WidgetStrip(chrome: .glass)
+                        } else {
+                            Color.clear
+                        }
                     } else {
                         screen.body(selection: sel, scroll: scroll)
                     }
@@ -593,6 +600,8 @@ struct RootPaletteView: View {
                 resetCompactSelection()
                 core.paletteCoordinator.syncPaletteSize()
             }
+            // The strip's own appearance moves the compact window's bottom edge.
+            .onChange(of: showsWidgetStrip) { core.paletteCoordinator.syncPaletteSize() }
     }
 
     /// Split from `body`: one chain of this length is past what the type-checker will infer.

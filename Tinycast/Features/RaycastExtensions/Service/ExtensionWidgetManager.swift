@@ -10,10 +10,18 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
         var id: UUID
         var extensionName: String
         var widgetName: String
-        var span: Int
         var content: ExtensionWidgetContent?
         var error: String?
         var isRefreshing: Bool
+        /// A required preference is unset, so the card asks to be set up rather than to retry.
+        var needsSetup: Bool
+    }
+
+    /// One card of the row, as the row's own store names it; the row owns order and spans.
+    struct Placement: Identifiable, Sendable, Hashable {
+        let id: UUID
+        let extensionName: String
+        let widgetName: String
     }
 
     /// What a click asks a session to run once it has rendered.
@@ -42,6 +50,17 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var sleepObserver: NotificationToken?
     @ObservationIgnored private var wakeObserver: NotificationToken?
+    /// Pruning waits for both: at launch either lands first, and the other still needs the frames.
+    @ObservationIgnored private var hasScanned = false
+    @ObservationIgnored private var hasPlacements = false
+
+    /// "Hide All Widgets": no run and no schedule, while every frame stays for when it comes back.
+    private var isPaused = false
+
+    /// The row the surface draws, pushed in whenever it changes; the manager owns no placement.
+    private var placements: [Placement] = []
+    /// Ids the row must drop: the extension went, or an update took the widget away.
+    @ObservationIgnored var onDropPlacements: ((Set<UUID>) -> Void)?
 
     private var refreshing: Set<UUID> = []
 
@@ -60,7 +79,7 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
     private final class Session {
         let id = UUID().uuidString
         let request: Request
-        let placement: ExtensionWidgetPlacement
+        let placement: Placement
         let owner: InstalledExtension
         let widget: ExtensionWidget
         let bundle: URL
@@ -75,7 +94,7 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
         var placementID: UUID { placement.id }
 
         init(
-            request: Request, placement: ExtensionWidgetPlacement, owner: InstalledExtension,
+            request: Request, placement: Placement, owner: InstalledExtension,
             widget: ExtensionWidget, bundle: URL, execution: ExtensionMenuBarManager.Execution
         ) {
             self.request = request
@@ -111,53 +130,76 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
 
     // MARK: - The read surface
 
-    /// Placements in row order, each with its last frame. A card draws before any JavaScript runs.
+    /// The row's cards, each with its last frame; a card draws before any JavaScript runs.
     var cards: [Card] {
-        store.placements.map { placement in
+        placements.map { placement in
             let snapshot = store.snapshot(for: placement.id)
             return Card(
                 id: placement.id, extensionName: placement.extensionName,
-                widgetName: placement.widgetName, span: placement.span,
-                content: snapshot?.content, error: snapshot?.error,
-                isRefreshing: refreshing.contains(placement.id))
+                widgetName: placement.widgetName, content: snapshot?.content,
+                error: snapshot?.error, isRefreshing: refreshing.contains(placement.id),
+                needsSetup: snapshot?.content == nil && needsSetup(placement))
         }
     }
 
     // MARK: - The row
 
-    func synchronize(_ installed: [InstalledExtension]) {
-        self.installed = installed
-        // An update can drop a widget, an uninstall its extension; neither may leave a dead card.
-        let dropped = Set(
-            store.placements.filter { placement in
-                installed.first(where: { $0.manifest.name == placement.extensionName })?
-                    .widget(named: placement.widgetName) == nil
-            }.map(\.id))
-        if !dropped.isEmpty {
-            requests.removeAll { dropped.contains($0.placementID) }
-            if let active, dropped.contains(active.placementID) { end(active, error: nil) }
-            for id in dropped { store.remove(id) }
+    /// The surface's row, in its order: runs follow it, and a card it dropped is torn down here.
+    func setPlacements(_ placements: [Placement]) {
+        hasPlacements = true
+        if placements != self.placements {
+            let dropped = Set(self.placements.map(\.id)).subtracting(placements.map(\.id))
+            self.placements = placements
+            if !dropped.isEmpty {
+                requests.removeAll { dropped.contains($0.placementID) }
+                if let active, dropped.contains(active.placementID) { end(active, error: nil) }
+                store.remove(ids: dropped)
+            }
         }
-        store.retainSnapshots(matching: digests())
+        prune()
         scheduleRefresh()
     }
 
+    func synchronize(_ installed: [InstalledExtension]) {
+        self.installed = installed
+        hasScanned = true
+        prune()
+        scheduleRefresh()
+    }
+
+    /// Hide All Widgets: suspends like sleep, and blocks every enqueue and schedule until eased.
+    func setPaused(_ paused: Bool) {
+        guard paused != isPaused else { return }
+        isPaused = paused
+        if paused {
+            suspend()
+        } else {
+            scheduleRefresh()
+        }
+    }
+
+    /// A preference change can unblock or reshape each of that extension's cards, so each reruns.
+    func refresh(extensionName: String) {
+        guard !isPaused else { return }
+        // Queued even behind its own active run, which booted with the old values.
+        for placement in placements
+        where placement.extensionName == extensionName
+            && !requests.contains(where: { $0.placementID == placement.id }) {
+            requests.append(Request(placementID: placement.id))
+        }
+        runNext()
+    }
+
     func setVisible(_ visible: Bool) {
-        guard visible else { return }
+        guard visible, !isPaused else { return }
         let now = Date()
-        for placement in store.placements where isDue(placement, now: now) {
+        for placement in placements where isDue(placement, now: now) {
             enqueue(Request(placementID: placement.id))
         }
     }
 
     func remove(extensionName: String) {
-        let removed = Set(
-            store.placements.filter { $0.extensionName == extensionName }.map(\.id))
-        guard !removed.isEmpty else { return }
-        requests.removeAll { removed.contains($0.placementID) }
-        if let active, removed.contains(active.placementID) { end(active, error: nil) }
-        store.removeAll(extension: extensionName)
-        scheduleRefresh()
+        drop(Set(placements.filter { $0.extensionName == extensionName }.map(\.id)))
     }
 
     /// A click: the card's primary action when `itemID` is nil, else that item's.
@@ -175,6 +217,24 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
         installed = []
         sleepObserver = nil
         wakeObserver = nil
+    }
+
+    /// Stops whatever the row dropped and forgets its frames; the row hears about it too.
+    private func drop(_ ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        placements.removeAll { ids.contains($0.id) }
+        requests.removeAll { ids.contains($0.placementID) }
+        if let active, ids.contains(active.placementID) { end(active, error: nil) }
+        store.remove(ids: ids)
+        scheduleRefresh()
+        onDropPlacements?(ids)
+    }
+
+    /// An update can drop a widget, an uninstall its extension; neither may leave a dead card.
+    private func prune() {
+        guard hasScanned, hasPlacements else { return }
+        drop(Set(placements.filter { widget(for: $0) == nil }.map(\.id)))
+        store.retainSnapshots(matching: digests())
     }
 
     /// Drops every run and the schedule but keeps the row, so waking can pick up where it left off.
@@ -205,6 +265,7 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
 
     /// A click replaces anything queued for its card and goes first; a refresh never displaces one.
     private func enqueue(_ request: Request) {
+        guard !isPaused else { return }
         if request.isInteractive {
             requests.removeAll { $0.placementID == request.placementID }
             requests.insert(request, at: 0)
@@ -220,7 +281,7 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
     private func runNext() {
         guard active == nil, !requests.isEmpty else { return }
         let request = requests.removeFirst()
-        guard let placement = store.placements.first(where: { $0.id == request.placementID }),
+        guard let placement = placements.first(where: { $0.id == request.placementID }),
             let owner = installed.first(where: { $0.manifest.name == placement.extensionName }),
             let widget = owner.widget(named: placement.widgetName)
         else {
@@ -390,7 +451,7 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
 
     /// A row the card alone can report: it is never shown, so a failure only reaches the snapshot.
     private func fail(
-        _ placement: ExtensionWidgetPlacement, owner: InstalledExtension, message: String,
+        _ placement: Placement, owner: InstalledExtension, message: String,
         isInteractive: Bool
     ) {
         store.record(
@@ -416,7 +477,7 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
     private func scheduleRefresh() {
         refreshTask?.cancel()
         refreshTask = nil
-        guard let next = dueDates().values.min() else { return }
+        guard !isPaused, let next = dueDates().values.min() else { return }
         refreshTask = Task { [weak self] in
             do {
                 try await Task.sleep(
@@ -435,7 +496,7 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
         var dates: [UUID: Date] = [:]
         let now = Date()
         let busy = Set(requests.map(\.placementID) + [active?.placementID].compactMap { $0 })
-        for placement in store.placements where !busy.contains(placement.id) {
+        for placement in placements where !busy.contains(placement.id) {
             guard let widget = widget(for: placement), let interval = widget.interval else {
                 continue
             }
@@ -448,7 +509,7 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
         return dates
     }
 
-    private func isDue(_ placement: ExtensionWidgetPlacement, now: Date) -> Bool {
+    private func isDue(_ placement: Placement, now: Date) -> Bool {
         guard let snapshot = store.snapshot(for: placement.id) else { return true }
         guard let interval = widget(for: placement)?.interval else { return false }
         return ExtensionRefreshPolicy.nextDue(
@@ -457,15 +518,25 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
             entryID: placement.id.uuidString) <= now
     }
 
-    private func widget(for placement: ExtensionWidgetPlacement) -> ExtensionWidget? {
+    private func widget(for placement: Placement) -> ExtensionWidget? {
         installed.first { $0.manifest.name == placement.extensionName }?
             .widget(named: placement.widgetName)
+    }
+
+    /// A required preference the card cannot run without; the card asks to be set up instead.
+    private func needsSetup(_ placement: Placement) -> Bool {
+        guard let owner = installed.first(where: { $0.manifest.name == placement.extensionName }),
+            let widget = owner.widget(named: placement.widgetName)
+        else { return false }
+        let schemas = owner.manifest.preferences + widget.preferences
+        return !storage.missingRequiredPreferences(
+            extension: placement.extensionName, schemas: schemas).isEmpty
     }
 
     /// The build a frame came from: the directory's install time, else the manifest's own.
     private func digests() -> [UUID: String] {
         var digests: [UUID: String] = [:]
-        for placement in store.placements {
+        for placement in placements {
             guard let owner = installed.first(where: { $0.manifest.name == placement.extensionName })
             else { continue }
             digests[placement.id] = Self.digest(of: owner)
