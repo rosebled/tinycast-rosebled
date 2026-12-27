@@ -235,11 +235,15 @@ final class SettingsProcessController {
             core.raycastExtensions.manager.widgets?.refresh(extensionName: name)
         case .setWidgetInRow(let source, let isInRow):
             if isInRow {
-                core.widgetRow.add(source)
+                core.widgetRow.add(source, id: core.widgetManager.rowID(for: source))
             } else if let placement = core.widgetRow.placements.first(where: { $0.source == source }) {
                 core.widgetRow.remove(placement.id)
             }
             send(makeStatus())
+        case .changeWidgetRow(let change):
+            core.widgetRow.apply(change)
+        case .showWidgetManager:
+            core.widgetManager.show()
         case .discardBackup(let id):
             if stagedBackup?.preview.id == id { discardStagedBackup() }
         case .checkForUpdates:

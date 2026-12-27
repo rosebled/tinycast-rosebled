@@ -81,6 +81,89 @@ struct WidgetRowStoreTests {
         #expect(store.placements.map(\.span) == [4, 8])
     }
 
+    @Test func everyRowChangeLandsThroughApply() throws {
+        let scratch = try ScratchDirectory("widget-row-apply")
+        let store = WidgetRowStore(fileURL: scratch.url.appending(path: "row.json"))
+        let first = try #require(store.add(.extensionWidget(extensionName: "a", widgetName: "card")))
+        let second = try #require(store.add(.extensionWidget(extensionName: "b", widgetName: "card")))
+        store.apply(.resize(first.id, span: 9))
+        #expect(store.placements.map(\.span) == [9, 3])
+        store.apply(.resize(first.id, span: 5))
+        #expect(store.placements.map(\.span) == [9, 3])
+        store.apply(.move(second.id, by: -1))
+        #expect(Self.names(of: store) == ["b", "a"])
+        store.apply(.setHidden(true))
+        #expect(store.isHidden)
+        store.apply(.remove(second.id))
+        #expect(Self.names(of: store) == ["a"])
+        #expect(store.placements.map(\.span) == [12])
+    }
+
+    @Test func aCardDroppedOnAnotherTakesItsPlace() throws {
+        let scratch = try ScratchDirectory("widget-row-drop-onto")
+        let store = WidgetRowStore(fileURL: scratch.url.appending(path: "row.json"))
+        var ids: [UUID] = []
+        for name in ["a", "b", "c"] {
+            ids.append(try #require(store.add(.extensionWidget(extensionName: name, widgetName: "card"))).id)
+        }
+        store.move(ids[0], onto: ids[2])
+        #expect(Self.names(of: store) == ["b", "c", "a"])
+        store.move(ids[0], onto: ids[1])
+        #expect(Self.names(of: store) == ["a", "b", "c"])
+        store.move(ids[0], onto: UUID())
+        #expect(Self.names(of: store) == ["a", "b", "c"])
+    }
+
+    @Test func aCardDroppedInAGapLandsBetweenItsNeighbours() throws {
+        let scratch = try ScratchDirectory("widget-row-gap")
+        let store = WidgetRowStore(fileURL: scratch.url.appending(path: "row.json"))
+        var ids: [UUID] = []
+        for name in ["a", "b", "c", "d"] {
+            ids.append(try #require(store.add(.extensionWidget(extensionName: name, widgetName: "card"))).id)
+        }
+        store.move(ids[0], toGap: 2)
+        #expect(Self.names(of: store) == ["b", "a", "c", "d"])
+        store.move(ids[3], toGap: 0)
+        #expect(Self.names(of: store) == ["d", "b", "a", "c"])
+        store.move(ids[1], toGap: 4)
+        #expect(Self.names(of: store) == ["d", "a", "c", "b"])
+        store.move(ids[2], toGap: 2)
+        #expect(Self.names(of: store) == ["d", "a", "c", "b"])
+    }
+
+    @Test func aPreviewAddedToTheRowKeepsItsId() throws {
+        let scratch = try ScratchDirectory("widget-row-preview-id")
+        let store = WidgetRowStore(fileURL: scratch.url.appending(path: "row.json"))
+        let id = UUID()
+        let placement = try #require(store.add(.builtIn(.weather), id: id))
+        #expect(placement.id == id)
+    }
+
+    @Test func aWidgetDroppedOnACardJoinsInItsPlace() throws {
+        let scratch = try ScratchDirectory("widget-row-insert")
+        let store = WidgetRowStore(fileURL: scratch.url.appending(path: "row.json"))
+        store.add(.extensionWidget(extensionName: "a", widgetName: "card"))
+        store.add(.extensionWidget(extensionName: "b", widgetName: "card"))
+        store.add(.extensionWidget(extensionName: "c", widgetName: "card"), at: 1)
+        #expect(Self.names(of: store) == ["a", "c", "b"])
+        store.add(.extensionWidget(extensionName: "d", widgetName: "card"), at: 99)
+        #expect(Self.names(of: store) == ["a", "c", "b", "d"])
+        #expect(store.add(.extensionWidget(extensionName: "e", widgetName: "card"), at: 0) == nil)
+    }
+
+    @Test(arguments: [
+        WidgetDragPayload.placement(UUID()), .widget(.builtIn(.weather)),
+        .widget(.extensionWidget(extensionName: "spotify-player", widgetName: "now-playing")),
+    ])
+    func aDraggedWidgetReadsBackAsItself(_ payload: WidgetDragPayload) {
+        #expect(WidgetDragPayload(payload.string) == payload)
+    }
+
+    @Test func anyOtherDraggedTextIsNotAWidget() {
+        #expect(WidgetDragPayload("hello") == nil)
+        #expect(WidgetDragPayload("tinycast-widget:{") == nil)
+    }
+
     @Test func droppingIdsTakesThoseCardsAndRefillsTheRow() throws {
         let scratch = try ScratchDirectory("widget-row-drop")
         let store = WidgetRowStore(fileURL: scratch.url.appending(path: "row.json"))

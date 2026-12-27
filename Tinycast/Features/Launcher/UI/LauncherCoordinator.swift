@@ -215,6 +215,8 @@ final class LauncherCoordinator {
             Task { await core.cameraCoordinator.show() }
         case .define:
             core.dictionaryCoordinator.show()
+        case .manageWidgets, .toggleWidgetVisibility:  // tinycast-rosebled
+            core.widgetManager.run(id)
         case .openInBrowser, .runShellCommand, .runInTerminal:
             break  // Query-driven: each runs where the typed text is, never through this funnel.
         case .joinNextMeeting:
@@ -280,9 +282,6 @@ final class LauncherCoordinator {
         case .checkForUpdates:
             dismissPalette()
             core.updateCoordinator.checkForUpdates()
-        case .manageWidgets:
-            dismissPalette()
-            settingsCoordinator.showSettings(tab: .widgets)
         case .settings:
             dismissPalette()
             settingsCoordinator.showSettings()

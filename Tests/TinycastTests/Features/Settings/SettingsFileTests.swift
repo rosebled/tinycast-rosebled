@@ -29,7 +29,7 @@ extension SettingsSuite {
                     "general", "appearance", "hyperKey", "calculator", "search", "applications",
                     "systemSettings", "systemActions", "commands", "quicklinks", "appleShortcuts", "ai",
                     "quickActions", "dictation", "fileSearch", "notes", "snippets", "navigation",
-                    "windowManagement", "clipboard", "emoji", "calendar", "extensions"
+                    "windowManagement", "clipboard", "emoji", "calendar", "widgets", "extensions"
                 ])
         }
 

@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		0A6FDD413D8FEDDA413B69A6 /* ClipboardTextHelper in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = CEE5FA2E56073002C2DA6D6A /* ClipboardTextHelper */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		32A1E1C407339F9A1937EF96 /* libNowPlayingBridge.dylib in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = 73AF8E0B7B73FF04E9745261 /* libNowPlayingBridge.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		13B95710F2DE9DF047E4363A /* FileIndexHelper in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = 49189B798CFFB81477BF04CB /* FileIndexHelper */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		146154C182E5942098439626 /* ProcessIO in Frameworks */ = {isa = PBXBuildFile; productRef = 178CFDEB3EBDCC23A9A89D7F /* ProcessIO */; };
 		4E2E823C3770CECA7197A322 /* SyntaxHighlighting in Frameworks */ = {isa = PBXBuildFile; productRef = 50EFFD859DA1440BBFA4D233 /* SyntaxHighlighting */; };
@@ -57,6 +58,13 @@
 			remoteGlobalIDString = 51DBA6947AFD8275A0DF8DA0 /* Tinycast */;
 			remoteInfo = Tinycast;
 		};
+		2ADC16610B9826D9BFB241F5 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = ADDC0DAB183B80B8B278C7BA /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AB46A730D415EBE9A3B75012 /* NowPlayingBridge */;
+			remoteInfo = NowPlayingBridge;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -69,6 +77,7 @@
 				9CB6AE756ECD2CB3A976A40E /* $(DICTATION_EXECUTABLE_NAME).app in Embed Dependencies */,
 				0A6FDD413D8FEDDA413B69A6 /* ClipboardTextHelper in Embed Dependencies */,
 				13B95710F2DE9DF047E4363A /* FileIndexHelper in Embed Dependencies */,
+				32A1E1C407339F9A1937EF96 /* libNowPlayingBridge.dylib in Embed Dependencies */,
 			);
 			name = "Embed Dependencies";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -86,6 +95,7 @@
 		B36FACE26406FD2205FEF03E /* NOTICE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = NOTICE.md; sourceTree = "<group>"; };
 		C2133DE3A989008016DB2793 /* Package.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Package.swift; sourceTree = "<group>"; };
 		CEE5FA2E56073002C2DA6D6A /* ClipboardTextHelper */ = {isa = PBXFileReference; includeInIndex = 0; path = ClipboardTextHelper; sourceTree = BUILT_PRODUCTS_DIR; };
+		73AF8E0B7B73FF04E9745261 /* libNowPlayingBridge.dylib */ = {isa = PBXFileReference; includeInIndex = 0; path = libNowPlayingBridge.dylib; sourceTree = BUILT_PRODUCTS_DIR; };
 		D2B73EEB29DA08853752EBAD /* $(DICTATION_EXECUTABLE_NAME).app */ = {isa = PBXFileReference; lastKnownFileType = wrapper.application; name = "$(DICTATION_EXECUTABLE_NAME).app"; path = "$(BUILT_PRODUCTS_DIR)/$(DICTATION_EXECUTABLE_NAME).app"; sourceTree = "<group>"; };
 		EECB603265B6F856A4DD3353 /* CalculatorEngine */ = {isa = PBXFileReference; lastKnownFileType = folder; name = CalculatorEngine; path = Packages/CalculatorEngine; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
@@ -180,6 +190,15 @@
 			path = Sources;
 			sourceTree = "<group>";
 		};
+		0755BF70EFCAAC52DC995465 /* NowPlayingBridge */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = NowPlayingBridge;
+			sourceTree = "<group>";
+		};
 		B2D77693939DD5616306256F /* FileIndexHelper */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			explicitFileTypes = {
@@ -252,6 +271,7 @@
 				CEE5FA2E56073002C2DA6D6A /* ClipboardTextHelper */,
 				42BF5FF516A29ABBECBF576D /* DictationHelper.app */,
 				49189B798CFFB81477BF04CB /* FileIndexHelper */,
+				73AF8E0B7B73FF04E9745261 /* libNowPlayingBridge.dylib */,
 				5392500F86E23C099D33561D /* Tinycast.app */,
 				580CE2499048F25F113212EA /* TinycastTests.xctest */,
 				E969504624DEF792767A201C /* TinycastEndToEndTests.xctest */,
@@ -283,6 +303,7 @@
 				57147E4A010B4F6367C6F39F /* ClipboardTextHelper */,
 				5A08AE2050FDD085BABF6597 /* DictationHelper */,
 				B2D77693939DD5616306256F /* FileIndexHelper */,
+				0755BF70EFCAAC52DC995465 /* NowPlayingBridge */,
 			);
 			path = Helpers;
 			sourceTree = "<group>";
@@ -387,6 +408,26 @@
 			productReference = 42BF5FF516A29ABBECBF576D /* DictationHelper.app */;
 			productType = "com.apple.product-type.application";
 		};
+		AB46A730D415EBE9A3B75012 /* NowPlayingBridge */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C4472215D313F20B0EA92D08 /* Build configuration list for PBXNativeTarget "NowPlayingBridge" */;
+			buildPhases = (
+				CB369568B5966F3D92668CCC /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				0755BF70EFCAAC52DC995465 /* NowPlayingBridge */,
+			);
+			name = NowPlayingBridge;
+			packageProductDependencies = (
+			);
+			productName = NowPlayingBridge;
+			productReference = 73AF8E0B7B73FF04E9745261 /* libNowPlayingBridge.dylib */;
+			productType = "com.apple.product-type.library.dynamic";
+		};
 		51DBA6947AFD8275A0DF8DA0 /* Tinycast */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 46034AD14BC918424C2FADC2 /* Build configuration list for PBXNativeTarget "Tinycast" */;
@@ -402,6 +443,7 @@
 				90A950AEA8C96CE6747EB74E /* PBXTargetDependency */,
 				47E8DAE6EA7BBB14E1B3C25D /* PBXTargetDependency */,
 				F1EAA96DFF627FB76D3550DB /* PBXTargetDependency */,
+				5702529367FB94F3EE0A7287 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				470C8F058DC009FB63CFD440 /* Tinycast */,
@@ -483,6 +525,10 @@
 						DevelopmentTeam = "";
 						ProvisioningStyle = Manual;
 					};
+					AB46A730D415EBE9A3B75012 /* NowPlayingBridge */ = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Manual;
+					};
 					51DBA6947AFD8275A0DF8DA0 /* Tinycast */ = {
 						DevelopmentTeam = "";
 						ProvisioningStyle = Manual;
@@ -531,6 +577,7 @@
 				0832DCD58DEA01602328CCE7 /* ClipboardTextHelper */,
 				39C44220D93869F0130226A2 /* FileIndexHelper */,
 				3B118E1B50944BA60113B8CF /* DictationHelper */,
+				AB46A730D415EBE9A3B75012 /* NowPlayingBridge */,
 			);
 		};
 /* End PBXProject section */
@@ -603,6 +650,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CB369568B5966F3D92668CCC /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -620,6 +674,11 @@
 			isa = PBXTargetDependency;
 			target = 39C44220D93869F0130226A2 /* FileIndexHelper */;
 			targetProxy = 00C4046D4922988DA2435F67 /* PBXContainerItemProxy */;
+		};
+		5702529367FB94F3EE0A7287 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AB46A730D415EBE9A3B75012 /* NowPlayingBridge */;
+			targetProxy = 2ADC16610B9826D9BFB241F5 /* PBXContainerItemProxy */;
 		};
 		FFC044F0E150CFF225A1BA46 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -1141,6 +1200,65 @@
 			};
 			name = EndToEnd;
 		};
+		E9B9CAD3E6173CE4E7FB5A93 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 816B7042740F0446E4EF3FD7 /* Tinycast.xcconfig */;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				EXECUTABLE_NAME = libNowPlayingBridge.dylib;
+				EXECUTABLE_PREFIX = lib;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(TINYCAST_BUNDLE_IDENTIFIER).NowPlayingBridge";
+				PRODUCT_MODULE_NAME = NowPlayingBridge;
+				PRODUCT_NAME = NowPlayingBridge;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		7B141957412911372691647F /* EndToEnd */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 816B7042740F0446E4EF3FD7 /* Tinycast.xcconfig */;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				EXECUTABLE_NAME = libNowPlayingBridge.dylib;
+				EXECUTABLE_PREFIX = lib;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(TINYCAST_BUNDLE_IDENTIFIER).NowPlayingBridge";
+				PRODUCT_MODULE_NAME = NowPlayingBridge;
+				PRODUCT_NAME = NowPlayingBridge;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+			};
+			name = EndToEnd;
+		};
+		E31F6EA8BA991E91B1AE995B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				EXECUTABLE_NAME = libNowPlayingBridge.dylib;
+				EXECUTABLE_PREFIX = lib;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(TINYCAST_BUNDLE_IDENTIFIER).NowPlayingBridge";
+				PRODUCT_MODULE_NAME = NowPlayingBridge;
+				PRODUCT_NAME = NowPlayingBridge;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1211,6 +1329,16 @@
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = EndToEnd;
+		};
+		C4472215D313F20B0EA92D08 /* Build configuration list for PBXNativeTarget "NowPlayingBridge" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E9B9CAD3E6173CE4E7FB5A93 /* Debug */,
+				7B141957412911372691647F /* EndToEnd */,
+				E31F6EA8BA991E91B1AE995B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
 		};
 /* End XCConfigurationList section */
 
