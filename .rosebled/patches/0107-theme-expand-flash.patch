@@ -1,0 +1,29 @@
+diff --git a/Tinycast/Features/Settings/RaycastThemeSwitching.swift b/Tinycast/Features/Settings/RaycastThemeSwitching.swift
+index 222ebb0c06fa000d699340098aba9734012a0d20..4898dbbdf63b89a6ab4b02739ce4b23c0f2d2f6c 100644
+--- a/Tinycast/Features/Settings/RaycastThemeSwitching.swift
++++ b/Tinycast/Features/Settings/RaycastThemeSwitching.swift
+@@ -141,7 +141,7 @@ extension SpaceTheme {
+ }
+ 
+ /// tinycast-space: the palette's theme gradient behind its glass. The window resizes at once, so
+-/// the gradient fades instead: in over the whole panel as it expands; out as it collapses, left in
++/// the gradient fills the whole panel at once as it expands; it fades out as it collapses, left in
+ /// the compact capsule's shape under the bar's glass, so no frame shows around the bar. With *Theme
+ /// the compact bar* on, the bar's own tinted glass is the compact surface, so the gradient is gone
+ /// as soon as the palette collapses.
+@@ -176,11 +176,13 @@ struct SpaceThemeBackdrop: ViewModifier {
+                         // The shape snaps with the window; only the opacity moves.
+                         .transaction { $0.animation = nil }
+                     }
+-                    .opacity(themesCompactBar && collapsed ? 0 : shown)
++                    // tinycast-rosebled: in at once, as the window snaps open; a fade showed bare glass.
++                    .opacity(collapsed ? (themesCompactBar ? 0 : shown) : 1)
++                    .animation(nil, value: collapsed)
+                     .allowsHitTesting(false)
+             }
+             .onChange(of: collapsed) { _, collapsed in
+-                withAnimation(.easeInOut(duration: 0.3)) { shown = collapsed ? 0 : 1 }
++                if collapsed { withAnimation(.easeInOut(duration: 0.3)) { shown = 0 } } else { shown = 1 }
+             }
+     }
+ }
