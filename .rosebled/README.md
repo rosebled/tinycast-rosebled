@@ -17,7 +17,7 @@ they were but unused here.
 | `CHANGES.md` | What this fork adds, written for people installing it: the whole list, one `- **Title.**` entry per feature, not a per-release log. `notes.sh` works out what is new in each release from it. |
 | `README.intro.md` | The top of the repository's `README.md`: `rebuild.sh` fills its `<!-- rosebled:changes -->` line with `CHANGES.md` and puts `.space/README.fork.md` (the README `apply.sh` installs) below it. |
 | `notes.sh` | `notes.sh <tag>`: prints a release's notes: the `CHANGES.md` entries added or reworded since this fork's previous release (the highest released tag below `<tag>`, compared with that tag's `CHANGES.md` and the entries in that release's published notes, so rewording an entry in both announces nothing), the whole list folded in a `<details>` below them, then upstream's notes. With no earlier `CHANGES.md` to compare, the whole list is shown open. |
-| `beta-notes.sh` | `beta-notes.sh <tag> <commit>`: prints a beta's notes in upstream's beta layout: a line on what it is built from, upstream's *What's Changed* for the same tag, then an install block (channel, version, bundle id, commit, how to switch to Beta). Bare `#123` points at upstream's PR, as in `notes.sh`. |
+| `beta-notes.sh` | `beta-notes.sh <tag> <commit>` (`CANDIDATE=true` for a candidate: a line on the upstream base and the install block only): prints a beta's notes in upstream's beta layout: a line on what it is built from, upstream's *What's Changed* for the same tag, then an install block (channel, version, bundle id, commit, how to switch to Beta). Bare `#123` points at upstream's PR, as in `notes.sh`. |
 | `gate.sh` | `gate.sh <base-sha>`: Release build + the `TinycastTests` suite (`xcodebuild test`, read from its result bundle), run by both workflows instead of sermelipharo's `.space/gate.sh`. It blocks when a run leaves no verdict (no results, or `xcodebuild` failing without a failed test), and waives a test that keeps failing only when the same test also fails on `<base>`; one `<base>` lacks (this fork's own) always blocks. |
 | `report.sh` | Opens / closes the `rosebled-sync` or `rosebled-release` issue. |
 | `scrub.sh` | Run by `rebuild.sh` (not under `ROSEBLED_CHECK`): rewrites `#123`, `owner/repo#123`, `GH-123` and issue / PR URLs to plain "issue 123" in every commit message not on upstream's `main`, then fails if any are left. GitHub posts "referenced this issue" on the cited issue for every new commit SHA pushed, and each rebuild re-pushes the `.space` patch commits (whose messages cite upstream issues) under new SHAs, so without it every sync and release posts on abue-ammar/tinycast's issues. `scrub.sh --check` only checks. |
@@ -81,7 +81,11 @@ Numbered from `0100` so they never read as `.space`'s.
   Latest, as upstream does. Unlike upstream's separate *Tinycast Beta* app, the bundle id and name stay
   `com.tinycast.app` / *Tinycast*: patch 0111's *Update Channel* picker lets one app follow either stream.
   The tag moves only from the commit it saw, a re-release edits the prerelease in place, and a failure
-  opens the `rosebled-beta` issue. Run it by hand with `tag` to re-release one.
+  opens the `rosebled-beta` issue. Run it by hand with `tag` to re-release one. Scheduled runs publish
+  only while the repository variable `ROSEBLED_BETA_SCHEDULE` is `on`. Run it by hand with `candidate`
+  to release the current generated `main` with no upstream beta behind it, as `v<next patch>-beta.<N>`
+  (N below 100, after this fork's last candidate of that version, so never one of upstream's counters):
+  the Beta channel keeps it until a higher version comes out.
 
 **Nothing here posts upstream.** Every workflow writes only to this repository, and reads upstream
 through read-only API calls and fetches. Commit messages lose their issue references in `scrub.sh`, so no

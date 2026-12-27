@@ -569,6 +569,9 @@ command. Still to try by hand:
    missing or superseded tag ends in a successful skip, and a disabled workflow can't be
    dispatched): enable it with scheduled publishing gated off, dispatch a candidate, install it and
    use it for a while; then turn on scheduled beta and stable releases. Never enable all three at once.
+   *2026-12-26:* pushed to `main` (`9625bb31`) with only the sync enabled. `rosebled-beta.yml` gained
+   the `candidate` input; scheduled runs stay off until the repository variable
+   `ROSEBLED_BETA_SCHEDULE` is `on`.
 
 ## Phase 2: a native Raycast bridge (feasibility first)
 
