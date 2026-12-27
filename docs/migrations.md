@@ -31,6 +31,17 @@ commits, so cite its pull request rather than a branch commit.
 | Keep                | The per-feed cache, file path, retry times and rate conversion tests.                                                                                                                                                                                                                                                                               |
 | Verify              | Search for `pricesCoins` and `existingDownloadsKeepWorkingOffline`. Run `CurrencyRateStoreTests` and `CurrencyTests` with the normal full checks.                                                                                                                                                                                                   |
 
+### Rosebled defaults (tinycast-rosebled)
+
+| Field               | Details |
+| ------------------- | ------- |
+| Added               | tinycast-rosebled patch `0112-rosebled-defaults` |
+| Purpose             | At launch, before either role builds `AppCore`, rename the fork's `roseblud*` `UserDefaults` keys to `rosebled*`. |
+| Safe to remove when | Every install has launched a build carrying it; one that skips it falls back to the defaults for those settings. |
+| Remove              | `Tinycast/Migrations/RosebledDefaultsMigration.swift`, its `main()` call in `Tinycast/App/TinycastApp.swift`, and `Tests/TinycastTests/Migrations/RosebledDefaultsMigrationTests.swift`. |
+| Keep                | The `rosebled*` keys themselves. |
+| Verify              | Search for `roseblud` and `RosebledDefaultsMigration`. |
+
 ## Removed migrations
 
 | Migration                       | Added                     | Removed                                                              |
