@@ -583,6 +583,16 @@ export const nestedEnums = {
       "Animated": "ANIMATED",
     }),
   },
+  "Widget": {
+    "Gauges.Variant": Object.freeze({
+      "Ring": "ring",
+      "Dial": "dial",
+    }),
+    "List.Layout": Object.freeze({
+      "Tiles": "tiles",
+      "Rows": "rows",
+    }),
+  },
   "WindowManagement": {
     "DesktopType": Object.freeze({
       "User": "User",

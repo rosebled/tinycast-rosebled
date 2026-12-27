@@ -494,7 +494,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (dir) {
     await runExtension(dir, command);
   } else {
-    await runFixtures();
+    // Never awaited: fixtures.mjs imports this module back, and a top-level await parks the cycle.
+    void runFixtures().catch((error) => {
+      console.error(error);
+      process.exitCode = 1;
+    });
   }
 }
 
@@ -555,5 +559,5 @@ async function runExtension(dir, commandName) {
 
 async function runFixtures() {
   const { runFixtures: run } = await import("./fixtures.mjs");
-  await run();
+  process.exitCode = (await run()) === 0 ? 0 : 1;
 }
