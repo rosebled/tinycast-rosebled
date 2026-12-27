@@ -67,9 +67,9 @@ jobs:
           if [ "$CANDIDATE" = true ]; then
             generated_main
             # Each listing on its own line, so a failed one stops the run instead of picking a used tag.
-            UPSTREAM_TAGS=$(gh release list -R "$UPSTREAM_REPO" -L 100 --exclude-drafts --json tagName -q '.[].tagName')
+            UPSTREAM_TAGS=$(gh api --paginate "repos/$UPSTREAM_REPO/releases" -q '.[] | select(.draft | not) | .tag_name')
             [ -n "$UPSTREAM_TAGS" ] || { echo "upstream lists no releases" >&2; exit 1; }
-            FORK_TAGS=$(gh release list -R "$REPO" -L 100 --exclude-drafts --json tagName -q '.[].tagName')
+            FORK_TAGS=$(gh api --paginate "repos/$REPO/releases" -q '.[] | select(.draft | not) | .tag_name')
             TAG_SHAS=$(gh api --paginate "repos/$REPO/tags" -q '.[] | .name + " " + .commit.sha')
             CANDIDATES=$(grep -vxF -f <(printf '%s\n' "$UPSTREAM_TAGS") <<< "$FORK_TAGS" |
               grep -E '^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]{1,2}$' || true)
