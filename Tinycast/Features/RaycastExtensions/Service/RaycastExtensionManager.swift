@@ -26,6 +26,7 @@ final class RaycastExtensionManager: ExtensionRuntimeDelegate, ExtensionHostCont
     private(set) var updates: [String: ExtensionListing] = [:]
     private(set) var updating: Set<String> = []
     private(set) var menuBars: ExtensionMenuBarManager?
+    private(set) var widgets: ExtensionWidgetManager?
     private(set) var state: ExtensionSessionState = .idle {
         didSet { coordinator?.syncPaletteFormState() }
     }
@@ -50,6 +51,7 @@ final class RaycastExtensionManager: ExtensionRuntimeDelegate, ExtensionHostCont
     private let commandMetadata = ExtensionCommandMetadataStore(
         fileURL: ExtensionCatalog.commandMetadataFile())
     private let storeVersions = ExtensionVersionStore(fileURL: ExtensionCatalog.storeVersionsFile())
+    private let widgetStore = ExtensionWidgetStore()
     @ObservationIgnored private let runtime: ExtensionRuntime
     @ObservationIgnored private let bridge: ExtensionHostBridge
     @ObservationIgnored private weak var appIndex: AppIndex?
@@ -93,6 +95,8 @@ final class RaycastExtensionManager: ExtensionRuntimeDelegate, ExtensionHostCont
         guard enabled else {
             menuBars?.stop()
             menuBars = nil
+            widgets?.stop()
+            widgets = nil
             await stop()
             backgroundTask?.cancel()
             backgroundTask = nil
@@ -123,6 +127,26 @@ final class RaycastExtensionManager: ExtensionRuntimeDelegate, ExtensionHostCont
                     coordinator?.showHUD(message)
                     if needsPreferences { coordinator?.showExtensionSettings(for: owner) }
                 })
+            widgets = ExtensionWidgetManager(
+                storage: storage, store: widgetStore,
+                supportDirectory: ExtensionCatalog.supportRoot(),
+                makeExecution: { [weak self, weak coordinator] owner, _, type in
+                    guard let self, let coordinator else { return nil }
+                    let host = ExtensionWidgetHost(
+                        owner: owner, launchType: type, storage: self.storage,
+                        manager: self, coordinator: coordinator)
+                    let bridge = self.bridge.scoped(to: host)
+                    return .init(
+                        runtime: ExtensionRuntime(
+                            hostAPI: bridge,
+                            priority: type == .background ? .utility : .userInitiated),
+                        stop: {
+                            bridge.context = nil
+                        }, enableInteraction: { host.enableInteraction() })
+                },
+                onError: { [weak coordinator] message, _, _ in
+                    coordinator?.showHUD(message)
+                })
         }
         await refresh()
         ensureBackgroundLoop()
@@ -146,6 +170,7 @@ final class RaycastExtensionManager: ExtensionRuntimeDelegate, ExtensionHostCont
             restartBackgroundLoop()
         }
         menuBars?.synchronize(found)
+        widgets?.synchronize(found)
     }
 
     func extensionNamed(_ name: String) -> InstalledExtension? {
@@ -358,6 +383,7 @@ final class RaycastExtensionManager: ExtensionRuntimeDelegate, ExtensionHostCont
     /// Takes everything keyed to it: files, storage, icon, and its shortcuts.
     func uninstall(_ installedExtension: InstalledExtension) async {
         menuBars?.remove(extensionName: installedExtension.manifest.name)
+        widgets?.remove(extensionName: installedExtension.manifest.name)
         if running?.extensionName == installedExtension.manifest.name { await stop() }
         if backgroundRef?.extensionName == installedExtension.manifest.name {
             await abortBackgroundRun()
