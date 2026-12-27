@@ -26,6 +26,7 @@ struct RootPaletteView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(\.metrics) private var metrics
     @Environment(\.openURL) private var openURL
+    @AppStorage(SearchTextSize.key) private var searchTextSize = SearchTextSize.large  // tinycast-rosebled
     @FocusState private var searchFocused: Bool
     /// Kept apart from the search field's own focus. See docs/features/palette.md.
     @FocusState private var argumentFocused: String?
@@ -974,7 +975,7 @@ struct RootPaletteView: View {
 
     /// Capped to keep the strip on screen; empty, it measures the prompt so the strip follows it.
     private func searchFieldWidth(for accessory: PaletteHeaderAccessory) -> CGFloat {
-        let font = metrics.typography.searchFieldNSFont
+        let font = searchTextSize.nsFont(metrics)  // tinycast-rosebled
         let text = vm.query.isEmpty ? searchPrompt : vm.query
         let typed = (text as NSString).size(withAttributes: [.font: font]).width
         let chrome = metrics.size.headerIconSlot + metrics.spacing.md * 3 + metrics.spacing.xl
@@ -996,7 +997,7 @@ struct RootPaletteView: View {
 
     /// The one search field — empty it's a drag handle, and any text hands every press to editing.
     private var searchField: some View {
-        PaletteSearchField(prompt: searchPrompt)
+        PaletteSearchField(prompt: searchPrompt, font: searchTextSize.nsFont(metrics))  // tinycast-rosebled
             .focused($searchFocused)
             // Never branches on query — that tore down the field editor mid-keystroke once.
             .overlay {
