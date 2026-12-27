@@ -67,6 +67,7 @@ extension UpdatesSuite {
 
         @Test(arguments: [
             (String?.some("com.abueammar.tinycast"), ReleaseChannel.stable, true),
+            ("com.tinycast.app", .stable, true),  // tinycast-rosebled: the fork's release bundle
             ("com.abueammar.tinycast.beta", .beta, true),
             ("com.abueammar.tinycast.dev", .development, false),
             (String?.none, .development, false)
