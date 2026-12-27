@@ -44,7 +44,7 @@ extension WidgetLayout {
     }
 }
 
-struct WidgetStrip<Content: View>: View {
+struct WidgetSlotStrip<Content: View>: View {
     @Environment(\.metrics) private var metrics
     let slots: [WidgetLayout.Slot]
     @ViewBuilder let content: (WidgetLayout.Slot) -> Content
@@ -88,7 +88,7 @@ struct WidgetRow: View {
         let place = kinds.contains(.weather) ? widgets.settings.weatherPlace : nil
         let flight = kinds.contains(.flightTracker) ? widgets.flightNumber : nil
         let center = NSWorkspace.shared.notificationCenter
-        WidgetStrip(slots: slots) { slot in
+        WidgetSlotStrip(slots: slots) { slot in
             WidgetCard(
                 slot: slot, selected: selected == slot.kind, active: active, shape: shape(for: slot.kind)
             )

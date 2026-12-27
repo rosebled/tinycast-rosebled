@@ -162,6 +162,7 @@ final class RaycastExtensions {
         var status = MainAppStatus.RaycastExtensions(
             catalogRevision: manager.installed.hashValue,
             updates: manager.updates.mapValues(\.title), updating: manager.updating)
+        status.widgets = core.widgetRow.placements.map(\.source)
         for owner in manager.installed {
             let name = owner.manifest.name
             status.appearances[name] = manager.appearances.appearance(for: name)

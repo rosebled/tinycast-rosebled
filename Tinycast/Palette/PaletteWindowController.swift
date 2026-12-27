@@ -542,7 +542,10 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
     private func positionPanel(_ panel: NSPanel) {
         guard let anchor = resolveAnchor() else { return }
         let presentation = core.paletteCoordinator.presentation
-        let size = CGSize(width: metrics.size.panelWidth, height: presentation.height(in: metrics))
+        let strip = presentation == .compactBar && WidgetStrip.shows(core)
+            ? WidgetStrip.height(metrics: metrics) : 0
+        let size = CGSize(
+            width: metrics.size.panelWidth, height: presentation.height(in: metrics) + strip)
         renderingOutset = presentation.renderingOutset
         let frame = PalettePlacement.frame(at: anchor, size: size, outset: renderingOutset)
         panel.setFrame(frame, display: true)

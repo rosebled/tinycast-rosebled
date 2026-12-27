@@ -39,6 +39,7 @@ extension View {
             .environment(core.quicklinks)
             .environment(core.snippetsStore)
             .environment(core.calendarStore)
+            .environment(core.widgetRow)
             .environment(core.meetingClock)
             .environment(core.updateCoordinator)
             .motionScope()
