@@ -334,7 +334,8 @@ final class ExtensionWidgetManager: ExtensionRuntimeDelegate {
             try await session.runtime.boot(config: .current(supportDirectory: support))
             guard isCurrent(session) else { return }
             await session.runtime.start(
-                session: session.id, code: code, file: session.bundle, mode: .view,
+                session: session.id, code: code, file: session.bundle,
+                root: session.owner.directory, mode: .view,
                 context: launchContext(session, support: support))
         } catch {
             end(session, error: error.localizedDescription)
