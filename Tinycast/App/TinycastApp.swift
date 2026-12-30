@@ -13,6 +13,7 @@ enum TinycastLaunch {
         }
         LaunchedExecutable.pin()
         AppSettings.pinLanguage()
+        RosebledDefaultsMigration.run()  // tinycast-rosebled: before either role builds AppCore
         if ProcessRole.current == .settings {
             SettingsApp.main()
         } else {
