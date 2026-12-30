@@ -344,6 +344,8 @@ Tinycast/
     Calculator/     palette, history, preferences and exchange-rate fetching
     Clipboard/      Model/, Service/, UI/ and Settings/
     Extensions/     Model/, Service/, UI/ and Settings/
+    RaycastExtensions/  this fork's JavaScript runtime (Model/, Service/, UI/, Settings/)
+    Widgets/        the launcher widget row: built-in and extension cards in one strip
     WindowManagement/
                     shared placement and window access, Layouts/ and Rooms/
     …               one directory per feature
