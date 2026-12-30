@@ -12,7 +12,7 @@ struct AvailableRelease: Codable, Hashable, Sendable {
 /// Nothing throws: an unusable body means nothing to install, and the pump retries.
 enum ReleaseFeed {
     // tinycast-space: this build updates from the fork, never from upstream.
-    static let repository = "sermelipharo/tinycast-space"
+    static let repository = "rosebled/tinycast-rosebled"
 
     /// The newest release this channel accepts, ignoring drafts and anything without a usable zip.
     static func newest(from data: Data, channel: ReleaseChannel) -> AvailableRelease? {

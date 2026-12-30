@@ -1,0 +1,60 @@
+diff --git a/Tinycast/Palette/RootPaletteView.swift b/Tinycast/Palette/RootPaletteView.swift
+index 04a9f2417c3b5cf25fca47d79ab99a1ba3a6245c..ac5bda6469ecad407b216f888dd33d6d17195828 100644
+--- a/Tinycast/Palette/RootPaletteView.swift
++++ b/Tinycast/Palette/RootPaletteView.swift
+@@ -272,7 +272,7 @@ struct RootPaletteView: View {
+             }
+             return actionsMenu(content)
+         case .app:
+-            return actionsMenu(appMenuContent)
++            return actionsMenu(appMenuContent, fitsEveryRow: true)  // tinycast-rosebled
+         case .clipboardFilter:
+             return headerMenu(
+                 clipboardFilterContent, width: metrics.size.clipboardFilterMenuWidth)
+@@ -318,10 +318,12 @@ struct RootPaletteView: View {
+         }
+     }
+ 
+-    private func actionsMenu(_ content: PopoverMenuContent) -> PaletteMenuContent {
++    private func actionsMenu(_ content: PopoverMenuContent, fitsEveryRow: Bool = false) -> PaletteMenuContent {
+         let filtered = content.matching(ActionMenuSearchQuery(vm.menuQuery))
+         return PaletteMenuContent(
+             popover: filtered.content, selection: $menuSelection,
++            // tinycast-rosebled: the app menu fits every row; the spare one covers the separators.
++            visibleRows: fitsEveryRow ? CGFloat(filtered.content.items.count + 1) : nil,
+             search: PopoverMenu.Search(
+                 placeholder: String(localized: "Search for actions…"), placement: .bottom),
+             onActivate: activateMenuItem, preferredSelection: filtered.bestMatch,
+diff --git a/docs/features/palette.md b/docs/features/palette.md
+index 2359278afcebea05956dafbf8aab4ac186acbc2c..d47ef98e5bd93e3242d237b20eec0dbdf7d420f4 100644
+--- a/docs/features/palette.md
++++ b/docs/features/palette.md
+@@ -525,9 +525,8 @@ sizing, but the separator takes no selection index, so navigation still walks on
+ taller than its default cap ends its viewport mid-row, so the fold never lands on a separator or section
+ title, and both hairlines are one device pixel.
+ The app menu groups Check for Updates and Changelog, About, Support and Settings, then Quit, under
+-the version header. It shares the default cap, and its one separator above the fold sits where an
+-app's Actions menu has its own, so both open at one height with Settings partially visible;
+-scrolling or keyboard navigation reveals the rest.
++the version header. It grows to fit every row and its separators, so Quit sits fully above the search
++band without scrolling.
+ Built-in action menus mark boundaries between opening or copying, managing the item, settings, and
+ deletion. Menus offering one kind of action, such as calculator copies, color formats, or emoji
+ transfers, keep their rows in one group.
+diff --git a/docs/testing.md b/docs/testing.md
+index 644af57d07be142f76b0c0f30e712b9d4399fad0..cd89a615e687470be95013aac995d34952d51abc 100644
+--- a/docs/testing.md
++++ b/docs/testing.md
+@@ -473,9 +473,9 @@ prefs, caches, TCC grants and login item, so this cannot disturb an installed co
+   move the menu highlight. Escape clears a non-empty query, then closes the menu on the next press
+ - The bottom-left app menu also searches from its bottom band; every header menu (including Emoji
+   categories, File Search filters) searches from its top band
+-- The app menu opens at the ⌘K Actions menu's height with Check for Updates and Changelog, a
+-  separator, About, Support, then Settings partially visible; Settings and, after a separator, Quit
+-  scroll fully into view with the pointer or arrow keys. Filtering to fewer rows shrinks the menu
++- The app menu opens with Check for Updates and Changelog, a separator, About, Support and Settings,
++  a separator, then Quit, all fully visible without scrolling. Filtering to fewer rows shrinks the
++  menu
+ - A long menu opens with unchanged row insets; while scrolling, rows can reach the panel edges
+ - A click in the palette but outside its menu closes only the menu; a click outside the palette
+   closes both, regardless of the menu query; the next summon accepts typing immediately
