@@ -71,7 +71,7 @@ struct SettingsSidebarView: View {
         List(selection: selection) {
             ForEach(SettingsSection.allCases) { section in
                 Section(section.title) {
-                    ForEach(section.tabs) { tab in
+                    ForEach(section.availableTabs) { tab in
                         Label {
                             #if DEBUG
                                 if tab == .extensions { Text("Manage Extensions") } else { Text(tab.title) }

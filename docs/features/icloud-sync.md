@@ -33,6 +33,9 @@ an intact folder can sync the deletion of its last file.
 
 ## Invariants
 
+- **A build without the iCloud entitlement hides the pane.** Self-signed builds can't hold it, so
+  `SettingsTab.isAvailable` keeps *iCloud Sync* out of the sidebar and Settings search there, and a
+  saved link to the pane opens General instead.
 - **A Mac never uploads before its first full fetch.** Every category joins through a fetch from
   the start, and an item this Mac holds that it has never synced is merged rather than pushed:
   - the server wins for preferences that `SyncSettingScope` includes,
