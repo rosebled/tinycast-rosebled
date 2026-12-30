@@ -38,6 +38,7 @@ final class DeepLinkCoordinator {
 
     func handles(_ url: URL) -> Bool {
         url.scheme?.lowercased() == scheme
+            && url.host(percentEncoded: false)?.lowercased() != DeepLink.extensionsHost
     }
 
     func open(_ url: URL, source: DeepLinkSource = .outside) {

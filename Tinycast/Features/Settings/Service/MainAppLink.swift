@@ -7,6 +7,7 @@ final class MainAppLink {
     private(set) var status = MainAppStatus()
     /// Cmd-W can close the link before SwiftUI reports focus loss for the current text field.
     @ObservationIgnored var pendingExtensionText: (id: String, key: String, value: String)?
+    @ObservationIgnored private(set) lazy var raycastLibrary = RaycastExtensionLibrary(mainApp: self)
 
     @ObservationIgnored private let link: ProcessLink<SettingsWire.ToMainApp, SettingsWire.ToSettings>
     @ObservationIgnored private let mirror: SharedStateMirror
@@ -17,7 +18,12 @@ final class MainAppLink {
         case ready
     }
 
-    @ObservationIgnored private var calls: [UUID: (Result<SettingsWire.Reply, Error>) -> Void] = [:]
+    private struct PendingCall {
+        let reply: (Result<SettingsWire.Reply, Error>) -> Void
+        var onProgress: (ExtensionCallEvent) -> Void = { _ in }
+    }
+
+    @ObservationIgnored private var calls: [UUID: PendingCall] = [:]
     @ObservationIgnored private var closeTimeout: Task<Void, Never>?
     @ObservationIgnored private var closeState = CloseState.open
 
@@ -70,10 +76,10 @@ final class MainAppLink {
         guard acceptsRequests else { return completion(.failure) }
         mirror.flush()
         let id = UUID()
-        calls[id] = { result in
+        calls[id] = PendingCall(reply: { result in
             guard case .success(.extensions(let outcome)) = result else { return completion(.failure) }
             completion(outcome)
-        }
+        })
         link.send(.editExtension(id, call))
     }
 
@@ -100,14 +106,16 @@ final class MainAppLink {
         return message
     }
 
-    private func request(_ call: SettingsWire.Call) async throws -> SettingsWire.Reply {
+    func request(
+        _ call: SettingsWire.Call, onProgress: @escaping (ExtensionCallEvent) -> Void = { _ in }
+    ) async throws -> SettingsWire.Reply {
         try Task.checkCancellation()
         guard acceptsRequests else { throw SettingsWire.Failure.disconnected }
         mirror.flush()
         let id = UUID()
         let reply = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                calls[id] = { continuation.resume(with: $0) }
+                calls[id] = PendingCall(reply: { continuation.resume(with: $0) }, onProgress: onProgress)
                 link.send(.call(id, call))
             }
         } onCancel: {
@@ -123,13 +131,13 @@ final class MainAppLink {
 
     private func cancel(_ id: UUID) {
         link.send(.cancelCall(id))
-        calls.removeValue(forKey: id)?(.failure(CancellationError()))
+        calls.removeValue(forKey: id)?.reply(.failure(CancellationError()))
     }
 
     private func didClose() {
         let pending = calls.values
         calls.removeAll()
-        for call in pending { call(.failure(SettingsWire.Failure.disconnected)) }
+        for call in pending { call.reply(.failure(SettingsWire.Failure.disconnected)) }
         if case .open = closeState {
             core.terminate()
         } else {
@@ -182,8 +190,10 @@ final class MainAppLink {
             mirror.apply(change)
         case .extensionsReady:
             core.extensionCoordinator.refresh()
+        case .raycastProgress(let id, let event):
+            calls[id]?.onProgress(event)
         case .reply(let id, let reply):
-            calls.removeValue(forKey: id)?(.success(reply))
+            calls.removeValue(forKey: id)?.reply(.success(reply))
         case .readyToClose:
             finishClosing()
         case .status(let status):

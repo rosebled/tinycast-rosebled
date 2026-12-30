@@ -73,7 +73,7 @@ struct LauncherList: View {
         }
     }
 
-    private enum Row: Identifiable {
+    enum Row: Identifiable {
         case header(String)
         /// Its own case, because only this header carries a gear.
         case fallbackHeader(String)
@@ -114,7 +114,7 @@ struct LauncherList: View {
             + fallbacks.entries.enumerated().map { Row.fallback($1, index: $0) }
     }
 
-    private var rows: [Row] {
+    var rows: [Row] {
         guard !widgetsOnly else { return [] }
         var rows: [Row] = []
         if let card { rows = [.header(card.sectionTitle), .card(card)] }
@@ -146,12 +146,17 @@ struct LauncherList: View {
         }
         // Publication order, so rows match the flat index.
         let kinds: [AppEntry.Kind] = [
-            .meeting, .application, .systemSettings, .extensionCommand, .quicklink, .appleShortcut,
-            .snippet, .systemAction, .windowLayout, .windowRoom, .windowCommand, .customCommand,
-            .quickAction, .command
+            .meeting, .application, .systemSettings, .raycastExtensionCommand, .extensionCommand,
+            .quicklink, .appleShortcut, .snippet, .systemAction, .windowLayout, .windowRoom,
+            .windowCommand, .customCommand, .quickAction, .command
         ]
-        for kind in kinds {
-            guard let group = grouped[kind], !group.isEmpty else { continue }
+        for kind in kinds where kind != .extensionCommand {
+            // Both extension hosts share one Extensions section, Raycast first as published.
+            let group =
+                kind == .raycastExtensionCommand
+                ? (grouped[.raycastExtensionCommand] ?? []) + (grouped[.extensionCommand] ?? [])
+                : grouped[kind] ?? []
+            guard !group.isEmpty else { continue }
             rows.append(.header(kind.descriptor.sectionTitle.resolved()))
             rows.append(contentsOf: group.map { .app($0) })
         }
@@ -381,6 +386,10 @@ private struct AppRow: View {
                         KeyCapChip(text: cap, style: .outline)
                     }
                 }
+            }
+            if let refresh = app.backgroundRefresh {
+                ExtensionRefreshIndicator(state: refresh)
+                    .font(metrics.typography.rowTrailing)
             }
             Spacer()
             SlotChordReveal(slot: slot) {

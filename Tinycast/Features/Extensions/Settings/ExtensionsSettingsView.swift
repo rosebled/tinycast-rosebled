@@ -2,12 +2,16 @@ import SwiftUI
 
 #if DEBUG
     struct ExtensionsSettingsView: View {
-        nonisolated static let searchRows = SettingsSearchCatalog.extensionRows
+        // The Raycast pane below covers the enable and installed rows, so they are not listed twice.
+        nonisolated static let searchRows = SettingsSearchCatalog.extensionRows.filter {
+            $0.anchor != .extensionsExtensions && $0.anchor != .extensionsInstalled
+        }
 
         @Environment(ExtensionCoordinator.self) private var coordinator
         @Environment(MainAppLink.self) private var mainApp
         @Environment(AppSettings.self) private var settings
         @Environment(SettingsNavigationState.self) private var navigation
+        @State private var raycastState = RaycastExtensionsSettingsState()
 
         var body: some View {
             let library = ExtensionLibrary(coordinator: coordinator, mainApp: mainApp, navigation: navigation)
@@ -70,6 +74,9 @@ import SwiftUI
                         }
                     }
                 }
+
+                RaycastExtensionsSettingsSections(state: raycastState)
+                    .modifier(RaycastExtensionsSettingsModifier(state: raycastState))
             }
             .formStyle(.grouped)
             .settingsScrollTarget(.extensions)
@@ -216,21 +223,7 @@ import SwiftUI
         nonisolated static let searchRows: [SettingsSearchEntry] = []
 
         var body: some View {
-            Form {
-                HStack(spacing: Theme.Spacing.xl) {
-                    IconTile(symbol: SettingsTab.extensions.systemImage, tint: SettingsTab.extensions.tint)
-                        .frame(width: 36, height: 36)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                        Text(verbatim: "Coming Soon").font(.headline)
-                        Text(verbatim: "You’ll be able to run native extensions from the launcher.")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .padding(.vertical, Theme.Spacing.sm)
-                .accessibilityElement(children: .combine)
-            }
-            .formStyle(.grouped)
+            RaycastExtensionsSettingsView()
         }
     }
 #endif

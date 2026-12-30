@@ -7,6 +7,7 @@ enum PaletteFilterAction: Equatable {
     case emojiCategory
     case dictionaryScope
     case extensionFilter
+    case extensionAccessory
     case aiModel
     /// No filter on the header, so the key stays with the search field.
     case ignored
@@ -20,6 +21,7 @@ enum PaletteFilterAction: Equatable {
         case .emoji: return .emojiCategory
         case .dictionary: return .dictionaryScope
         case .extensionCommand: return hasExtensionFilter ? .extensionFilter : .ignored
+        case .raycastExtensionCommand: return hasExtensionFilter ? .extensionAccessory : .ignored
         case .ai: return .aiModel
         default: return .ignored
         }

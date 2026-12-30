@@ -206,7 +206,7 @@ final class DialogController: NSObject, NSWindowDelegate {
         return state.text
     }
 
-    private func present(_ request: DialogRequest) async -> Int {
+    func present(_ request: DialogRequest) async -> Int {
         let id = UUID()
         let cancelIndex = request.cancelIndex
         return await withTaskCancellationHandler {
@@ -230,6 +230,7 @@ final class DialogController: NSObject, NSWindowDelegate {
         onPresentationChanged(true)
         let width =
             switch request.accessory {
+            case .raycastBackup: RaycastBackupNotice.width(metrics: metrics)
             case nil, .volume: metrics.size.dialogCompactWidth
             case .snippetArguments(let arguments) where arguments.asksOnlyForChoices:
                 metrics.size.dialogCompactWidth

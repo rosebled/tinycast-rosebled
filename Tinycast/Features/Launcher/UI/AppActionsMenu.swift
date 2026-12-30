@@ -84,6 +84,7 @@ enum AppActionsMenu {
                     core.quicklinkCoordinator.editQuicklink(quicklink)
                 })
         }
+        items += raycastItems(for: app, core: core)
         return PopoverMenuContent(header: app.name, items: items)
     }
 

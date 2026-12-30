@@ -50,6 +50,9 @@ wrappers and avoid speculative compatibility layers. See [platform choices](docs
   `URLSession.shared`. Add storage, retries or refresh logic only when the feature needs them.
 - **Launcher.** Use `AppEntry.Kind` for sections and visibility categories. Never infer them from
   an entry ID. `SettingsTab.ownedCommands` determines which pane lists a command.
+- **Raycast extensions.** The legacy JavaScript runtime lives in `Features/RaycastExtensions/`;
+  everything an extension draws is owned there, never lifted into `DesignSystem/` or `Theme`.
+  Launcher surfaces render it only as an opaque box. The native host owns `Features/Extensions/`.
 - **Appearance.** Use `Theme.swift` for design tokens. Preserve existing dark values unless the task
   changes Dark. Do not edit `DesignSystem/Scrolling/EdgeDissolve.swift` or `ThinScrollbar.swift`.
 - **Dialogs.** Use `DialogController` for questions and `HUDPresenter` for reports. Settings panes

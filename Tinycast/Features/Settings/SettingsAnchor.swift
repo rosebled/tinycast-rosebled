@@ -66,6 +66,12 @@ extension SettingsAnchor {
     static let quickActionsTranslate = Self(tab: .quickActions, title: "Translate")
 
     static let extensionsExtensions = Self(tab: .extensions, title: "Extensions")
+    static let extensionsCompatibility = Self(tab: .extensions, title: "Compatibility")
+    static let extensionsInstalled = Self(tab: .extensions, title: "Installed")
+    static let extensionsInstall = Self(
+        tab: .extensions,
+        title: LocalizedStringResource("extensions-install-section", defaultValue: "Install"))
+    static let extensionsStorage = Self(tab: .extensions, title: "Storage")
 
     static let dictationDictation = Self(tab: .dictation, title: "Dictation")
     static let dictationCommands = Self(tab: .dictation, title: "Commands")

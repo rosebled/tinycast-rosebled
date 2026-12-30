@@ -26,6 +26,7 @@ final class SettingsWindowController {
         switch request.handoff {
         case .backupReport(let report): navigation.importReport = report
         case .editWindowLayout(let edit): core.pendingWindowLayoutEdit = edit
+        case .installFromStore(let install): core.pendingRaycastStoreInstall = install
         case nil: break
         }
         if isOpen, request.tab == .extensions, navigation.tab == .extensions {

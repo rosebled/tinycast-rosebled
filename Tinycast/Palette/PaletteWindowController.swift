@@ -182,6 +182,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
         ImageThumbnail.purgePreviews()
         FilePreviewThumbnail.purgePreviews()
         IconCache.purgeFitted()
+        ExtensionIconCache.purge()
         if let screen = core.extensionCoordinator.shown?.screen, screen.usesNavigation || screen.form != nil {
             popToRootNow()
         } else {
@@ -197,6 +198,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
     }
 
     private func schedulePopToRoot() {
+        guard !core.raycastExtensions.manager.isSigningIn else { return }
         popToRootTimer?.invalidate()
         let timeout = core.settings.popToRootTimeout
         guard timeout != .immediately else {
@@ -219,6 +221,7 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
         core.fileSearch.cancel()
         // The panel is ordered out, so this can't wait for the view's own mode change.
         core.extensionCoordinator.closeScreen()
+        core.raycastExtensions.stopIfRunning()
         core.palette.prepare(mode: .launcher)
     }
 
@@ -229,9 +232,9 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
         popToRoot()
     }
 
-    /// True while a hidden palette keeps its screen: a reset is still pending.
+    /// True while a hidden palette keeps its screen: a reset is pending, or a sign-in holds it.
     func consumePreservedState() -> Bool {
-        guard let timer = popToRootTimer else { return false }
+        guard let timer = popToRootTimer else { return core.raycastExtensions.manager.isSigningIn }
         timer.invalidate()
         popToRootTimer = nil
         queryWasPreserved = true
@@ -421,6 +424,10 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
             guard let core = self?.core, core.palette.query.isEmpty else { return false }
             // A form field owns the key: the text it deletes is the field's, not a query's.
             if core.palette.isEditingField { return false }
+            if core.palette.mode == .raycastExtensionCommand {
+                core.raycastExtensions.coordinator.exitExtensionScreen()
+                return true
+            }
             if core.palette.mode == .ai, core.quickAICoordinator.removeLastAttachment() {
                 return true
             }
@@ -480,6 +487,8 @@ final class PaletteWindowController: NSObject, NSWindowDelegate {
                     core.customCommandCoordinator.saveCustomCommand()
                 case .extensionCommand:
                     core.extensionCoordinator.shown?.screen.submitForm()
+                case .raycastExtensionCommand:
+                    core.raycastExtensions.coordinator.submitForm()
                 default: break
                 }
                 return true

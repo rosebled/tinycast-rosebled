@@ -304,6 +304,9 @@ its tint reads undimmed.
 Under a Raycast theme, `CompactBarBackdrop` then paints the expanded panel's `SpaceTheme.backdrop`
 gradient over the scrim, through the same shapes and also skipping a selected button, so the bar
 stacks glass, scrim and gradient as the expanded panel does. With no theme the gradient is clear.
+Inside a Raycast extension, a highlighted row offering a `raycast://theme` link previews that theme
+on the palette as the selection moves (`RaycastThemeLinkPreview`), so *Add to Raycast*-style rows
+show their theme before anything is chosen.
 
 **Show Widgets in Compact Mode** replaces the capsule and buttons with a short panel when
 the widget row has visible cards. `PalettePresentation` gives the window and its SwiftUI content

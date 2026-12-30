@@ -14,7 +14,9 @@ struct AppEntry: Identifiable, Hashable, Sendable {
         case windowRoom
         case quicklink
         case appleShortcut
-        case extensionCommand
+        case extensionCommand = "nativeExtensionCommand"
+        /// Raycast commands keep the persisted raw value their category was hidden under.
+        case raycastExtensionCommand = "extensionCommand"
         case meeting
 
         var descriptor: KindDescriptor {
@@ -85,6 +87,8 @@ struct AppEntry: Identifiable, Hashable, Sendable {
                     label: "Extension Command", sectionTitle: "Extensions",
                     openVerb: "Run Command", canHideFromSearch: true,
                     canRevealInFinder: false, canDragOut: false, isSymbolIcon: true, rankPriority: 3)
+            case .raycastExtensionCommand:
+                return Kind.extensionCommand.descriptor
             case .meeting:
                 return KindDescriptor(
                     label: "Meeting", sectionTitle: "Meetings",
@@ -119,6 +123,8 @@ struct AppEntry: Identifiable, Hashable, Sendable {
     var settingsOwner: SettingsTab?
     /// Secondary label beside the name, for an entry whose name alone can't say what it acts on.
     var subtitle: String?
+    /// Background-refresh dot for a scheduled extension command; nil everywhere else.
+    var backgroundRefresh: ExtensionRefreshState?
     /// Ranked like the name: a translation, a rename, `CFBundleAlternateNames`.
     var alternateTitles: [String] = []
     /// Per-item symbol, for the one kind whose glyph is the user's choice. Nil elsewhere.
@@ -129,6 +135,8 @@ struct AppEntry: Identifiable, Hashable, Sendable {
     var iconStamp: Int = 0
     /// Set by the feature that produced the entry when its glyph isn't derivable from `kind`.
     var iconOverride: EntryIcon?
+    /// The extension title is a search keyword when the command has its own subtitle.
+    var ownerName: String?
     /// When it landed on disk, so a fresh install can be suggested before its first open.
     var installedAt: Date?
     var search = SearchProfile.unnamed
@@ -141,8 +149,8 @@ struct AppEntry: Identifiable, Hashable, Sendable {
     var naming: EntryNaming.Sources {
         var sources = EntryNaming.Sources(name: name)
         sources.alternateTitles = alternateTitles
-        sources.subtitle = subtitle
-        sources.keywords = keywords
+        sources.subtitle = subtitle ?? ownerName
+        sources.keywords = keywords + (subtitle == nil ? [] : [ownerName].compactMap { $0 })
         return sources
     }
 
@@ -159,7 +167,7 @@ struct AppEntry: Identifiable, Hashable, Sendable {
         alternateTitles.append(candidate)
     }
 
-    var kindLabel: String { kind.descriptor.label.resolved() }
+    var kindLabel: String { ownerName ?? kind.descriptor.label.resolved() }
 
     var hotKeyAction: HotKeyAction? {
         switch kind {
@@ -168,7 +176,8 @@ struct AppEntry: Identifiable, Hashable, Sendable {
         case .systemSettings:
             return bundleID.map { .settingsPane(bundleID: $0) }
         case .command, .quickAction, .customCommand, .systemAction, .windowCommand, .windowLayout,
-            .windowRoom, .quicklink, .appleShortcut, .extensionCommand, .snippet:
+            .windowRoom, .quicklink, .appleShortcut, .extensionCommand, .raycastExtensionCommand,
+            .snippet:
             return HotKeyAction(entryID: id)
         case .meeting:
             return nil
@@ -216,7 +225,7 @@ struct AppEntry: Identifiable, Hashable, Sendable {
         case .customCommand:
             return .tile(symbol: symbolName ?? CustomCommand.sfSymbol, tint: SettingsTab.commands.tint)
         case .meeting: return .tile(symbol: symbolName ?? "video.fill", tint: SettingsTab.calendar.tint)
-        case .extensionCommand:
+        case .extensionCommand, .raycastExtensionCommand:
             return .tile(symbol: "puzzlepiece.extension.fill", tint: SettingsTab.extensions.tint)
         case .application, .systemSettings, .appleShortcut:
             return .symbol(symbolName ?? "questionmark")
@@ -300,10 +309,12 @@ extension AppEntry {
 }
 
 extension AppEntry.Kind {
-    private static let byCategoryName: [String: AppEntry.Kind] = {
-        func table(_ names: (AppEntry.Kind) -> [String]) -> [String: AppEntry.Kind] {
+    private static let byCategoryName: [String: [AppEntry.Kind]] = {
+        func table(_ names: (AppEntry.Kind) -> [String]) -> [String: [AppEntry.Kind]] {
             allCases.reduce(into: [:]) { table, kind in
-                for name in names(kind) { table[SearchNormalization.fold(name)] = kind }
+                for name in names(kind) {
+                    table[SearchNormalization.fold(name), default: []].append(kind)
+                }
             }
         }
         // English wins a clash, so a translation never takes a word English already answers.
@@ -323,11 +334,11 @@ extension AppEntry.Kind {
     }
 
     static func named(by query: LauncherOrder.CategoryQuery) -> AppEntry.Kind? {
-        byCategoryName[query.name]
+        byCategoryName[query.name]?.first
     }
 
     static func matching(by query: LauncherOrder.CategoryQuery) -> Set<AppEntry.Kind> {
-        if let kind = named(by: query) { return [kind] }
+        if let kinds = byCategoryName[query.name] { return Set(kinds) }
         return Set(
             categoryNames.compactMap { kind, names in
                 names.contains(where: query.matches) ? kind : nil
@@ -398,6 +409,7 @@ final class AppIndex {
     private var quicklinkEntries: [AppEntry] = []
     private var appleShortcutEntries: [AppEntry] = []
     private var extensionCommandEntries: [AppEntry] = []
+    private var raycastExtensionCommandEntries: [AppEntry] = []
     private var customQuickActionEntries: [AppEntry] = []
     private var meetingEntries: [AppEntry] = []
     /// The catalog's commands a disabled feature hides; the Commands slice is recomputed from it.
@@ -507,6 +519,13 @@ final class AppIndex {
     func setExtensionCommands(_ entries: [AppEntry]) {
         guard entries != extensionCommandEntries else { return }
         extensionCommandEntries = entries
+        publishEntries()
+    }
+
+    /// The Raycast runtime's slice, beside the native one; both publish into Extensions.
+    func setRaycastExtensionCommands(_ entries: [AppEntry]) {
+        guard entries != raycastExtensionCommandEntries else { return }
+        raycastExtensionCommandEntries = entries
         publishEntries()
     }
 
@@ -703,7 +722,8 @@ final class AppIndex {
         let updated =
             Self.named(meetingEntries) + discoveredEntries
             + Self.named(
-                extensionCommandEntries + quicklinkEntries + appleShortcutEntries + snippetEntries
+                raycastExtensionCommandEntries + extensionCommandEntries + quicklinkEntries
+                    + appleShortcutEntries + snippetEntries
                     + Self.systemActionEntries + windowLayoutEntries + windowRoomEntries
                     + windowCommandEntries
                     + customWindowSizeEntries + customCommandEntries + quickActionEntries
@@ -731,8 +751,10 @@ final class AppIndex {
         guard !q.isEmpty else { return Results(entries: searchEntries) }
         return matchMemo.value(for: matchKey(q, limit: limit)) {
             let category = LauncherOrder.CategoryQuery(q)
-            if let kind = AppEntry.Kind.named(by: category) {
-                return Results(entries: categoryListing(kind, query: category.name))
+            if AppEntry.Kind.named(by: category) != nil {
+                return Results(
+                    entries: categoryListing(
+                        AppEntry.Kind.matching(by: category), query: category.name))
             }
             let ranked = rank(q, limit: limit)
             let listed = categoryRemainder(AppEntry.Kind.matching(by: category), excluding: ranked)
@@ -741,9 +763,9 @@ final class AppIndex {
     }
 
     /// Slice order is section order, so filtering keeps sections and selection aligned.
-    private func categoryListing(_ kind: AppEntry.Kind, query: String) -> [AppEntry] {
+    private func categoryListing(_ kinds: Set<AppEntry.Kind>, query: String) -> [AppEntry] {
         let listed = searchEntries.filter {
-            $0.kind == kind || SearchNormalization.fold($0.name) == query
+            kinds.contains($0.kind) || SearchNormalization.fold($0.name) == query
         }
         return byUsage(listed, usage: ranking.snapshot())
     }

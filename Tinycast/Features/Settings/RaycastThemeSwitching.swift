@@ -6,6 +6,7 @@ import SwiftUI
 extension SpaceTheme {
     /// At launch: the Theme command's extension.
     @MainActor static func start() {
+        RaycastThemeCommand.install()
     }
 
     /// The other process (Settings runs in its own) changed the shared defaults: a slot or the
@@ -42,12 +43,14 @@ extension SpaceTheme {
         state.withLock {
             if slot == .dark { $0.dark = palette } else { $0.light = palette }
         }
+        RaycastThemeCommand.publish()
         repaint()
     }
 
     /// Kept in the imported list, newest first, without touching either slot.
     @MainActor static func add(_ theme: RaycastTheme) {
         encode([theme] + imported.filter { $0.id != theme.id }, forKey: importedKey)
+        RaycastThemeCommand.publish()
     }
 
     /// A theme from a link: kept in the imported list and put in its slot.
@@ -58,6 +61,7 @@ extension SpaceTheme {
 
     @MainActor static func remove(_ theme: RaycastTheme) {
         encode(imported.filter { $0.id != theme.id }, forKey: importedKey)
+        RaycastThemeCommand.publish()
         if self.theme(for: theme.appearance)?.id == theme.id { select(nil, for: theme.appearance) }
     }
 

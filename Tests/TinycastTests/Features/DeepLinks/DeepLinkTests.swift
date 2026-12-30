@@ -122,17 +122,29 @@ struct DeepLinkTests {
 
     // MARK: - Refusals
 
-    @Test(arguments: ["/Applications/Safari.app", "command:nope", "extension-command:hello"])
+    @Test(arguments: [
+        "/Applications/Safari.app", "command:nope", "extension-command:hello", "extension:demo/search"
+    ])
     func anEntryIDOutsideTheLinkableRowsHasNoLink(_ entryID: String) {
         #expect(DeepLink.url(forEntryID: entryID, scheme: Self.scheme) == nil)
     }
 
     @Test(arguments: [
+        ("raycast://command/clipboard-history", "tinycast"),
         ("tinycast-dev://command/clipboard-history", "tinycast"),
-        ("tinycast://command/clipboard-history", "tinycast-dev")
+        ("tinycast://command/clipboard-history", "tinycast-dev"),
+        ("tinycast://extensions/demo/search", "tinycast"),
+        ("tinycast://extensions/owner/demo/search?arguments=%7B%7D", "tinycast")
     ])
     func aLinkThatIsNotThisBuildsBuiltInFallsThrough(_ link: String, _ scheme: String) {
         #expect(Self.parse(link, scheme: scheme) == nil)
+    }
+
+    /// The singular host 0.22.0 built from an entry ID still parses, through the consent path.
+    @Test func aLegacySingularExtensionLinkParsesAsItsEntry() {
+        #expect(
+            Self.parse("tinycast://extension/demo/search")
+                == .entry(.raycastExtensionCommand(entryID: "extension:demo/search"), .none))
     }
 
     @Test(arguments: ["tinycast://command", "tinycast://command/", "tinycast://command/nope"])

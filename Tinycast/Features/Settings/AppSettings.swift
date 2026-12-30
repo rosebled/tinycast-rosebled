@@ -675,6 +675,35 @@ final class AppSettings {
         didSet { defaults.set(extensionsEnabled, forKey: Key.extensionsEnabled.rawValue) }
     }
 
+    /// Consent to run Raycast extensions' JavaScript; seeded once from `extensionsEnabled`.
+    var raycastExtensionsEnabled: Bool {
+        didSet {
+            defaults.set(raycastExtensionsEnabled, forKey: Key.raycastExtensionsEnabled.rawValue)
+        }
+    }
+
+    var extensionsShowInLauncher: Bool {
+        didSet {
+            defaults.set(extensionsShowInLauncher, forKey: Key.extensionsShowInLauncher.rawValue)
+        }
+    }
+
+    /// Only an install from GitHub needs one — the store serves extensions already built.
+    var extensionPackageManager: ExtensionPackageManager {
+        didSet {
+            defaults.set(
+                extensionPackageManager.rawValue, forKey: Key.extensionPackageManager.rawValue)
+        }
+    }
+
+    /// For a toolchain Tinycast doesn't know — mise or Nix shims are the common case.
+    var extensionCustomSearchPaths: [String] {
+        didSet {
+            defaults.set(
+                extensionCustomSearchPaths, forKey: Key.extensionCustomSearchPaths.rawValue)
+        }
+    }
+
     /// Ask for a new window rather than a tab; off is the macOS default.
     var quicklinkOpensNewWindow: Bool {
         didSet {
@@ -824,6 +853,10 @@ final class AppSettings {
         case .quicklinkConfirmsBeforeDelete: adopt(\.quicklinkConfirmsBeforeDelete, from: stored)
         case .appleShortcutsEnabled: adopt(\.appleShortcutsEnabled, from: stored)
         case .extensionsEnabled: adopt(\.extensionsEnabled, from: stored)
+        case .raycastExtensionsEnabled: adopt(\.raycastExtensionsEnabled, from: stored)
+        case .extensionsShowInLauncher: adopt(\.extensionsShowInLauncher, from: stored)
+        case .extensionPackageManager: adopt(\.extensionPackageManager, from: stored)
+        case .extensionCustomSearchPaths: adopt(\.extensionCustomSearchPaths, from: stored)
         #if DEBUG
             case .extensionDeveloperMode: adopt(\.extensionDeveloperMode, from: stored)
         #endif
@@ -1127,6 +1160,15 @@ final class AppSettings {
             || defaults.bool(forKey: Key.quicklinksShowInLauncher.rawValue)
         appleShortcutsEnabled = defaults.bool(forKey: Key.appleShortcutsEnabled.rawValue)
         extensionsEnabled = defaults.bool(forKey: Key.extensionsEnabled.rawValue)
+        raycastExtensionsEnabled = RaycastConsent.seededValue(in: defaults)
+        extensionsShowInLauncher =
+            defaults.object(forKey: Key.extensionsShowInLauncher.rawValue) == nil
+            || defaults.bool(forKey: Key.extensionsShowInLauncher.rawValue)
+        extensionPackageManager =
+            defaults.string(forKey: Key.extensionPackageManager.rawValue)
+            .flatMap(ExtensionPackageManager.init(rawValue:)) ?? .automatic
+        extensionCustomSearchPaths =
+            defaults.stringArray(forKey: Key.extensionCustomSearchPaths.rawValue) ?? []
         #if DEBUG
             extensionDeveloperMode = defaults.bool(forKey: Key.extensionDeveloperMode.rawValue)
         #endif
