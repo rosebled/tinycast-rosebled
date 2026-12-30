@@ -272,7 +272,7 @@ struct RootPaletteView: View {
             }
             return actionsMenu(content)
         case .app:
-            return actionsMenu(appMenuContent)
+            return actionsMenu(appMenuContent, fitsEveryRow: true)  // tinycast-rosebled
         case .clipboardFilter:
             return headerMenu(
                 clipboardFilterContent, width: metrics.size.clipboardFilterMenuWidth)
@@ -318,10 +318,12 @@ struct RootPaletteView: View {
         }
     }
 
-    private func actionsMenu(_ content: PopoverMenuContent) -> PaletteMenuContent {
+    private func actionsMenu(_ content: PopoverMenuContent, fitsEveryRow: Bool = false) -> PaletteMenuContent {
         let filtered = content.matching(ActionMenuSearchQuery(vm.menuQuery))
         return PaletteMenuContent(
             popover: filtered.content, selection: $menuSelection,
+            // tinycast-rosebled: the app menu fits every row; the spare one covers the separators.
+            visibleRows: fitsEveryRow ? CGFloat(filtered.content.items.count + 1) : nil,
             search: PopoverMenu.Search(
                 placeholder: String(localized: "Search for actions…"), placement: .bottom),
             onActivate: activateMenuItem, preferredSelection: filtered.bestMatch,
