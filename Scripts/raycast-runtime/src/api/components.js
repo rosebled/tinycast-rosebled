@@ -14,7 +14,7 @@ import {
   useState,
 } from "react";
 import { SLOT_TYPE } from "../reconciler.js";
-import { Icon, ActionStyle } from "./enums.generated.js";
+import { Icon, ActionStyle, nestedEnums } from "./enums.generated.js";
 
 /// `single: true` marks a slot whose parent expects one node rather than a list.
 function slot(name, element, single = true) {
@@ -363,9 +363,10 @@ export function setActionEffects(next) {
   effects = next;
 }
 
-function convenience(displayName, build) {
+/// `nonCallback` marks an action that needs a surface (picker, form, navigation) a widget card lacks.
+function convenience(displayName, build, nonCallback = false) {
   const Component = function ConvenienceAction(props) {
-    return h(Action, build(props));
+    return h(Action, nonCallback ? { ...build(props), nonCallback } : build(props));
   };
   Component.displayName = displayName;
   return Component;
@@ -429,7 +430,7 @@ Action.OpenWith = convenience("Action.OpenWith", (props) => ({
     await effects.openWith({ path: props.path });
     props.onOpen?.(props.path);
   },
-}));
+}), true);
 
 Action.ShowInFinder = convenience("Action.ShowInFinder", (props) => ({
   title: props.title ?? "Show in Finder",
@@ -455,6 +456,7 @@ Action.Trash = convenience("Action.Trash", (props) => ({
 Action.Push = function ActionPush(props) {
   const { push } = useNavigation();
   return h(Action, {
+    nonCallback: true,
     title: props.title,
     icon: props.icon,
     shortcut: props.shortcut,
@@ -470,6 +472,7 @@ Action.Push = function ActionPush(props) {
 Action.SubmitForm = function ActionSubmitForm(props) {
   const form = useContext(FormContext);
   return h(Action, {
+    nonCallback: true,
     title: props.title ?? "Submit Form",
     icon: props.icon,
     shortcut: props.shortcut,
@@ -488,24 +491,25 @@ Action.CreateSnippet = convenience("Action.CreateSnippet", (props) => ({
   icon: props.icon ?? Icon.Snippets,
   shortcut: props.shortcut,
   onAction: () => effects.createSnippet(props.snippet),
-}));
+}), true);
 
 Action.CreateQuicklink = convenience("Action.CreateQuicklink", (props) => ({
   title: props.title ?? "Create Quicklink",
   icon: props.icon ?? Icon.Link,
   shortcut: props.shortcut,
   onAction: () => effects.createQuicklink(props.quicklink),
-}));
+}), true);
 
 Action.ToggleQuickLook = convenience("Action.ToggleQuickLook", (props) => ({
   title: props.title ?? "Quick Look",
   icon: props.icon ?? Icon.Eye,
   shortcut: props.shortcut,
   onAction: () => effects.quickLook(props.target),
-}));
+}), true);
 
 Action.PickDate = function ActionPickDate(props) {
   return h(Action, {
+    nonCallback: true,
     title: props.title,
     icon: props.icon ?? Icon.Calendar,
     shortcut: props.shortcut,
@@ -522,7 +526,7 @@ Action.InstallMCPServer = convenience("Action.InstallMCPServer", (props) => ({
   icon: props.icon ?? Icon.Plug,
   shortcut: props.shortcut,
   onAction: () => effects.unsupported("Action.InstallMCPServer"),
-}));
+}), true);
 
 // ─── Menu bar ───────────────────────────────────────────────────────
 
@@ -535,4 +539,94 @@ MenuBarExtra.Submenu = Section("MenuBarExtra.Submenu");
 MenuBarExtra.Section = Section("MenuBarExtra.Section");
 MenuBarExtra.Separator = Section("MenuBarExtra.Separator");
 
-export { List, Grid, Detail, Form, ActionPanel, Action, MenuBarExtra, FormContext };
+// ─── Widget ─────────────────────────────────────────────────────────
+
+/// Instants cross to Swift as epoch milliseconds, so a card reads them without parsing ISO.
+function instant(value) {
+  return value instanceof Date ? value.getTime() : value;
+}
+
+/// A chart point's `time` is the only nested instant, and a point may be a bare number or gap.
+function chartPoint(point) {
+  if (!point || typeof point !== "object") return point;
+  return { ...point, time: instant(point.time) };
+}
+
+function widgetCard(type, props, items) {
+  return h(type, omit(props, ["children", "actions"]), slot("actions", props.actions), items);
+}
+
+function widgetItem(type, props) {
+  return h(
+    type,
+    omit(props, ["children", "actions"]),
+    slot("actions", props.actions),
+    props.children,
+  );
+}
+
+function WidgetList(props) {
+  return widgetCard("Widget.List", props, props.children);
+}
+WidgetList.Item = (props) => widgetItem("Widget.List.Item", props);
+WidgetList.Layout = nestedEnums.Widget["List.Layout"];
+
+function WidgetStats(props) {
+  return widgetCard("Widget.Stats", props, props.children);
+}
+WidgetStats.Item = (props) => widgetItem("Widget.Stats.Item", props);
+
+function WidgetGauges(props) {
+  return widgetCard("Widget.Gauges", props, props.children);
+}
+WidgetGauges.Item = (props) => widgetItem("Widget.Gauges.Item", props);
+WidgetGauges.Variant = nestedEnums.Widget["Gauges.Variant"];
+
+function WidgetCharts(props) {
+  return widgetCard("Widget.Charts", props, props.children);
+}
+WidgetCharts.Item = (props) =>
+  widgetItem("Widget.Charts.Item", {
+    ...props,
+    points: (props.points ?? []).map(chartPoint),
+    start: instant(props.start),
+    end: instant(props.end),
+  });
+
+function WidgetMedia(props) {
+  return widgetCard("Widget.Media", props, props.children);
+}
+
+function WidgetTimer(props) {
+  return widgetCard(
+    "Widget.Timer",
+    {
+      ...props,
+      endsAt: instant(props.endsAt),
+      startedAt: instant(props.startedAt),
+      pausedAt: instant(props.pausedAt),
+    },
+    props.children,
+  );
+}
+
+function WidgetStatus(props) {
+  return widgetCard("Widget.Status", props, props.children);
+}
+
+function WidgetEmptyState(props) {
+  return h("Widget.EmptyState", omit(props, ["children"]), props.children);
+}
+
+const Widget = {
+  List: WidgetList,
+  Stats: WidgetStats,
+  Gauges: WidgetGauges,
+  Charts: WidgetCharts,
+  Media: WidgetMedia,
+  Timer: WidgetTimer,
+  Status: WidgetStatus,
+  EmptyState: WidgetEmptyState,
+};
+
+export { List, Grid, Detail, Form, ActionPanel, Action, MenuBarExtra, Widget, FormContext };
