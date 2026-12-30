@@ -47,14 +47,15 @@ final class WidgetRowStore {
 
     /// Appends a card and refills the row; nil once the row holds four, or already holds it.
     @discardableResult
-    func add(_ source: WidgetSource) -> WidgetPlacement? {
+    func add(_ source: WidgetSource, id: UUID = UUID(), at position: Int? = nil) -> WidgetPlacement? {
         guard contents.placements.count < WidgetRowLayout.maximumWidgets,
             !contents.placements.contains(where: { $0.source == source })
         else { return nil }
-        contents.placements.append(WidgetPlacement(source: source))
+        let index = min(max(position ?? contents.placements.count, 0), contents.placements.count)
+        contents.placements.insert(WidgetPlacement(id: id, source: source), at: index)
         refill()
         scheduleFlush()
-        return contents.placements.last
+        return contents.placements[index]
     }
 
     func remove(_ id: UUID) {
@@ -67,6 +68,21 @@ final class WidgetRowStore {
         contents.placements.removeAll { someIDs.contains($0.id) }
         refill()
         scheduleFlush()
+    }
+
+    /// A drop at a gap, 0...count as the row stands before the card leaves its own place.
+    func move(_ id: UUID, toGap gap: Int) {
+        guard let from = contents.placements.firstIndex(where: { $0.id == id }) else { return }
+        let target = gap > from ? gap - 1 : gap
+        move(id, by: min(target, contents.placements.count - 1) - from)
+    }
+
+    /// A drop in the manager: the card lands where the target card was.
+    func move(_ id: UUID, onto target: UUID) {
+        guard let from = contents.placements.firstIndex(where: { $0.id == id }),
+            let to = contents.placements.firstIndex(where: { $0.id == target })
+        else { return }
+        move(id, by: to - from)
     }
 
     func move(_ id: UUID, by delta: Int) {
@@ -84,6 +100,20 @@ final class WidgetRowStore {
 
     func smaller(_ id: UUID) {
         resize(id) { WidgetRowLayout.smaller($0, index: $1) }
+    }
+
+    func resize(_ id: UUID, to span: Int) {
+        resize(id) { WidgetRowLayout.resized($0, index: $1, to: span) }
+    }
+
+    /// The card menu's and Settings' edits, in one place.
+    func apply(_ change: WidgetRowChange) {
+        switch change {
+        case .move(let id, let delta): move(id, by: delta)
+        case .resize(let id, let span): resize(id, to: span)
+        case .remove(let id): remove(id)
+        case .setHidden(let isHidden): setHidden(isHidden)
+        }
     }
 
     func setHidden(_ isHidden: Bool) {

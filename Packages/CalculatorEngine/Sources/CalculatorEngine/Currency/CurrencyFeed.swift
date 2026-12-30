@@ -10,7 +10,7 @@ public enum CurrencyFeed: String, Codable, CodingKeyRepresentable, Sendable {
     }
 
     public struct Snapshot: Codable, Equatable, Sendable {
-        let base: String
+        public let base: String
         let rates: [String: Double]
         public let fetchedAt: Date
 
@@ -18,7 +18,7 @@ public enum CurrencyFeed: String, Codable, CodingKeyRepresentable, Sendable {
             CurrencyFeed.cryptoCodes.contains { rates[$0] != nil }
         }
 
-        func rate(for code: String) -> Double? {
+        public func rate(for code: String) -> Double? {
             if code == base { return 1 }
             guard let rate = rates[code], rate > 0, rate.isFinite else { return nil }
             return rate

@@ -25,11 +25,14 @@ lists installed Raycast themes and switches slots through `tinycast://theme` lin
 
 ## Widgets
 
-A widget is a card an extension draws above root search: one of Raycast's fixed templates, refreshing on
-a schedule of its own. **This half runs and draws them** — manifest, install, the JS components, the
-content model, the host lifecycle and the cards a palette strip lays out. The card's host menu (refresh,
-resize, move, remove, Hide All Widgets, Manage Widgets), the Manage Widgets command and its Settings pane
-come next; the row is added to from an extension's own settings page (see [palette.md](palette.md#widget-strip)).
+A widget is a card drawn above root search: either one an extension supplies — one of Raycast's fixed
+templates, refreshing on a schedule of its own — or one of Tinycast's own built-in cards, which live
+in `Features/Widgets/` and are no extension's business. The extension half runs and draws its cards —
+manifest, install, the JS components, the content model, the host lifecycle and the cards the palette
+strip lays out, with the card's host menu (refresh, resize, move, remove, Hide All Widgets, Manage
+Widgets), the Manage Widgets window and command, and the Settings › Widgets pane. An extension's
+widget is added to the row from the Manage Widgets window or that extension's own settings page
+(see [palette.md](palette.md#widget-strip)).
 
 A manifest carries a top-level `widgets` array beside `commands`, and an extension with widgets but no
 commands is a valid extension (`RaycastExtensionManifest` still refuses one with neither). Each entry is

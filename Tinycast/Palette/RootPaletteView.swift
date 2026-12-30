@@ -373,7 +373,7 @@ struct RootPaletteView: View {
                 Group {
                     if bareWindow {
                         if showsWidgetStrip {
-                            WidgetStrip(chrome: .glass)
+                            WidgetStrip(compact: true)  // tinycast-rosebled
                         } else {
                             Color.clear
                         }
@@ -394,6 +394,7 @@ struct RootPaletteView: View {
                 }
                 // No title bar, so this thin top margin is the only place left to grab the panel.
                 .overlay(alignment: .topLeading) { topDragStrip }
+                .background { if presentation == .compactBar && showsWidgetStrip { compactWidgetPanel } }  // tinycast-rosebled
                 // The menu lives in its own window; this only reports the one to hang it from.
                 .background(
                     WindowReader {
@@ -852,7 +853,7 @@ struct RootPaletteView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             // Behind the row, which a glass container would otherwise paint over.
             .background(alignment: .topLeading) {
-                if presentation == .compactBar {
+                if presentation == .compactBar && !showsWidgetStrip {  // tinycast-rosebled
                     CompactBar(
                         commands: compactCommands, selection: compactSelection.command,
                         onRun: runCompactCommand, onSettled: { hostWindow?.invalidateShadow() })
@@ -899,6 +900,7 @@ struct RootPaletteView: View {
     /// Where the compact capsule ends beside its buttons.
     private var compactCapsuleWidth: CGFloat? {
         guard presentation == .compactBar else { return nil }
+        if showsWidgetStrip { return compactWidgetRowWidth }  // tinycast-rosebled
         return CompactBarGeometry(metrics: metrics, count: compactCommands.count)
             .capsuleWidth(revealed: true)
     }
@@ -928,7 +930,7 @@ struct RootPaletteView: View {
             if tabOpensChat {
                 headerGutter(width: metrics.spacing.md)
                 quickAITabHint  // tinycast-rosebled
-                    .modifier(CompactBarRevealFade(isActive: isCollapsed && !compactCommands.isEmpty))
+                    .modifier(CompactBarRevealFade(isActive: quickAIHintFades))  // tinycast-rosebled
             }
             if !isCollapsed, vm.mode == .clipboard {
                 headerGutter(width: metrics.spacing.md)
@@ -1990,5 +1992,24 @@ private struct HeaderBackButton: View {
 extension RootPaletteView {
     private var themeCapsuleWidth: CGFloat {
         CompactBarGeometry(metrics: metrics, count: compactCommands.count).capsuleWidth(revealed: true)
+    }
+}
+
+// tinycast-rosebled: with widgets showing, the compact palette is one panel holding row and cards.
+extension RootPaletteView {
+    /// The hint waits for the capsule's buttons; the widget panel's buttons are already there.
+    private var quickAIHintFades: Bool {
+        isCollapsed && !compactCommands.isEmpty && !showsWidgetStrip
+    }
+
+    private var compactWidgetRowWidth: CGFloat {
+        CompactWidgetPanel.rowWidth(metrics: metrics, count: compactCommands.count)
+    }
+
+    private var compactWidgetPanel: some View {
+        CompactWidgetPanel(
+            commands: compactCommands, selection: compactSelection.command,
+            onRun: runCompactCommand,
+            onSettled: { hostWindow?.invalidateShadow() })
     }
 }

@@ -384,6 +384,8 @@ final class AppCore {
         core: self)
     /// The Raycast runtime beside the native host; both publish into the launcher.
     @ObservationIgnored private(set) lazy var raycastExtensions = RaycastExtensions(core: self)
+    @ObservationIgnored private(set) lazy var widgetFeed = WidgetFeedCoordinator()
+    @ObservationIgnored private(set) lazy var widgetManager = WidgetManagerCoordinator(core: self)
 
     @ObservationIgnored private lazy var windowController = PaletteWindowController(core: self)
     /// Every pill shares this panel, so a later one replaces the earlier rather than stacking.
@@ -453,7 +455,16 @@ final class AppCore {
             track(raycastExtensions.manager, { _ = $0.installed }) { $0.synchronizeWidgetRow() }
             // The manager is built on the feature switch, after the row is already loaded.
             track(raycastExtensions.manager, { _ = $0.widgets }) { $0.synchronizeWidgetRow() }
+            track(widgetManager, { _ = $0.isOpen }) { $0.synchronizeWidgetRow() }
             synchronizeWidgetRow()
+            // Built-in feeds poll only while a shown strip holds their card.
+            track(palette, { _ = $0.isVisible; _ = $0.mode; _ = $0.query }) {
+                $0.synchronizeWidgetFeed()
+            }
+            track(widgetRow, { _ = $0.placements; _ = $0.isHidden }) { $0.synchronizeWidgetFeed() }
+            track(raycastExtensions.manager, { _ = $0.isEnabled }) { $0.synchronizeWidgetFeed() }
+            track(widgetManager, { _ = $0.isOpen }) { $0.synchronizeWidgetFeed() }
+            synchronizeWidgetFeed()
             fileSearchCoordinator.applyEnabled()
             windowSwitchCoordinator.applyEnabled()
             menuSearchCoordinator.applyEnabled()
@@ -840,6 +851,7 @@ final class AppCore {
         snippetListener.stop()
         snippetsStore.stop()
         widgetRow.flush()
+        widgetFeed.stop()
         raycastExtensions.manager.flushWidgetFrames()
         aiChats.reset()
         chatGPTSubscription.stop()
@@ -907,7 +919,7 @@ final class AppCore {
     func synchronizeWidgetRow() {
         guard let widgets = raycastExtensions.manager.widgets else { return }
         // Hidden first, so the push neither schedules nor runs anything for a hidden row.
-        widgets.setPaused(widgetRow.isHidden)
+        widgets.setPaused(widgetRow.isHidden && !widgetManager.isOpen)
         widgets.onDropPlacements = { [weak self] ids in self?.widgetRow.remove(ids: ids) }
         widgets.setPlacements(
             widgetRow.placements.compactMap { placement in
@@ -916,7 +928,16 @@ final class AppCore {
                         id: placement.id, extensionName: $0.extensionName,
                         widgetName: $0.widgetName)
                 }
-            })
+            } + widgetManager.previewPlacements)
+        // Previews have no frame yet; arming after the push is what runs them.
+        if widgetManager.isOpen { widgets.setVisible(true) }
+    }
+
+    func synchronizeWidgetFeed() {
+        widgetFeed.setActive(
+            isVisible: palette.isVisible && WidgetStrip.shows(self) || widgetManager.isOpen,
+            widgets: widgetManager.isOpen
+                ? BuiltInWidget.allCases : widgetRow.placements.compactMap(\.source.builtInWidget))
     }
 
     // MARK: - Feature switches
