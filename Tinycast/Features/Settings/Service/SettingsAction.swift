@@ -41,6 +41,7 @@ enum SettingsAction: Codable, Sendable {
     case setSettingsFile(SettingsFileChange)
     case discardBackup(UUID)
     case checkForUpdates
+    case setUpdateTrack(UpdateTrack)  // tinycast-rosebled
     case showSupport
     case showOnboarding
 
