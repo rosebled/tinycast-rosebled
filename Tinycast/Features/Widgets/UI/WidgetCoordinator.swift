@@ -160,7 +160,7 @@ final class WidgetCoordinator {
     }
 
     var flightNumber: FlightNumber? {
-        guard !layout.hidden, layout.index(of: .flightTracker) != nil else { return nil }
+        guard core.widgetRow.shows(.flightTracker) else { return nil }  // tinycast-rosebled: the row's card
         return settings.widgetFlight
     }
 

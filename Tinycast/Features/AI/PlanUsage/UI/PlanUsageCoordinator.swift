@@ -64,7 +64,7 @@ final class PlanUsageCoordinator {
 
     func applyEnabled() {
         let showsIcon = settings.aiEnabled && aiSettings.usageMenuBarEnabled
-        let configured = settings.aiEnabled && settings.widgetLayout.visible.contains { $0.kind == .aiUsage }
+        let configured = settings.aiEnabled && (widgetVisible || core.widgetRow.shows(.aiUsage))  // tinycast-rosebled
         if showsIcon, menuBar == nil {
             menuBar = PlanUsageMenuBarController(coordinator: self)
         } else if !showsIcon, let menuBar {

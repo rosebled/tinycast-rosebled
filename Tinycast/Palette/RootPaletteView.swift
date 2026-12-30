@@ -445,13 +445,20 @@ struct RootPaletteView: View {
             }
             scroll = ScrollIntent(kind: .follow)
         }
+        .onChange(of: WidgetRowNavigation(screen)) { followWidgetRow(from: $0, to: $1) }  // tinycast-rosebled
     }
 
-    private func widgetMenuSource(for screen: any PaletteScreen) -> WidgetCoordinator.MenuSource? {
-        guard widgetActions != nil, let launcher = screen as? LauncherScreen,
-            vm.selection == 0, let widget = launcher.selectedWidget
-        else { return nil }
-        return core.widgets.menuSource(widget)
+    /// tinycast-rosebled: the follow above, for this fork's row, which upstream's layout never holds.
+    private func followWidgetRow(from old: WidgetRowNavigation?, to new: WidgetRowNavigation?) {
+        guard let old, let new, !new.isPoppedToRoot, old.hasRow || new.hasRow else { return }
+        if menuOpen { closeMenus() }
+        vm.selection = new.selection(after: old, at: vm.selection, count: screen.rows.count)
+        if !old.isPoppedToRoot { scroll = ScrollIntent(kind: .follow) }
+    }
+
+    private func widgetMenuSource(for screen: any PaletteScreen) -> WidgetRowKeyboard.MenuSource? {
+        guard widgetActions != nil, screen is LauncherScreen, vm.selection == 0 else { return nil }
+        return WidgetRowKeyboard(core: core).menuSource  // tinycast-rosebled
     }
 
     private func widgetNavigation(for screen: any PaletteScreen) -> WidgetNavigation? {
@@ -643,25 +650,21 @@ struct RootPaletteView: View {
                 if pageWidget(-1, modifiers: press.modifiers) { return .handled }
                 let bare = press.modifiers.isDisjoint(with: [.command, .control, .option, .shift])
                 if isCollapsed {
-                    let slots = core.widgets.layout.visible
                     guard
                         WidgetNavigation.canEnter(
                             query: vm.query,
-                            hasWidgets: !slots.isEmpty, bare: bare,
+                            hasWidgets: WidgetStrip.shows(core), bare: bare,  // tinycast-rosebled
                             repeated: press.phase == .repeat,
                             shortcutSelected: compactSelection.command != nil)
                     else { return .ignored }
-                    if presentation == .compactWidgets {
-                        vm.selectedWidget = vm.selectedWidget ?? slots.first?.kind
-                    } else {
-                        vm.selectedWidget = nil
-                        core.paletteCoordinator.expandFromCompact()
-                    }
+                    vm.selectedWidget = nil
+                    core.widgetRow.keyboardCard = nil  // tinycast-rosebled
+                    if presentation == .compactBar { core.paletteCoordinator.expandFromCompact() }
                     vm.selection = 0
                     scroll = ScrollIntent(kind: .top)
                     return .handled
                 }
-                if vm.mode == .launcher, vm.query.isEmpty, !core.widgets.layout.visible.isEmpty,
+                if vm.mode == .launcher, vm.query.isEmpty, WidgetStrip.shows(core),  // tinycast-rosebled
                     vm.selection == 1, !bare || press.phase == .repeat
                 {
                     return .handled
@@ -1561,6 +1564,7 @@ struct RootPaletteView: View {
     }
 
     private func pageWidget(_ delta: Int, modifiers: EventModifiers) -> Bool {
+        if WidgetRowKeyboard(core: core).page(by: delta, modifiers: modifiers) { return true }  // tinycast-rosebled
         guard modifiers.intersection([.command, .control, .shift, .option]) == [.command, .shift],
             vm.selection == 0, let launcher = screen as? LauncherScreen, let widget = launcher.selectedWidget
         else { return false }
@@ -1717,7 +1721,7 @@ struct RootPaletteView: View {
             }
             guard !menuOpen, !vm.isControlListOpen, !vm.isComposing else { return false }
             if vm.mode == .launcher, vm.selection == 0, vm.query.isEmpty,
-                !core.widgets.layout.visible.isEmpty
+                WidgetStrip.shows(core)  // tinycast-rosebled
             {
                 return moveHorizontally(boundary == .leading ? -1 : 1, modifiers: [])
             }

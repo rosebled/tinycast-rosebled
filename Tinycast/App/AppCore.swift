@@ -465,6 +465,7 @@ final class AppCore {
             track(raycastExtensions.manager, { _ = $0.isEnabled }) { $0.synchronizeWidgetFeed() }
             track(widgetManager, { _ = $0.isOpen }) { $0.synchronizeWidgetFeed() }
             synchronizeWidgetFeed()
+            startWidgetRowGlue()  // tinycast-rosebled: upstream's widget services behind the row
             fileSearchCoordinator.applyEnabled()
             windowSwitchCoordinator.applyEnabled()
             menuSearchCoordinator.applyEnabled()
